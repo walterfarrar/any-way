@@ -216,17 +216,14 @@ h1, h2, h3, h4, p { margin: 0; }
   flex-direction: column;
 }
 .below {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 0;
-  max-height: 36dvh;
+  margin-top: 12px;
   overflow-y: auto;
   padding-right: 4px;
 }
 .surface > .stack {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+  flex: 0 0 auto;
 }
 
 .lede {
@@ -296,10 +293,6 @@ h1, h2, h3, h4, p { margin: 0; }
 .card.is-handle {
   display: flex;
   flex-direction: column;
-  flex: 1 1 auto;
-  height: auto;
-  min-height: 0;
-  overflow: hidden;
 }
 .bars-one { grid-template-columns: 1fr; }
 .outcome {
@@ -342,8 +335,6 @@ h1, h2, h3, h4, p { margin: 0; }
 .effort-row .btn.primary span { color: inherit; opacity: 0.85; }
 .mini.pool span { background: var(--ink); opacity: 0.45; }
 .card.is-handle .task-copy {
-  flex: 1;
-  min-height: 0;
   overflow: hidden;
 }
 .card.is-handle h3,
@@ -354,7 +345,7 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .card.is-handle h3 { -webkit-line-clamp: 2; line-clamp: 2; }
 .card.is-handle .detail { -webkit-line-clamp: 3; line-clamp: 3; }
-.handle-foot { display: grid; gap: 8px; margin-top: auto; }
+.handle-foot { display: grid; gap: 8px; margin-top: 10px; }
 .handle-meta {
   display: flex;
   justify-content: space-between;
