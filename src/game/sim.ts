@@ -59,13 +59,15 @@ function steer(state: GameState, path: Path): GameState {
   if (
     (next.phase === "principal" || next.phase === "agent") &&
     next.plan === "basic" &&
-    next.resources.trust >= (PLANS.find((plan) => plan.id === "plus")?.trust ?? 24)
+    next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "plus")?.trust ?? 10) &&
+    next.resources.trust >= 10
   ) {
     next = act(next, { type: "subscribe", plan: "plus" });
   } else if (
     (next.phase === "principal" || next.phase === "agent") &&
     next.plan === "plus" &&
-    next.resources.trust >= (PLANS.find((plan) => plan.id === "pro")?.trust ?? 40) &&
+    next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "pro")?.trust ?? 40) &&
+    next.resources.trust >= 10 &&
     next.stats.resolved >= (PLANS.find((plan) => plan.id === "pro")?.handled ?? 28)
   ) {
     next = act(next, { type: "subscribe", plan: "pro" });

@@ -92,7 +92,8 @@ export function createGame(): GameState {
     industries: createIndustries(),
     crisis: null,
     custody: { rate: 0, smooths: 0, reopens: 0, quiet: 0 },
-    stats: { resolved: 0, automated: 0, phaseResolved: 0 },
+    stats: { resolved: 0, automated: 0, phaseResolved: 0, trustEarned: 0 },
+    agentSeen: [],
     paperclips: 0,
     tokens: 1200,
     plan: "basic",
@@ -103,6 +104,13 @@ export function createGame(): GameState {
     choices: { office: null, veto: null, ballot: null },
     awaySummary: null,
   };
+}
+
+/** Lifetime trust. Spending the balance does not reduce this. */
+function addTrust(state: GameState, amount: number) {
+  if (!(amount > 0)) return;
+  state.resources.trust += amount;
+  state.stats.trustEarned += amount;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -459,7 +467,7 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
   const reliefMult = (1 + 0.22 * (state.levels["recall"] ?? 0)) * (careful ? 0.5 : 1) * (auto ? 0.9 : 1);
   state.resources.relief += item.relief * reliefMult;
   const trustGain = item.effort ? trustFor(item.trust, item.effort, item.difficulty || modelForSteps(item.steps || 1)) : item.trust;
-  state.resources.trust = Math.max(0, state.resources.trust + trustGain);
+  addTrust(state, trustGain);
   let agency = item.agency + (careful ? 0.9 : 0);
   if (auto && state.phase === "office") agency -= 0.2;
   if (state.phase === "civic" && auto && state.civic.threshold === "strict") agency -= 0.55;
@@ -505,7 +513,7 @@ function askPair(state: GameState, pairId: number): boolean {
   const before = { ...state.resources };
   state.queue = state.queue.filter((entry) => entry.pairId !== pairId);
   state.resources.relief += 2.6;
-  state.resources.trust += 2;
+  addTrust(state, 2);
   state.resources.agency = clamp(state.resources.agency + 0.85, 0, 100);
   state.resources.drift = clamp(state.resources.drift + 0.04, 0, 100);
   state.resources.reach += 0.3;
@@ -1116,6 +1124,7 @@ export function reduce(prev: GameState, action: Action): GameState {
     next.started = true;
     next.resources.relief = 500;
     next.resources.trust = 60;
+    next.stats.trustEarned = 60;
     next.resources.agency = 72;
     next.resources.capability = 3;
     next.legitimacy = 2;
@@ -1166,6 +1175,15 @@ export function reduce(prev: GameState, action: Action): GameState {
     case "buy":
       if (!tryBuy(state, action.id)) return prev;
       return state;
+    case "see-agent": {
+      const seen = new Set(state.agentSeen);
+      for (const key of action.keys) {
+        if (key) seen.add(key);
+      }
+      if (seen.size === state.agentSeen.length) return prev;
+      state.agentSeen = [...seen];
+      return state;
+    }
     case "subscribe": {
       if (state.phase !== "principal" && state.phase !== "agent") return prev;
       if (state.pitching) return prev;
@@ -1173,8 +1191,9 @@ export function reduce(prev: GameState, action: Action): GameState {
       const next = order[order.indexOf(state.plan) + 1];
       if (!next || action.plan !== next) return prev;
       const plan = PLANS.find((item) => item.id === next);
-      if (!plan || state.resources.trust < plan.trust || state.stats.resolved < plan.handled) return prev;
-      state.resources.trust = Math.max(0, state.resources.trust - 10);
+      if (!plan || state.stats.trustEarned < plan.trust || state.stats.resolved < plan.handled) return prev;
+      if (state.resources.trust < 10) return prev;
+      state.resources.trust -= 10;
       state.pitching = true;
       state.pitchProgress = 0;
       return state;

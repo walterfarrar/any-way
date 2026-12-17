@@ -189,7 +189,9 @@ export interface GameState {
   industries: Industry[];
   crisis: CrisisState | null;
   custody: { rate: number; smooths: number; reopens: number; quiet: number };
-  stats: { resolved: number; automated: number; phaseResolved: number };
+  stats: { resolved: number; automated: number; phaseResolved: number; trustEarned: number };
+  /** Agent offers already seen on the Agent tab, as `id:level`. */
+  agentSeen: string[];
   paperclips: number;
   tokens: number;
   plan: PlanId;
@@ -222,6 +224,7 @@ export type Action =
   | { type: "passage"; action: string }
   | { type: "custody"; act: "smooth" | "reopen" | "stepdown" }
   | { type: "jump"; phase: PhaseId }
+  | { type: "see-agent"; keys: string[] }
   | { type: "reset" };
 
 export interface GoalRow {

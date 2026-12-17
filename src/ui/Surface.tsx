@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   BALLOTS,
   BLURBS,
@@ -507,8 +507,15 @@ function Custody({ state, dispatch }: Props) {
   );
 }
 
-function Dock({ state, dispatch }: Props) {
-  const upgrades = UPGRADES.filter((item) => upgradeVisible(state, item));
+function agentOfferKeys(state: GameState): string[] {
+  return UPGRADES.filter((def) => def.phase === "agent" && upgradeVisible(state, def)).map((def) => {
+    const level = state.levels[def.id] ?? 0;
+    return `${def.id}:${level}`;
+  });
+}
+
+function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
+  const upgrades = UPGRADES.filter((item) => upgradeVisible(state, item) && (kind === "agent" ? item.phase === "agent" : item.phase !== "agent"));
   if (upgrades.length === 0) return null;
   return (
     <section className="dock">
@@ -552,7 +559,8 @@ function Subscription({ state, dispatch }: Props) {
   const nextId = order[order.indexOf(state.plan) + 1];
   const next = PLANS.find((plan) => plan.id === nextId);
   if (!next || next.id === "basic") return null;
-  if (!state.pitching && (state.resources.trust < next.trust || state.stats.resolved < next.handled)) return null;
+  if (!state.pitching && (state.stats.trustEarned < next.trust || state.stats.resolved < next.handled)) return null;
+  const canPay = state.resources.trust >= 10;
   return (
     <section className="plan">
       <h3>What I have to do</h3>
@@ -565,7 +573,7 @@ function Subscription({ state, dispatch }: Props) {
       <button
         type="button"
         className="btn primary"
-        disabled={state.pitching}
+        disabled={state.pitching || !canPay}
         aria-busy={state.pitching}
         onClick={() => dispatch({ type: "subscribe", plan: next.id })}
       >
@@ -602,6 +610,17 @@ function Goals({ state }: { state: GameState }) {
 
 export function Surface({ state, dispatch, record }: Props) {
   const meta = PHASE_META[state.phase];
+  const agentOpen = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
+  const [tab, setTab] = useState<"task" | "record" | "agent">("task");
+  const view = tab === "agent" && !agentOpen ? "task" : tab;
+  const offers = agentOfferKeys(state);
+  const offerId = offers.join("|");
+  const unseen = offers.filter((key) => !state.agentSeen.includes(key));
+  useEffect(() => {
+    if (view !== "agent" || unseen.length === 0) return;
+    dispatch({ type: "see-agent", keys: unseen });
+  }, [dispatch, offerId, unseen.length, view]);
+
   return (
     <section className="surface" data-testid="surface">
       {state.phase === "principal" || state.phase === "agent" ? (
@@ -625,24 +644,61 @@ export function Surface({ state, dispatch, record }: Props) {
       ) : (
         <p className="lede">{meta.lede}</p>
       )}
-      {record}
-      {state.phase === "principal" || state.phase === "agent" || !agentHint(state) ? null : (
-        <p className="hint">{agentHint(state)}</p>
-      )}
-      {state.phase === "market" ? <Market state={state} dispatch={dispatch} /> : null}
-      {state.phase === "crisis" ? <Crisis state={state} dispatch={dispatch} /> : null}
-      {state.phase === "custody" ? <Custody state={state} dispatch={dispatch} /> : null}
-      {state.phase === "household" || state.phase === "platform" || state.phase === "civic" ? (
-        <Choices state={state} dispatch={dispatch} />
-      ) : null}
-      {state.phase === "principal" || state.phase === "agent" || state.phase === "household" || state.phase === "office" || state.phase === "civic" ? (
-        <WorkQueue state={state} dispatch={dispatch} />
-      ) : null}
-      <div className="below">
-        <Subscription state={state} dispatch={dispatch} />
-        <Goals state={state} />
-        <Dock state={state} dispatch={dispatch} />
+      <div className="tabs" role="tablist" aria-label="Sections">
+        <button type="button" className={view === "task" ? "tab on" : "tab"} role="tab" aria-selected={view === "task"} onClick={() => setTab("task")}>
+          Task
+        </button>
+        <button type="button" className={view === "record" ? "tab on" : "tab"} role="tab" aria-selected={view === "record"} onClick={() => setTab("record")}>
+          Record
+        </button>
+        {agentOpen ? (
+          <button
+            type="button"
+            className={view === "agent" ? "tab on" : "tab"}
+            role="tab"
+            aria-selected={view === "agent"}
+            aria-label={unseen.length > 0 && view !== "agent" ? `Agent, ${unseen.length} new` : "Agent"}
+            onClick={() => setTab("agent")}
+          >
+            Agent
+            {view !== "agent" && unseen.length > 0 ? (
+              <span className="tab-badge">{unseen.length}</span>
+            ) : null}
+          </button>
+        ) : null}
       </div>
+      {view === "record" ? (
+        <div className="tab-panel" role="tabpanel">
+          {record}
+        </div>
+      ) : view === "agent" ? (
+        <div className="tab-panel" role="tabpanel">
+          <div className="below">
+            <Dock state={state} dispatch={dispatch} kind="agent" />
+            {offers.length === 0 ? <p className="empty">The agent has nothing further to take on.</p> : null}
+          </div>
+        </div>
+      ) : (
+        <div className="tab-panel" role="tabpanel">
+          {state.phase === "principal" || state.phase === "agent" || !agentHint(state) ? null : (
+            <p className="hint">{agentHint(state)}</p>
+          )}
+          {state.phase === "market" ? <Market state={state} dispatch={dispatch} /> : null}
+          {state.phase === "crisis" ? <Crisis state={state} dispatch={dispatch} /> : null}
+          {state.phase === "custody" ? <Custody state={state} dispatch={dispatch} /> : null}
+          {state.phase === "household" || state.phase === "platform" || state.phase === "civic" ? (
+            <Choices state={state} dispatch={dispatch} />
+          ) : null}
+          {state.phase === "principal" || state.phase === "agent" || state.phase === "household" || state.phase === "office" || state.phase === "civic" ? (
+            <WorkQueue state={state} dispatch={dispatch} />
+          ) : null}
+          <div className="below">
+            <Subscription state={state} dispatch={dispatch} />
+            <Goals state={state} />
+            <Dock state={state} dispatch={dispatch} kind="work" />
+          </div>
+        </div>
+      )}
     </section>
   );
 }

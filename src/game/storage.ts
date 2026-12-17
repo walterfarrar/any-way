@@ -27,7 +27,13 @@ function hydrate(raw: Partial<GameState> | null): GameState {
     ...fresh,
     ...raw,
     resources: { ...fresh.resources, ...raw.resources },
-    stats: { ...fresh.stats, ...raw.stats },
+    stats: {
+      ...fresh.stats,
+      ...raw.stats,
+      trustEarned:
+        typeof raw.stats.trustEarned === "number" ? raw.stats.trustEarned : Math.max(0, raw.resources.trust ?? 0),
+    },
+    agentSeen: Array.isArray(raw.agentSeen) ? raw.agentSeen.filter((key) => typeof key === "string") : [],
     civic: { ...fresh.civic, ...raw.civic },
     custody: { ...fresh.custody, ...raw.custody },
     choices: { ...fresh.choices, ...raw.choices },
