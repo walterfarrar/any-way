@@ -257,12 +257,8 @@ export default function App() {
   return (
     <div className="app">
       <div className="shell">
+        {besideAvery ? null : (
         <header className="top">
-          <div className="brand">
-            <p className="wordmark">Any Way</p>
-            <p className="fine">Improve a life, in any way.</p>
-          </div>
-          {besideAvery ? null : (
           <div className="meters">
             <div className="statline">
               <p>
@@ -284,8 +280,8 @@ export default function App() {
               <Bar label="Agency" value={state.resources.agency} tone="agency" />
             </div>
           </div>
-          )}
         </header>
+        )}
 
         {state.awaySummary && (
           <button type="button" className="banner" onClick={() => dispatch({ type: "dismiss-away" })}>

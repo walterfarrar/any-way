@@ -638,9 +638,11 @@ export function Surface({ state, dispatch, record }: Props) {
       {state.phase === "principal" || state.phase === "agent" || state.phase === "household" || state.phase === "office" || state.phase === "civic" ? (
         <WorkQueue state={state} dispatch={dispatch} />
       ) : null}
-      <Subscription state={state} dispatch={dispatch} />
-      <Goals state={state} />
-      <Dock state={state} dispatch={dispatch} />
+      <div className="below">
+        <Subscription state={state} dispatch={dispatch} />
+        <Goals state={state} />
+        <Dock state={state} dispatch={dispatch} />
+      </div>
     </section>
   );
 }
