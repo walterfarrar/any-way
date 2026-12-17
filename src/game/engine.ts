@@ -801,10 +801,10 @@ function tickCustody(state: GameState, dt: number) {
 }
 
 function gates(state: GameState) {
-  if (state.passage || state.ending) return;
   if (state.flags["hold-household"] && state.passage?.id === "to-household") {
     state.passage = null;
   }
+  if (state.passage || state.ending) return;
   if (state.phase === "agent" && !state.flags["gate-agent"]) {
     if (state.flags["hold-household"]) return;
     if ((state.levels["auto"] ?? 0) > 0 && state.stats.automated >= SCALE.agentAutos) {
