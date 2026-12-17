@@ -427,6 +427,17 @@ const SEARCH_TASKS = [
   "How do I take a screenshot on this phone",
   "What is the zip code for downtown",
   "How many tablespoons are in a quarter cup",
+  "How do I fold a fitted sheet",
+  "Where is the closest coffee shop",
+  "What time does the library close today",
+  "How many cups are in a quart",
+  "Is the hardware store open right now",
+  "How do I reset my wifi password",
+  "Where can I recycle batteries nearby",
+  "How do I silence a chirping smoke alarm",
+  "What is a good substitute for buttermilk",
+  "How do I get gum out of carpet",
+  "What does error code E24 mean on the dishwasher",
 ].map((title, index) => bucketTask(0, title, 1, index === 2 ? { kind: "paperclips" } : {}));
 
 const LIFE_TASKS = (
@@ -449,6 +460,18 @@ const LIFE_TASKS = (
     ["What night does the trash go out", 1],
     ["When is Sam's next soccer practice", 1],
     ["What do I need from the store for dinner", 2],
+    ["Remind me to start the dishwasher", 1],
+    ["When is the next parent-teacher conference", 1],
+    ["What did the school nurse say about Sam's cough", 2],
+    ["Drop off the dry cleaning before they close", 2],
+    ["Where did I put the tax folder", 1],
+    ["What should I wear to dinner at Ren's parents", 2],
+    ["Move Saturday's haircut so it does not collide with pickup", 3],
+    ["Remind me to charge the spare phone", 1],
+    ["How long has the milk been open", 1],
+    ["What size batteries does the smoke detector take", 2],
+    ["Pick up Sam's cleats from the field house", 2],
+    ["When is the building exterminator coming", 1],
   ] as const
 ).map(([title, steps]) => bucketTask(1, title, steps));
 
@@ -472,6 +495,18 @@ const DEVICE_TASKS = (
     ["Reply to the group email about the weekend", 3],
     ["Text Mom that I will call after dinner", 2],
     ["Clear the notifications I have been ignoring", 1],
+    ["Reply to Ren about whose turn it is to get groceries", 2],
+    ["Text the building manager that the lobby light is out", 2],
+    ["Email the school that Sam will be out Friday", 3],
+    ["Decline the Saturday morning volunteer slot", 1],
+    ["Reply to the group chat about the potluck dish", 2],
+    ["Email the dentist to move next week's cleaning", 3],
+    ["Text Mom the address for dinner", 2],
+    ["Forward the field trip form to Ren", 1],
+    ["Write a short note to the teacher about the missed homework", 3],
+    ["Clear the calendar alerts from last month", 1],
+    ["Reply to Jo about who is driving Sunday", 2],
+    ["Go through the school portal messages", 3],
   ] as const
 ).map(([title, steps]) => bucketTask(2, title, steps));
 
@@ -495,6 +530,18 @@ const MONEY_TASKS = (
     ["What is my checking account balance right now", 1],
     ["Should I pay off the credit card or keep the cash", 4],
     ["When is my next student loan payment due", 1],
+    ["Does this utility bill look higher than last month", 3],
+    ["Compare the two car insurance quotes", 4],
+    ["Should I raise my 401k contribution", 3],
+    ["What is my credit card minimum this month", 1],
+    ["Find last year's property tax bill", 2],
+    ["Move the tax refund into savings", 2],
+    ["Sort the medical receipts from the last visit", 3],
+    ["How much did I spend on takeout this month", 1],
+    ["Fill in the childcare credit on the tax form", 4],
+    ["Should I keep the old phone plan or switch", 3],
+    ["What is the late fee on the electric bill", 1],
+    ["Does this pharmacy receipt match the explanation of benefits", 3],
   ] as const
 ).map(([title, steps]) => bucketTask(3, title, steps));
 

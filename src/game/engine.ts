@@ -270,30 +270,33 @@ function labelsForTask(kind: string, title: string): string[] {
     if (kind === "search" || kind === "paperclips") return ["Searching"];
   }
   if (/^remind me\b/.test(title)) return ["Reminding"];
-  if (/dentist appointment|school pickup|library book|calendar tomorrow|oil change|trash go out|soccer practice/.test(title)) {
+  if (/dentist appointment|school pickup|library book|calendar tomorrow|oil change|trash go out|soccer practice|parent-teacher|exterminator|milk been open|credit card minimum|takeout|late fee/.test(title)) {
     return ["Checking"];
   }
-  if (/spare house key|air filter/.test(title)) return ["Searching", "Answering"];
+  if (/spare house key|where did i put|air filter|batteries does the smoke/.test(title)) return ["Searching", "Answering"];
   if (/landlord say/.test(title)) return ["Reading", "Answering"];
-  if (/prescription/.test(title)) return ["Checking", "Collecting"];
-  if (/pack for|from the store/.test(title)) return ["Checking", "Listing"];
-  if (/move my review|meeting time/.test(title) && /move my review/.test(title)) return ["Checking", "Choosing", "Scheduling"];
-  if (/unread text/.test(title)) return ["Reading", "Sorting", "Replying"];
-  if (/out-of-office|email the landlord|email the pharmacy|group email/.test(title)) return ["Reading", "Writing", "Sending"];
+  if (/prescription|dry cleaning|cleats/.test(title)) return ["Checking", "Collecting"];
+  if (/pack for|from the store|what should i wear/.test(title)) return ["Checking", "Listing"];
+  if (/move my review|haircut/.test(title)) return ["Checking", "Choosing", "Scheduling"];
+  if (/nurse say|school nurse/.test(title)) return ["Reading", "Answering"];
+  if (/unread text|portal messages|go through/.test(title)) return ["Reading", "Sorting", "Replying"];
+  if (/out-of-office|email the landlord|email the pharmacy|email the school|email the dentist|group email|note to the teacher|write a short note/.test(title)) {
+    return ["Reading", "Writing", "Sending"];
+  }
   if (/reply|text /.test(title)) return ["Reading", "Replying"];
-  if (/decline the calendar|forward the lease|send mom the photo|clear the notifications/.test(title)) return ["Handling"];
-  if (/medical bill|look wrong/.test(title)) return ["Reading", "Analyzing", "Deciding"];
-  if (/mortgage|refinance/.test(title)) return ["Reading", "Analyzing", "Comparing", "Deciding"];
-  if (/index fund/.test(title)) return ["Checking", "Analyzing", "Deciding"];
-  if (/deductible/.test(title)) return ["Reading", "Comparing", "Deciding"];
+  if (/^decline |^forward |^send mom the photo|^clear the /.test(title)) return ["Handling"];
+  if (/medical bill|look wrong|utility bill|explanation of benefits|pharmacy receipt/.test(title)) return ["Reading", "Analyzing", "Deciding"];
+  if (/mortgage|refinance|insurance quotes/.test(title)) return ["Reading", "Analyzing", "Comparing", "Deciding"];
+  if (/index fund|401k/.test(title)) return ["Checking", "Analyzing", "Deciding"];
+  if (/deductible|phone plan/.test(title)) return ["Reading", "Comparing", "Deciding"];
   if (/estimated taxes/.test(title)) return ["Gathering", "Calculating", "Answering"];
   if (/receipts/.test(title)) return ["Gathering", "Sorting", "Filing"];
-  if (/quarterly tax/.test(title)) return ["Gathering", "Calculating", "Checking", "Filing"];
+  if (/quarterly tax|childcare credit/.test(title)) return ["Gathering", "Calculating", "Checking", "Filing"];
   if (/rebalance/.test(title)) return ["Reading", "Analyzing", "Comparing", "Adjusting"];
   if (/pay off the credit card/.test(title)) return ["Gathering", "Analyzing", "Comparing", "Deciding"];
   if (/charge on my card/.test(title)) return ["Searching", "Analyzing"];
-  if (/1099/.test(title)) return ["Searching", "Gathering"];
-  if (/checking into savings|automatic transfer/.test(title)) return ["Checking", "Updating"];
+  if (/1099|property tax bill/.test(title)) return ["Searching", "Gathering"];
+  if (/checking into savings|automatic transfer|refund into savings/.test(title)) return ["Checking", "Updating"];
   if (kind === "email" || kind === "message") return ["Reading", "Writing", "Sending"];
   if (kind === "money") return ["Gathering", "Analyzing", "Comparing", "Deciding"];
   return ["Handling", "Checking", "Doing", "Finishing"];
@@ -385,24 +388,31 @@ function pullScript(state: GameState): boolean {
   return false;
 }
 
-function taskBand(trust: number): number {
-  if (trust >= 32) return 3;
-  if (trust >= 18) return 2;
-  if (trust >= 8) return 1;
-  return 0;
+/** Search, life, messages, money. The number is where that bucket is fully in reach. */
+const TRUST_BANDS = [0, 8, 18, 32] as const;
+
+/** Higher lifetime trust shifts weight toward higher buckets. Reached buckets never drop out. */
+export function bandWeights(trust: number): number[] {
+  return TRUST_BANDS.map((home, index) => {
+    const next = TRUST_BANDS[index + 1];
+    if (trust + 8 < home) return 0;
+    const rise = home === 0 ? 1 : clamp((trust - (home - 8)) / 8, 0, 1);
+    if (next == null || trust <= home) return rise;
+    const traveled = clamp((trust - home) / Math.max(1, next - home), 0, 1);
+    return Math.max(0.18, 1 - 0.82 * traveled) * rise;
+  });
 }
 
-function tasksInTrustBucket(items: Template[], trust: number): Template[] {
-  const current = taskBand(trust);
-  const band = current > 0 && Math.random() < 0.15 ? current - 1 : current;
-  const bucket = items.filter((item) => (item.band ?? 0) === band);
-  if (bucket.length > 0) return bucket;
-  return items.filter((item) => (item.band ?? 0) <= current);
-}
-
-function oneStepTasks(items: Template[], trust: number): Template[] {
-  const current = taskBand(trust);
-  return items.filter((item) => (item.band ?? 0) <= current && (item.steps ?? 1) === 1);
+function pickBand(trust: number): number {
+  const weights = bandWeights(trust);
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  if (total <= 0) return 0;
+  let roll = Math.random() * total;
+  for (let index = 0; index < weights.length; index += 1) {
+    roll -= weights[index] ?? 0;
+    if (roll <= 0) return index;
+  }
+  return weights.length - 1;
 }
 
 function spawnRandom(state: GameState) {
@@ -417,10 +427,15 @@ function spawnRandom(state: GameState) {
     if (item.requires && (state.levels[item.requires] ?? 0) < 1) return false;
     return true;
   });
-  let pool = source === "principal" ? tasksInTrustBucket(eligible, state.resources.trust) : eligible;
+  let pool = eligible;
   if (source === "principal") {
-    const shorts = oneStepTasks(eligible, state.resources.trust);
-    if (shorts.length > 0 && Math.random() < 0.4) pool = shorts;
+    const band = pickBand(state.stats.trustEarned);
+    const bucket = eligible.filter((item) => (item.band ?? 0) === band);
+    pool = bucket.length > 0 ? bucket : eligible;
+    if (Math.random() < 0.4) {
+      const shorts = pool.filter((item) => (item.steps ?? 1) === 1);
+      if (shorts.length > 0) pool = shorts;
+    }
   }
   if (pool.length === 0) return;
   pushItem(state, weighted(pool), null);
