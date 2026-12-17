@@ -148,7 +148,7 @@ export const PLANS: {
   {
     id: "plus",
     name: "Plus",
-    trust: 24,
+    trust: 10,
     handled: 0,
     tokenRate: 66,
     tokenCap: 2600,
