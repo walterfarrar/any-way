@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BALLOTS,
   BLURBS,
@@ -26,12 +26,12 @@ import {
   stillnessIsSteward,
 } from "../game/engine.ts";
 import { consentWord, formatNum, formatOutcome } from "../game/format.ts";
+import { clearGame } from "../game/storage.ts";
 import type { Action, GameState, WorkItem } from "../game/types.ts";
 
 interface Props {
   state: GameState;
   dispatch: (action: Action) => void;
-  record?: ReactNode;
 }
 
 function groupQueue(queue: WorkItem[]) {
@@ -608,12 +608,11 @@ function Goals({ state }: { state: GameState }) {
   );
 }
 
-export function Surface({ state, dispatch, record }: Props) {
-  const meta = PHASE_META[state.phase];
-  const agentOpen = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
-  const [tab, setTab] = useState<"record" | "agent" | null>(null);
-  const view = tab === "agent" && !agentOpen ? null : tab;
-  const openTab = (next: "record" | "agent") => setTab((current) => (current === next ? null : next));
+function RecordPane({ state, dispatch, agent }: Props & { agent: boolean }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const lastId = state.log.at(-1)?.id ?? 0;
+  const [tab, setTab] = useState<"record" | "agent">("record");
+  const view = agent && tab === "agent" ? "agent" : "record";
   const offers = agentOfferKeys(state);
   const offerId = offers.join("|");
   const unseen = offers.filter((key) => !state.agentSeen.includes(key));
@@ -621,7 +620,70 @@ export function Surface({ state, dispatch, record }: Props) {
     if (view !== "agent" || unseen.length === 0) return;
     dispatch({ type: "see-agent", keys: unseen });
   }, [dispatch, offerId, unseen.length, view]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [state.log.length, lastId, view]);
 
+  return (
+    <aside className="journal">
+      <div className="journal-head">
+        {agent ? (
+          <div className="tabs" role="tablist" aria-label="Record">
+            <button type="button" className={view === "record" ? "tab on" : "tab"} role="tab" aria-selected={view === "record"} onClick={() => setTab("record")}>
+              Record
+            </button>
+            <button
+              type="button"
+              className={view === "agent" ? "tab on" : "tab"}
+              role="tab"
+              aria-selected={view === "agent"}
+              aria-label={unseen.length > 0 && view !== "agent" ? `Agents, ${unseen.length} new` : "Agents"}
+              onClick={() => setTab("agent")}
+            >
+              Agents
+              {view !== "agent" && unseen.length > 0 ? <span className="tab-badge">{unseen.length}</span> : null}
+            </button>
+          </div>
+        ) : (
+          <h2>Record</h2>
+        )}
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            if (window.confirm("Begin again? The record on this device will be erased.")) {
+              clearGame();
+              dispatch({ type: "reset" });
+            }
+          }}
+        >
+          Begin again
+        </button>
+      </div>
+      {view === "agent" ? (
+        <div className="log" role="tabpanel">
+          <Dock state={state} dispatch={dispatch} kind="agent" />
+          {offers.length === 0 ? <div className="empty">The agent has nothing further to take on.</div> : null}
+        </div>
+      ) : (
+        <div className="log" ref={scroller} role={agent ? "tabpanel" : undefined}>
+          <div className="log-spacer" aria-hidden="true" />
+          {state.log.map((line, index) => (
+            <p key={line.id} data-phase={line.phase} aria-live={index === state.log.length - 1 ? "polite" : undefined}>
+              {line.text}
+            </p>
+          ))}
+        </div>
+      )}
+    </aside>
+  );
+}
+
+export function Surface({ state, dispatch }: Props) {
+  const meta = PHASE_META[state.phase];
+  const agentOpen = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
   return (
     <section className="surface" data-testid="surface">
       {state.phase === "principal" || state.phase === "agent" ? (
@@ -645,58 +707,24 @@ export function Surface({ state, dispatch, record }: Props) {
       ) : (
         <p className="lede">{meta.lede}</p>
       )}
-      <div className="tabs" role="tablist" aria-label="Sections">
-        <button type="button" className={view === "record" ? "tab on" : "tab"} role="tab" aria-selected={view === "record"} onClick={() => openTab("record")}>
-          Record
-        </button>
-        {agentOpen ? (
-          <button
-            type="button"
-            className={view === "agent" ? "tab on" : "tab"}
-            role="tab"
-            aria-selected={view === "agent"}
-            aria-label={unseen.length > 0 && view !== "agent" ? `Agent, ${unseen.length} new` : "Agent"}
-            onClick={() => openTab("agent")}
-          >
-            Agent
-            {view !== "agent" && unseen.length > 0 ? (
-              <span className="tab-badge">{unseen.length}</span>
-            ) : null}
-          </button>
-        ) : null}
-      </div>
-      {view === "record" ? (
-        <div className="tab-panel" role="tabpanel">
-          {record}
-        </div>
-      ) : view === "agent" ? (
-        <div className="tab-panel" role="tabpanel">
-          <div className="below">
-            <Dock state={state} dispatch={dispatch} kind="agent" />
-            {offers.length === 0 ? <p className="empty">The agent has nothing further to take on.</p> : null}
-          </div>
-        </div>
-      ) : (
-        <div className="tab-panel">
-          {state.phase === "principal" || state.phase === "agent" || !agentHint(state) ? null : (
-            <p className="hint">{agentHint(state)}</p>
-          )}
-          {state.phase === "market" ? <Market state={state} dispatch={dispatch} /> : null}
-          {state.phase === "crisis" ? <Crisis state={state} dispatch={dispatch} /> : null}
-          {state.phase === "custody" ? <Custody state={state} dispatch={dispatch} /> : null}
-          {state.phase === "household" || state.phase === "platform" || state.phase === "civic" ? (
-            <Choices state={state} dispatch={dispatch} />
-          ) : null}
-          {state.phase === "principal" || state.phase === "agent" || state.phase === "household" || state.phase === "office" || state.phase === "civic" ? (
-            <WorkQueue state={state} dispatch={dispatch} />
-          ) : null}
-          <div className="below">
-            <Subscription state={state} dispatch={dispatch} />
-            <Goals state={state} />
-            <Dock state={state} dispatch={dispatch} kind="work" />
-          </div>
-        </div>
+      <RecordPane state={state} dispatch={dispatch} agent={agentOpen} />
+      {state.phase === "principal" || state.phase === "agent" || !agentHint(state) ? null : (
+        <p className="hint">{agentHint(state)}</p>
       )}
+      {state.phase === "market" ? <Market state={state} dispatch={dispatch} /> : null}
+      {state.phase === "crisis" ? <Crisis state={state} dispatch={dispatch} /> : null}
+      {state.phase === "custody" ? <Custody state={state} dispatch={dispatch} /> : null}
+      {state.phase === "household" || state.phase === "platform" || state.phase === "civic" ? (
+        <Choices state={state} dispatch={dispatch} />
+      ) : null}
+      {state.phase === "principal" || state.phase === "agent" || state.phase === "household" || state.phase === "office" || state.phase === "civic" ? (
+        <WorkQueue state={state} dispatch={dispatch} />
+      ) : null}
+      <div className="below">
+        <Subscription state={state} dispatch={dispatch} />
+        <Goals state={state} />
+        <Dock state={state} dispatch={dispatch} kind="work" />
+      </div>
     </section>
   );
 }

@@ -211,7 +211,7 @@ h1, h2, h3, h4, p { margin: 0; }
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 0;
   flex: 0 0 auto;
 }
 .tab {
@@ -243,25 +243,6 @@ h1, h2, h3, h4, p { margin: 0; }
   align-items: center;
   justify-content: center;
 }
-.tab-panel {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.tab-panel > .stack { flex: 0 0 auto; }
-.tab-panel > .journal {
-  flex: 1;
-  min-height: 0;
-  margin-bottom: 0;
-}
-.tab-panel .log {
-  flex: 1;
-  height: auto;
-  min-height: 0;
-  max-height: none;
-}
-
 .stage, .workcol, .surface {
   flex: 1;
   min-height: 0;
@@ -522,7 +503,7 @@ h1, h2, h3, h4, p { margin: 0; }
   padding-right: 4px;
 }
 .log-spacer { flex: 1 0 0; }
-.journal p {
+.journal .log > p {
   font-size: 1.05rem;
   line-height: 1.5;
   padding-left: 12px;

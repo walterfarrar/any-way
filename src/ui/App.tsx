@@ -3,7 +3,7 @@ import { PHASE_ORDER, endingCopy } from "../game/content.ts";
 import { applyOffline, reduce, tick } from "../game/engine.ts";
 import { consentWord, formatNum } from "../game/format.ts";
 import { clearGame, loadGame, saveGame } from "../game/storage.ts";
-import type { Action, GameState, LogLine, Passage } from "../game/types.ts";
+import type { Action, GameState, Passage } from "../game/types.ts";
 import { Surface } from "./Surface.tsx";
 
 function secondStat(state: GameState): { label: string; value: string } {
@@ -38,50 +38,6 @@ function Bar({ label, value, tone }: { label: string; value: number; tone: "agen
         <span style={{ width: `${shown}%` }} />
       </div>
     </div>
-  );
-}
-
-function Journal({
-  log,
-  dispatch,
-}: {
-  log: LogLine[];
-  dispatch: (action: Action) => void;
-}) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const lastId = log.at(-1)?.id ?? 0;
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [log.length, lastId]);
-
-  return (
-    <aside className="journal">
-      <div className="journal-head">
-        <h2>Record</h2>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            if (window.confirm("Begin again? The record on this device will be erased.")) {
-              clearGame();
-              dispatch({ type: "reset" });
-            }
-          }}
-        >
-          Begin again
-        </button>
-      </div>
-      <div className="log" ref={scroller}>
-        <div className="log-spacer" aria-hidden="true" />
-        {log.map((line, index) => (
-          <p key={line.id} data-phase={line.phase} aria-live={index === log.length - 1 ? "polite" : undefined}>
-            {line.text}
-          </p>
-        ))}
-      </div>
-    </aside>
   );
 }
 
@@ -291,11 +247,7 @@ export default function App() {
 
         <div className="stage">
           <div className="workcol">
-            <Surface
-              state={state}
-              dispatch={dispatch}
-              record={<Journal log={state.log} dispatch={dispatch} />}
-            />
+            <Surface state={state} dispatch={dispatch} />
           </div>
         </div>
       </div>
