@@ -567,14 +567,61 @@ function chargeTokens(state: GameState, item: WorkItem) {
   item.tokenSpent = paid + pay;
 }
 
-/** Advances the bar and spends tokens in step with it. Returns the leftover time after the bar fills. */
+/**
+ * Advances the bar and spends tokens in step with it.
+ * A full pool runs at the model's pace and does not refill until the bar is done.
+ * A short pool still runs, but only as fast as the pool plus new tokens can pay.
+ * Returns leftover time after the bar fills, which is the only time the pool refills on its own.
+ */
 function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: number): number {
   const safe = Math.max(0.05, seconds);
-  const need = Math.max(0, (1 - item.progress) * safe);
-  const used = Math.min(dt, need);
-  item.progress = Math.min(1, item.progress + used / safe);
-  chargeTokens(state, item);
-  return Math.max(0, dt - used);
+  const charges = (state.phase === "principal" || state.phase === "agent") && item.effort != null;
+  if (!charges) {
+    const need = Math.max(0, (1 - item.progress) * safe);
+    const used = Math.min(dt, need);
+    item.progress = Math.min(1, item.progress + used / safe);
+    return Math.max(0, dt - used);
+  }
+
+  const cost = Math.max(1, item.tokenBill ?? tokenCost(item.effort ?? 1));
+  const rate = planSupply(state.plan).perSecond;
+  const cap = planSupply(state.plan).cap;
+  let timeLeft = dt;
+  const remain = Math.max(0, 1 - item.progress);
+  if (remain <= 0) return dt;
+
+  const modelTime = Math.min(timeLeft, remain * safe);
+  const modelProgress = modelTime / safe;
+  const paid = item.tokenSpent ?? 0;
+  const modelPay = Math.max(0, (item.progress + modelProgress) * cost - paid);
+  if (state.tokens >= modelPay) {
+    item.progress = Math.min(1, item.progress + modelProgress);
+    chargeTokens(state, item);
+    return Math.max(0, timeLeft - modelTime);
+  }
+
+  const poolPay = Math.max(0, state.tokens);
+  const poolProgress = Math.min(remain, poolPay / cost);
+  item.progress = Math.min(1, item.progress + poolProgress);
+  item.tokenSpent = paid + poolProgress * cost;
+  state.tokens = Math.max(0, poolPay - poolProgress * cost);
+  timeLeft -= poolProgress * safe;
+  if (item.progress >= 1 || timeLeft <= 1e-6) return Math.max(0, timeLeft);
+
+  const still = 1 - item.progress;
+  const affordable = rate > 0 ? (rate * timeLeft) / cost : 0;
+  const paced = timeLeft / safe;
+  const gained = Math.min(still, affordable, paced);
+  const timeByModel = gained * safe;
+  const timeByGen = rate > 0 ? (gained * cost) / rate : timeLeft;
+  const genTime = Math.min(timeLeft, Math.max(timeByModel, timeByGen));
+  const generated = rate * genTime;
+  const spent = gained * cost;
+  item.progress = Math.min(1, item.progress + gained);
+  item.tokenSpent = (item.tokenSpent ?? 0) + spent;
+  state.tokens = Math.min(cap, Math.max(0, generated - spent));
+  if (item.progress >= 1) chargeTokens(state, item);
+  return Math.max(0, timeLeft - genTime);
 }
 
 function handleSeconds(state: GameState, item: WorkItem): number {
@@ -1104,8 +1151,6 @@ export function reduce(prev: GameState, action: Action): GameState {
         if (item.working) return prev;
         const effort = action.effort ?? 1;
         if (!effortUnlocked(state.plan, effort)) return prev;
-        const cost = tokenCost(effort);
-        if ((state.phase === "principal" || state.phase === "agent") && state.tokens < cost) return prev;
         item.effort = effort;
         item.tokenSpent = 0;
         item.working = true;
