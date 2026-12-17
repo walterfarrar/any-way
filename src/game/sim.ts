@@ -120,6 +120,7 @@ function steer(state: GameState, path: Path): GameState {
 
 function play(path: Path): GameState {
   let state = act(createGame(), { type: "start" });
+  state.flags["hold-household"] = false;
   for (let step = 0; step < 20000 && !state.ending; step += 1) {
     if (state.passage) {
       state = act(state, { type: "passage", action: choosePassage(state, path) });

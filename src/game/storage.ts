@@ -38,7 +38,7 @@ function hydrate(raw: Partial<GameState> | null): GameState {
     custody: { ...fresh.custody, ...raw.custody },
     choices: { ...fresh.choices, ...raw.choices },
     levels: raw.levels ?? {},
-    flags: raw.flags ?? {},
+    flags: { ...(raw.flags ?? {}), "hold-household": true },
     log: raw.log ?? [],
     queue: (raw.queue ?? []).map((item) => withSteps(item)),
     industries: raw.industries?.length ? raw.industries : fresh.industries,

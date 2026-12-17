@@ -76,7 +76,7 @@ export function createGame(): GameState {
       dependence: 0,
     },
     levels: {},
-    flags: {},
+    flags: { "hold-household": true },
     log: [],
     nextLogId: 1,
     queue: [],
@@ -802,7 +802,11 @@ function tickCustody(state: GameState, dt: number) {
 
 function gates(state: GameState) {
   if (state.passage || state.ending) return;
+  if (state.flags["hold-household"] && state.passage?.id === "to-household") {
+    state.passage = null;
+  }
   if (state.phase === "agent" && !state.flags["gate-agent"]) {
+    if (state.flags["hold-household"]) return;
     if ((state.levels["auto"] ?? 0) > 0 && state.stats.automated >= SCALE.agentAutos) {
       state.flags["gate-agent"] = true;
       state.passage = PASSAGES.toHousehold ?? null;
@@ -947,6 +951,10 @@ function applyPassage(state: GameState, action: string): boolean {
       enterPhase(state, "agent");
       return true;
     case "enter-household":
+      if (state.flags["hold-household"]) {
+        state.passage = null;
+        return true;
+      }
       enterPhase(state, "household");
       return true;
     case "enter-office":

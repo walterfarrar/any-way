@@ -595,7 +595,7 @@ function Goals({ state }: { state: GameState }) {
   if (rows.length === 0) return null;
   return (
     <section className="goals">
-      <h3>What would let me move</h3>
+      <h3>{state.phase === "agent" && state.flags["hold-household"] ? "What I am teaching it" : "What would let me move"}</h3>
       <ul>
         {rows.map((row) => (
           <li key={row.id} className={row.met ? "met" : undefined}>
