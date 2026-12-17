@@ -23,6 +23,7 @@ import {
   planSupply,
   standardsReady,
   stepLabel,
+  stepStatus,
   stillnessIsSteward,
 } from "../game/engine.ts";
 import { consentWord, formatNum, formatOutcome } from "../game/format.ts";
@@ -284,7 +285,13 @@ function WorkQueue({ state, dispatch }: Props) {
             tokens={spend ? state.tokens : undefined}
             tokenCap={spend ? cap : undefined}
             left={spend ? (sees ? stepLabel(item.steps || 1) : "") : undefined}
-            right={spend && item.working ? "Handling" : pinned && !spend && sees ? stepLabel(item.steps || 1) : undefined}
+            right={
+              spend && item.working
+                ? stepStatus(item.kind, item.steps || 1, item.progress, item.title)
+                : pinned && !spend && sees
+                  ? stepLabel(item.steps || 1)
+                  : undefined
+            }
             outcome={singleHandle ? outcome : ""}
           >
             {spend ? effortButtons(state, item, dispatch) : actionsFor(state, item, dispatch)}

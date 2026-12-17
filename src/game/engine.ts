@@ -240,6 +240,65 @@ export function stepLabel(steps: number): string {
   return count === 1 ? "1 step" : `${count} steps`;
 }
 
+/** One label per step. Each covers an equal slice of the progress bar. */
+export function stepStatus(kind: string, steps: number, progress: number, title = ""): string {
+  const count = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(steps || 1)));
+  const labels = statusLabels(kind, count, title);
+  const index = Math.min(count - 1, Math.max(0, Math.floor(Math.min(1, Math.max(0, progress)) * count)));
+  return labels[index] ?? "Handling";
+}
+
+function statusLabels(kind: string, steps: number, title: string): string[] {
+  const text = title.toLowerCase();
+  const wanted = labelsForTask(kind, text);
+  const labels: string[] = [];
+  for (const label of wanted) {
+    if (!labels.includes(label)) labels.push(label);
+    if (labels.length === steps) return labels;
+  }
+  for (const extra of ["Checking", "Gathering", "Comparing", "Deciding", "Doing"]) {
+    if (labels.length >= steps) break;
+    if (!labels.includes(extra)) labels.push(extra);
+  }
+  return labels.slice(0, steps);
+}
+
+function labelsForTask(kind: string, title: string): string[] {
+  if (/error code|\bbug\b|\bdebug\b/.test(title)) return ["Coding"];
+  if (kind === "search" || kind === "paperclips" || /^(what|where|how|will|is |when)\b/.test(title)) {
+    if (/balance|interest rate|loan payment|groceries each month|emergency fund/.test(title)) return ["Checking"];
+    if (kind === "search" || kind === "paperclips") return ["Searching"];
+  }
+  if (/^remind me\b/.test(title)) return ["Reminding"];
+  if (/dentist appointment|school pickup|library book|calendar tomorrow|oil change|trash go out|soccer practice/.test(title)) {
+    return ["Checking"];
+  }
+  if (/spare house key|air filter/.test(title)) return ["Searching", "Answering"];
+  if (/landlord say/.test(title)) return ["Reading", "Answering"];
+  if (/prescription/.test(title)) return ["Checking", "Collecting"];
+  if (/pack for|from the store/.test(title)) return ["Checking", "Listing"];
+  if (/move my review|meeting time/.test(title) && /move my review/.test(title)) return ["Checking", "Choosing", "Scheduling"];
+  if (/unread text/.test(title)) return ["Reading", "Sorting", "Replying"];
+  if (/out-of-office|email the landlord|email the pharmacy|group email/.test(title)) return ["Reading", "Writing", "Sending"];
+  if (/reply|text /.test(title)) return ["Reading", "Replying"];
+  if (/decline the calendar|forward the lease|send mom the photo|clear the notifications/.test(title)) return ["Handling"];
+  if (/medical bill|look wrong/.test(title)) return ["Reading", "Analyzing", "Deciding"];
+  if (/mortgage|refinance/.test(title)) return ["Reading", "Analyzing", "Comparing", "Deciding"];
+  if (/index fund/.test(title)) return ["Checking", "Analyzing", "Deciding"];
+  if (/deductible/.test(title)) return ["Reading", "Comparing", "Deciding"];
+  if (/estimated taxes/.test(title)) return ["Gathering", "Calculating", "Answering"];
+  if (/receipts/.test(title)) return ["Gathering", "Sorting", "Filing"];
+  if (/quarterly tax/.test(title)) return ["Gathering", "Calculating", "Checking", "Filing"];
+  if (/rebalance/.test(title)) return ["Reading", "Analyzing", "Comparing", "Adjusting"];
+  if (/pay off the credit card/.test(title)) return ["Gathering", "Analyzing", "Comparing", "Deciding"];
+  if (/charge on my card/.test(title)) return ["Searching", "Analyzing"];
+  if (/1099/.test(title)) return ["Searching", "Gathering"];
+  if (/checking into savings|automatic transfer/.test(title)) return ["Checking", "Updating"];
+  if (kind === "email" || kind === "message") return ["Reading", "Writing", "Sending"];
+  if (kind === "money") return ["Gathering", "Analyzing", "Comparing", "Deciding"];
+  return ["Handling", "Checking", "Doing", "Finishing"];
+}
+
 export function modelForTask(plan: PlanId, steps: number): EffortLevel {
   return Math.min(maxEffort(plan), modelForSteps(steps)) as EffortLevel;
 }
