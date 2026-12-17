@@ -611,8 +611,9 @@ function Goals({ state }: { state: GameState }) {
 export function Surface({ state, dispatch, record }: Props) {
   const meta = PHASE_META[state.phase];
   const agentOpen = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
-  const [tab, setTab] = useState<"task" | "record" | "agent">("task");
-  const view = tab === "agent" && !agentOpen ? "task" : tab;
+  const [tab, setTab] = useState<"record" | "agent" | null>(null);
+  const view = tab === "agent" && !agentOpen ? null : tab;
+  const openTab = (next: "record" | "agent") => setTab((current) => (current === next ? null : next));
   const offers = agentOfferKeys(state);
   const offerId = offers.join("|");
   const unseen = offers.filter((key) => !state.agentSeen.includes(key));
@@ -645,10 +646,7 @@ export function Surface({ state, dispatch, record }: Props) {
         <p className="lede">{meta.lede}</p>
       )}
       <div className="tabs" role="tablist" aria-label="Sections">
-        <button type="button" className={view === "task" ? "tab on" : "tab"} role="tab" aria-selected={view === "task"} onClick={() => setTab("task")}>
-          Task
-        </button>
-        <button type="button" className={view === "record" ? "tab on" : "tab"} role="tab" aria-selected={view === "record"} onClick={() => setTab("record")}>
+        <button type="button" className={view === "record" ? "tab on" : "tab"} role="tab" aria-selected={view === "record"} onClick={() => openTab("record")}>
           Record
         </button>
         {agentOpen ? (
@@ -658,7 +656,7 @@ export function Surface({ state, dispatch, record }: Props) {
             role="tab"
             aria-selected={view === "agent"}
             aria-label={unseen.length > 0 && view !== "agent" ? `Agent, ${unseen.length} new` : "Agent"}
-            onClick={() => setTab("agent")}
+            onClick={() => openTab("agent")}
           >
             Agent
             {view !== "agent" && unseen.length > 0 ? (
@@ -679,7 +677,7 @@ export function Surface({ state, dispatch, record }: Props) {
           </div>
         </div>
       ) : (
-        <div className="tab-panel" role="tabpanel">
+        <div className="tab-panel">
           {state.phase === "principal" || state.phase === "agent" || !agentHint(state) ? null : (
             <p className="hint">{agentHint(state)}</p>
           )}
