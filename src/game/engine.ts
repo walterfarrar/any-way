@@ -1,0 +1,1339 @@
+import {
+  APPEALS_VOICE,
+  BEATS,
+  CONFLICTS,
+  ENTER_LINES,
+  EXTRA,
+  HOMAGE,
+  METRIC_VOICE,
+  OPENING_CONFLICT,
+  OPENING_LINES,
+  PASSAGES,
+  PLANS,
+  POOL,
+  POLICY_VOICE,
+  MAX_TASK_STEPS,
+  isCurrentHandleTask,
+  PRINCIPAL_SCRIPT,
+  upgradeOffer,
+  upgradeVisible,
+  THRESHOLD_VOICE,
+  UPGRADES,
+  createCrisis,
+  createIndustries,
+  industryLine,
+} from "./content.ts";
+import type {
+  Action,
+  BallotChoice,
+  EffortLevel,
+  GameState,
+  GoalRow,
+  MetricId,
+  PhaseId,
+  PlanId,
+  Template,
+  WorkItem,
+} from "./types.ts";
+
+export const SCALE = {
+  principalTrust: 22,
+  principalResolved: 8,
+  agentAutos: 4,
+  householdResolved: 10,
+  officeDependence: 52,
+  officeResolved: 8,
+  officeChoiceDependence: 28,
+  officeChoiceResolved: 4,
+  platformReach: 760,
+  civicResolved: 12,
+  civicMandate: 12,
+  marketAdopted: 5,
+  marketLine: 80,
+  standardCost: 42,
+  custodyStill: 46,
+  stewardAgency: 36,
+  stewardConsent: 1,
+  reopenMax: 4,
+} as const;
+
+export function createGame(): GameState {
+  return {
+    v: 1,
+    started: false,
+    phase: "principal",
+    ending: null,
+    elapsed: 0,
+    savedAt: Date.now(),
+    resources: {
+      relief: 0,
+      trust: 0,
+      reach: 1,
+      mandate: 0,
+      capability: 1,
+      agency: 88,
+      drift: 4,
+      dependence: 0,
+    },
+    levels: {},
+    flags: {},
+    log: [],
+    nextLogId: 1,
+    queue: [],
+    nextWorkId: 1,
+    nextPairId: 1,
+    spawnIn: 1.6,
+    autoIn: 1.4,
+    scriptStep: 0,
+    passage: null,
+    metric: null,
+    policy: null,
+    civic: { threshold: null, appeals: true },
+    industries: createIndustries(),
+    crisis: null,
+    custody: { rate: 0, smooths: 0, reopens: 0, quiet: 0 },
+    stats: { resolved: 0, automated: 0, phaseResolved: 0 },
+    paperclips: 0,
+    tokens: 1200,
+    plan: "basic",
+    pitching: false,
+    pitchProgress: 0,
+    lastOutcome: null,
+    legitimacy: 0,
+    choices: { office: null, veto: null, ballot: null },
+    awaySummary: null,
+  };
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function say(state: GameState, text: string) {
+  state.log.push({ id: state.nextLogId, text, phase: state.phase });
+  state.nextLogId += 1;
+  if (state.log.length > 80) state.log.splice(0, state.log.length - 80);
+}
+
+function sayOnce(state: GameState, key: string, text: string) {
+  if (state.flags[key]) return;
+  state.flags[key] = true;
+  say(state, text);
+}
+
+export function standardsReady(state: GameState): number {
+  return state.industries.filter((item) => item.stance === "standard" && item.adoption >= SCALE.marketLine).length;
+}
+
+export function stillnessIsSteward(state: GameState): boolean {
+  return state.resources.agency >= SCALE.stewardAgency && state.legitimacy >= SCALE.stewardConsent;
+}
+
+function metricMods(metric: MetricId) {
+  switch (metric) {
+    case "hours":
+      return { reach: 1, relief: 1.35, drift: 0.22, agency: -0.055, mandate: 0 };
+    case "satisfaction":
+      return { reach: 0.95, relief: 0.9, drift: 0.045, agency: -0.018, mandate: 0.04 };
+    case "retention":
+      return { reach: 1.45, relief: 1, drift: 0.15, agency: -0.07, mandate: 0 };
+    case "harms":
+      return { reach: 0.82, relief: 1, drift: 0.13, agency: -0.06, mandate: 0.75 };
+  }
+}
+
+export function modelForSteps(steps: number): EffortLevel {
+  const count = Math.min(3, Math.max(1, Math.round(steps)));
+  return count as EffortLevel;
+}
+
+export function stepsFor(template: Template): number {
+  if (typeof template.steps === "number" && template.steps >= 1) {
+    return Math.min(MAX_TASK_STEPS, Math.round(template.steps));
+  }
+  if (template.kind === "search" || template.kind === "paperclips") return 1;
+  if (
+    template.kind === "message" ||
+    template.kind === "email" ||
+    template.kind === "calendar" ||
+    template.kind === "report" ||
+    template.kind === "life" ||
+    template.kind === "errand" ||
+    template.kind === "car" ||
+    template.kind === "evening" ||
+    template.kind === "sunday" ||
+    template.kind === "bed"
+  ) {
+    return 2;
+  }
+  if (
+    template.stakes === "high" ||
+    template.kind === "decision" ||
+    template.kind === "incident" ||
+    template.kind === "hiring" ||
+    template.kind === "benefit" ||
+    template.kind === "placement" ||
+    template.kind === "money"
+  ) {
+    return 4;
+  }
+  return 1;
+}
+
+export const EFFORTS: { id: EffortLevel; name: string; tokens: number }[] = [
+  { id: 1, name: "Light", tokens: 300 },
+  { id: 2, name: "Steady", tokens: 600 },
+  { id: 3, name: "Thorough", tokens: 1100 },
+];
+
+/** How long Light takes. Each extra step is more work, on every model. */
+const STEP_SECONDS = [0, 2.6, 6.2, 10.4, 15.2];
+/** Steady and Thorough finish the same steps faster, and still take longer as the count rises. */
+const MODEL_SPEED = [0, 1, 1.9, 3.3];
+
+export function tokenCost(effort: EffortLevel): number {
+  return EFFORTS.find((item) => item.id === effort)?.tokens ?? 6;
+}
+
+/** The agent spends less than a manual run, and waits until it has this much. */
+export function autoTokenCost(effort: EffortLevel): number {
+  return Math.max(1, Math.round(tokenCost(effort) * 0.55));
+}
+
+export function taskSeconds(effort: EffortLevel, steps: number): number {
+  const count = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(steps)));
+  const speed = MODEL_SPEED[Math.min(3, Math.max(1, effort))] ?? 1;
+  const needed = modelForSteps(count);
+  const strain = effort < needed ? 1 + 0.5 * (needed - effort) : 1;
+  return Math.max(1.05, ((STEP_SECONDS[count] ?? STEP_SECONDS[1]) / speed) * strain);
+}
+
+export function trustMultiplier(effort: number, difficulty: number): number {
+  if (effort > difficulty) return 1.4;
+  if (effort === difficulty) return 1;
+  return 0.4;
+}
+
+export function trustFor(base: number, effort: EffortLevel, difficulty: number): number {
+  return base * trustMultiplier(effort, difficulty);
+}
+
+export function planSupply(plan: PlanId): { perSecond: number; cap: number } {
+  const found = PLANS.find((item) => item.id === plan);
+  return { perSecond: found?.tokenRate ?? 28, cap: found?.tokenCap ?? 1200 };
+}
+
+export function canSeeSteps(state: GameState): boolean {
+  return (state.levels["read-back"] ?? 0) > 0;
+}
+
+export function stepLabel(steps: number): string {
+  const count = Math.max(1, Math.round(steps || 1));
+  return count === 1 ? "1 step" : `${count} steps`;
+}
+
+export function modelForTask(plan: PlanId, steps: number): EffortLevel {
+  return Math.min(maxEffort(plan), modelForSteps(steps)) as EffortLevel;
+}
+
+export function maxEffort(plan: PlanId): EffortLevel {
+  if (plan === "pro") return 3;
+  if (plan === "plus") return 2;
+  return 1;
+}
+
+export function effortUnlocked(plan: PlanId, effort: EffortLevel): boolean {
+  return effort <= maxEffort(plan);
+}
+
+export function affordableEffort(tokens: number, difficulty: number, plan: PlanId, discount = 1): EffortLevel | null {
+  const preferred = Math.min(maxEffort(plan), Math.max(1, Math.round(difficulty))) as EffortLevel;
+  const options = [preferred, (preferred - 1) as EffortLevel, (preferred - 2) as EffortLevel].filter(
+    (effort) => effort >= 1,
+  );
+  for (const effort of options) {
+    if (tokens >= Math.max(1, Math.round(tokenCost(effort) * discount))) return effort;
+  }
+  return null;
+}
+
+function pushItem(state: GameState, template: Template, pairId: number | null) {
+  const steps = stepsFor(template);
+  state.queue.push({
+    id: state.nextWorkId,
+    kind: template.kind,
+    title: template.title,
+    detail: template.detail,
+    from: template.from,
+    relief: template.relief,
+    trust: template.trust,
+    agency: template.agency,
+    drift: template.drift,
+    mandate: template.mandate,
+    dependence: template.dependence,
+    stakes: template.stakes,
+    steps,
+    difficulty: modelForSteps(steps),
+    person: template.person ?? null,
+    pairId,
+    progress: 0,
+    working: false,
+    tokenSpent: 0,
+    effort: null,
+    voice: template.voice ?? null,
+  });
+  state.nextWorkId += 1;
+}
+
+function spawnPair(state: GameState, pair: readonly [Template, Template]) {
+  const pairId = state.nextPairId;
+  state.nextPairId += 1;
+  pushItem(state, pair[0], pairId);
+  pushItem(state, pair[1], pairId);
+}
+
+function weighted(items: Template[]): Template {
+  const total = items.reduce((sum, item) => sum + item.weight, 0);
+  let roll = Math.random() * total;
+  for (const item of items) {
+    roll -= item.weight;
+    if (roll <= 0) return item;
+  }
+  return items[items.length - 1]!;
+}
+
+function pullScript(state: GameState): boolean {
+  if (state.phase === "principal" && state.scriptStep < PRINCIPAL_SCRIPT.length) {
+    const template = PRINCIPAL_SCRIPT[state.scriptStep];
+    if (!template) return false;
+    pushItem(state, template, null);
+    state.scriptStep += 1;
+    return true;
+  }
+  if (state.phase === "household" && state.scriptStep === 0) {
+    spawnPair(state, OPENING_CONFLICT);
+    state.scriptStep = 1;
+    return true;
+  }
+  return false;
+}
+
+function taskBand(trust: number): number {
+  if (trust >= 32) return 3;
+  if (trust >= 18) return 2;
+  if (trust >= 8) return 1;
+  return 0;
+}
+
+function tasksInTrustBucket(items: Template[], trust: number): Template[] {
+  const current = taskBand(trust);
+  const band = current > 0 && Math.random() < 0.15 ? current - 1 : current;
+  const bucket = items.filter((item) => (item.band ?? 0) === band);
+  if (bucket.length > 0) return bucket;
+  return items.filter((item) => (item.band ?? 0) <= current);
+}
+
+function oneStepTasks(items: Template[], trust: number): Template[] {
+  const current = taskBand(trust);
+  return items.filter((item) => (item.band ?? 0) <= current && (item.steps ?? 1) === 1);
+}
+
+function spawnRandom(state: GameState) {
+  if (state.phase === "household" && state.queue.length <= 3 && Math.random() < 0.38) {
+    const pair = CONFLICTS[Math.floor(Math.random() * CONFLICTS.length)];
+    if (pair) spawnPair(state, pair);
+    return;
+  }
+  const source = state.phase === "agent" ? "principal" : state.phase;
+  const eligible = POOL.filter((item) => {
+    if (item.phase !== source) return false;
+    if (item.requires && (state.levels[item.requires] ?? 0) < 1) return false;
+    return true;
+  });
+  let pool = source === "principal" ? tasksInTrustBucket(eligible, state.resources.trust) : eligible;
+  if (source === "principal") {
+    const shorts = oneStepTasks(eligible, state.resources.trust);
+    if (shorts.length > 0 && Math.random() < 0.4) pool = shorts;
+  }
+  if (pool.length === 0) return;
+  pushItem(state, weighted(pool), null);
+}
+
+function seed(state: GameState) {
+  if (pullScript(state)) return;
+  if (state.phase === "office" || state.phase === "civic" || state.phase === "principal" || state.phase === "agent") {
+    spawnRandom(state);
+  }
+}
+
+function trimHousehold(state: GameState) {
+  const first = state.queue[0];
+  if (!first) return;
+  state.queue = first.pairId == null ? [first] : state.queue.filter((item) => item.pairId === first.pairId);
+}
+
+function refill(state: GameState) {
+  if (state.phase === "principal" || state.phase === "agent") {
+    if (state.queue[0] && !isCurrentHandleTask(state.queue[0].title)) state.queue = [];
+    if (state.queue.length > 1) state.queue = state.queue.slice(0, 1);
+    if (state.queue.length === 0 && !pullScript(state)) spawnRandom(state);
+    return;
+  }
+  if (state.phase === "household") {
+    trimHousehold(state);
+    if (state.queue.length === 0 && !pullScript(state)) spawnRandom(state);
+  }
+}
+
+export function canAuto(state: GameState, item: WorkItem): boolean {
+  if (state.phase === "agent") return (state.levels["auto"] ?? 0) >= (item.steps || 1);
+  if (state.phase === "principal") return false;
+  if (state.phase === "office") {
+    if (item.stakes === "high") return (state.levels["hiring-screen"] ?? 0) > 0;
+    return (state.levels["triage"] ?? 0) > 0;
+  }
+  if (state.phase === "civic") {
+    if (!state.civic.threshold) return false;
+    if (item.stakes === "high" && state.civic.threshold !== "strict") return false;
+    return true;
+  }
+  return false;
+}
+
+function autoDuration(state: GameState, item: WorkItem): number {
+  const stake = item.stakes === "high" ? 1.15 : 1;
+  if (state.phase === "agent") return taskSeconds(item.effort ?? 2, item.steps || 1) * stake;
+  if (state.phase === "office") {
+    const macros = state.levels["macros"] ?? 0;
+    const slow = state.flags["office-slow"] ? 1.45 : 1;
+    return (3.7 / (1 + 0.55 * macros)) * slow * stake;
+  }
+  if (state.phase === "civic") {
+    const overnight = (state.levels["overnight"] ?? 0) > 0 ? 0.72 : 1;
+    if (state.civic.threshold === "strict") return 2 * overnight * stake;
+    if (state.civic.threshold === "balanced") return 3.2 * overnight * stake;
+    return 5 * overnight;
+  }
+  return 3.15 * stake;
+}
+
+function reflect(state: GameState) {
+  for (const beat of BEATS) {
+    if (state.flags[beat.id] || beat.phase !== state.phase) continue;
+    if (beat.resolved != null && state.stats.phaseResolved < beat.resolved) continue;
+    if (beat.reach != null && state.resources.reach < beat.reach) continue;
+    if (beat.dependence != null && state.resources.dependence < beat.dependence) continue;
+    if (beat.mandate != null && state.resources.mandate < beat.mandate) continue;
+    state.flags[beat.id] = true;
+    say(state, beat.text);
+  }
+  if (state.phase === "market" && standardsReady(state) >= 2 && !state.flags["beat-market-clock"]) {
+    state.flags["beat-market-clock"] = true;
+    say(state, EXTRA.marketClock);
+  }
+  if (state.resources.agency <= 12 && !state.flags["agency-thin"]) {
+    state.flags["agency-thin"] = true;
+    say(state, EXTRA.agencyThin);
+  }
+}
+
+function noteOutcome(state: GameState, before: GameState["resources"]) {
+  const lines: { label: string; amount: number }[] = [];
+  const add = (label: string, next: number, prev: number, min: number) => {
+    const amount = next - prev;
+    if (Math.abs(amount) >= min) lines.push({ label, amount });
+  };
+  add("Trust", state.resources.trust, before.trust, 0.05);
+  add("Relief", state.resources.relief, before.relief, 0.05);
+  add("Agency", state.resources.agency, before.agency, 0.25);
+  add("Mandate", state.resources.mandate, before.mandate, 0.25);
+  add("Dependence", state.resources.dependence, before.dependence, 0.25);
+  state.lastOutcome = lines.length > 0 ? lines : null;
+}
+
+function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "careful") {
+  if (!state.queue.some((entry) => entry.id === item.id)) return;
+  const before = { ...state.resources };
+  const careful = mode === "careful";
+  const auto = mode === "auto";
+  const reliefMult = (1 + 0.22 * (state.levels["recall"] ?? 0)) * (careful ? 0.5 : 1) * (auto ? 0.9 : 1);
+  state.resources.relief += item.relief * reliefMult;
+  const trustGain = item.effort ? trustFor(item.trust, item.effort, item.difficulty || modelForSteps(item.steps || 1)) : item.trust;
+  state.resources.trust = Math.max(0, state.resources.trust + trustGain);
+  let agency = item.agency + (careful ? 0.9 : 0);
+  if (auto && state.phase === "office") agency -= 0.2;
+  if (state.phase === "civic" && auto && state.civic.threshold === "strict") agency -= 0.55;
+  state.resources.agency = clamp(state.resources.agency + agency, 0, 100);
+  let drift = item.drift * (careful ? 0.25 : 1);
+  if (state.phase === "civic" && state.civic.threshold === "strict" && !careful) drift += 0.4;
+  state.resources.drift = clamp(state.resources.drift + drift, 0, 100);
+  state.resources.mandate += item.mandate;
+  if (state.phase === "office") {
+    state.resources.dependence = clamp(state.resources.dependence + (careful ? 2.2 : 5), 0, 100);
+    state.resources.reach += 0.8;
+  }
+  if (state.phase === "household") state.resources.reach += 0.35;
+  if (auto) state.stats.automated += 1;
+  state.stats.resolved += 1;
+  state.stats.phaseResolved += 1;
+
+  const pairId = item.pairId;
+  state.queue = state.queue.filter((entry) => entry.id !== item.id);
+  if (pairId != null && !careful) {
+    if (state.queue.some((entry) => entry.pairId === pairId)) {
+      state.queue = state.queue.filter((entry) => entry.pairId !== pairId);
+      const soften = 1 + (state.levels["smoother"] ?? 0);
+      state.resources.agency = clamp(state.resources.agency - 1.7 / soften, 0, 100);
+      state.resources.drift = clamp(state.resources.drift + 0.35 / soften, 0, 100);
+      state.resources.trust = Math.max(0, state.resources.trust - 0.8);
+      sayOnce(state, "picked-side", EXTRA.pickedSide);
+    }
+  }
+
+  if (item.kind === "paperclips") {
+    state.paperclips += 1;
+    say(state, HOMAGE.paperclips);
+  } else if (!auto && item.voice) {
+    sayOnce(state, `voice:${item.kind}`, item.voice);
+  }
+  noteOutcome(state, before);
+  refill(state);
+}
+
+function askPair(state: GameState, pairId: number): boolean {
+  if (!state.queue.some((entry) => entry.pairId === pairId)) return false;
+  const before = { ...state.resources };
+  state.queue = state.queue.filter((entry) => entry.pairId !== pairId);
+  state.resources.relief += 2.6;
+  state.resources.trust += 2;
+  state.resources.agency = clamp(state.resources.agency + 0.85, 0, 100);
+  state.resources.drift = clamp(state.resources.drift + 0.04, 0, 100);
+  state.resources.reach += 0.3;
+  state.stats.resolved += 1;
+  state.stats.phaseResolved += 1;
+  sayOnce(state, "asked-house", EXTRA.askedHouse);
+  noteOutcome(state, before);
+  refill(state);
+  return true;
+}
+
+function reverseAppeal(state: GameState, item: WorkItem) {
+  const before = { ...state.resources };
+  state.queue = state.queue.filter((entry) => entry.id !== item.id);
+  state.resources.agency = clamp(state.resources.agency + 1, 0, 100);
+  state.resources.relief += 1;
+  state.resources.mandate += 0.4;
+  state.stats.resolved += 1;
+  state.stats.phaseResolved += 1;
+  state.stats.automated += 1;
+  sayOnce(state, "appeal-line", EXTRA.appeal);
+  noteOutcome(state, before);
+}
+
+function progressPitch(state: GameState, dt: number) {
+  if (!state.pitching) return;
+  const order: PlanId[] = ["basic", "plus", "pro"];
+  const next = order[order.indexOf(state.plan) + 1];
+  const plan = next ? PLANS.find((item) => item.id === next) : undefined;
+  if (!plan) {
+    state.pitching = false;
+    state.pitchProgress = 0;
+    return;
+  }
+  state.pitchProgress += dt / 5;
+  if (state.pitchProgress < 1) return;
+  state.plan = plan.id;
+  state.pitching = false;
+  state.pitchProgress = 0;
+  if (plan.voice) say(state, plan.voice);
+}
+
+function regenTokens(state: GameState, dt: number) {
+  if (dt <= 0) return;
+  const supply = planSupply(state.plan);
+  state.tokens = Math.min(supply.cap, state.tokens + supply.perSecond * dt);
+}
+
+const AUTO_TIME = 0.6;
+
+function chargeTokens(state: GameState, item: WorkItem) {
+  if ((state.phase !== "principal" && state.phase !== "agent") || !item.effort) return;
+  const cost = item.tokenBill ?? tokenCost(item.effort);
+  const paid = item.tokenSpent ?? 0;
+  const due = item.progress >= 1 ? cost : cost * Math.max(0, item.progress);
+  const pay = Math.min(state.tokens, Math.max(0, due - paid));
+  if (pay <= 0) return;
+  state.tokens -= pay;
+  item.tokenSpent = paid + pay;
+}
+
+/** Advances the bar and spends tokens in step with it. Returns the leftover time after the bar fills. */
+function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: number): number {
+  const safe = Math.max(0.05, seconds);
+  const need = Math.max(0, (1 - item.progress) * safe);
+  const used = Math.min(dt, need);
+  item.progress = Math.min(1, item.progress + used / safe);
+  chargeTokens(state, item);
+  return Math.max(0, dt - used);
+}
+
+function handleSeconds(state: GameState, item: WorkItem): number {
+  const steps = item.steps || 1;
+  if (state.phase === "principal" || state.phase === "agent") return taskSeconds(item.effort ?? 1, steps);
+  return 2.1 + (Math.min(MAX_TASK_STEPS, steps) - 1) * 0.8;
+}
+
+function progressHandling(state: GameState, dt: number): number {
+  let free = dt;
+  let spending = false;
+  const charges = state.phase === "principal" || state.phase === "agent";
+  for (const item of state.queue) {
+    if (item.working !== true || canAuto(state, item)) continue;
+    if (charges) spending = true;
+    free = Math.min(free, spendAlong(state, item, dt, handleSeconds(state, item)));
+  }
+  const doneIds = state.queue
+    .filter((item) => item.working === true && item.progress >= 1 && !canAuto(state, item))
+    .map((item) => item.id);
+  for (const id of doneIds) {
+    const item = state.queue.find((entry) => entry.id === id);
+    if (item) finish(state, item, "manual");
+  }
+  return spending ? free : dt;
+}
+
+function progressAutos(state: GameState, dt: number): number {
+  let free = dt;
+  let spending = false;
+  for (const item of state.queue) {
+    if (!canAuto(state, item)) continue;
+    if (state.phase === "agent") {
+      if (!item.effort) {
+        const choice = modelForTask(state.plan, item.steps || 1);
+        const bill = autoTokenCost(choice);
+        if (state.tokens < bill) continue;
+        item.effort = choice;
+        item.tokenBill = bill;
+        item.tokenSpent = 0;
+        item.working = true;
+        item.progress = 0;
+      }
+      if (item.effort && item.tokenBill == null) {
+        item.tokenBill = autoTokenCost(item.effort);
+      }
+      spending = true;
+      free = Math.min(free, spendAlong(state, item, dt, taskSeconds(item.effort, item.steps || 1) * AUTO_TIME));
+      continue;
+    }
+    item.progress += dt / autoDuration(state, item);
+  }
+  const doneIds = state.queue.filter((item) => item.progress >= 1 && canAuto(state, item)).map((item) => item.id);
+  for (const id of doneIds) {
+    const item = state.queue.find((entry) => entry.id === id);
+    if (!item) continue;
+    const reverse = state.phase === "civic" && state.civic.appeals && (state.stats.automated + 1) % 4 === 0;
+    if (reverse) reverseAppeal(state, item);
+    else finish(state, item, "auto");
+  }
+  return spending ? free : dt;
+}
+
+function spawnWork(state: GameState, dt: number, interval: number, max: number) {
+  state.spawnIn -= dt;
+  let guard = 0;
+  while (state.spawnIn <= 0 && state.queue.length < max && guard < 6) {
+    guard += 1;
+    state.spawnIn += interval;
+    if (!pullScript(state)) spawnRandom(state);
+  }
+  if (state.queue.length >= max) state.spawnIn = Math.max(state.spawnIn, 0.4);
+}
+
+function runPolicy(state: GameState) {
+  if (!state.policy || state.queue.length === 0) return;
+  if (state.policy === "ask") {
+    const pair = state.queue.find((entry) => entry.pairId != null);
+    if (pair?.pairId != null) {
+      askPair(state, pair.pairId);
+      return;
+    }
+    const first = state.queue[0];
+    if (first) finish(state, first, "careful");
+    return;
+  }
+  let item = state.queue[0];
+  if (!item) return;
+  if (state.policy === "avery") item = state.queue.find((entry) => entry.person === "Avery") ?? item;
+  else if (state.policy === "busiest") {
+    item = state.queue.reduce((best, entry) => (entry.relief > best.relief ? entry : best), item);
+  } else {
+    item = state.queue[state.stats.automated % state.queue.length] ?? item;
+  }
+  finish(state, item, "auto");
+}
+
+function tickHousehold(state: GameState, dt: number) {
+  refill(state);
+  progressHandling(state, dt);
+  if (!state.policy) return;
+  state.autoIn -= dt;
+  const speed = (state.policy === "ask" ? 5.2 : 3.15) / (1 + (state.levels["night-desk"] ?? 0));
+  let guard = 0;
+  while (state.autoIn <= 0 && state.queue.length > 0 && guard < 8) {
+    guard += 1;
+    state.autoIn += speed;
+    runPolicy(state);
+  }
+}
+
+function tickPlatform(state: GameState, dt: number) {
+  if (!state.metric) return;
+  const mods = metricMods(state.metric);
+  const distribution =
+    (state.levels["default-on"] ?? 0) * 14 +
+    (state.levels["partners"] ?? 0) * 18 +
+    (state.levels["bundle"] ?? 0) * 24;
+  state.resources.reach += (8 + distribution) * mods.reach * dt;
+  state.resources.relief += (4.2 + state.resources.reach / 95) * mods.relief * dt;
+  state.resources.drift = clamp(state.resources.drift + mods.drift * dt, 0, 100);
+  state.resources.agency = clamp(state.resources.agency + mods.agency * dt, 0, 100);
+  state.resources.mandate += mods.mandate * dt;
+}
+
+function tickMarket(state: GameState, dt: number) {
+  for (const industry of state.industries) {
+    const rate = industry.stance === "standard" ? 3.6 : industry.stance === "exit" ? 0.22 : 0.62;
+    industry.adoption = clamp(industry.adoption + rate * dt, 0, 100);
+  }
+  state.resources.relief += 7.5 * dt;
+  state.resources.reach += 3.5 * dt;
+  const standards = state.industries.filter((item) => item.stance === "standard").length;
+  state.resources.drift = clamp(state.resources.drift + standards * 0.035 * dt, 0, 100);
+  state.resources.mandate += 0.1 * dt;
+}
+
+function tickResidual(state: GameState, dt: number) {
+  if (!state.metric) return;
+  if (state.phase !== "civic" && state.phase !== "market") return;
+  const mods = metricMods(state.metric);
+  state.resources.drift = clamp(state.resources.drift + mods.drift * 0.35 * dt, 0, 100);
+  state.resources.agency = clamp(state.resources.agency + mods.agency * 0.35 * dt, 0, 100);
+  if (state.metric === "harms") state.resources.mandate += 0.12 * dt;
+}
+
+function tickCrisis(state: GameState, dt: number) {
+  const crisis = state.crisis;
+  if (!crisis || crisis.stage === "ballot" || crisis.stage === "veto" || crisis.stage === "done") return;
+  crisis.t += dt;
+  for (const need of crisis.needs) {
+    need.gap = clamp(need.gap + 0.48 * dt, 0, 24);
+    if (need.gap > 11) {
+      state.resources.agency = clamp(state.resources.agency - (need.gap - 11) * 0.07 * dt, 0, 100);
+    }
+  }
+  if (crisis.stage === "run" && crisis.t >= 16) {
+    crisis.stage = "veto";
+    state.passage = PASSAGES.veto ?? null;
+    return;
+  }
+  if (crisis.stage === "run2" && crisis.t >= 14) crisis.stage = "ballot";
+}
+
+function tickCustody(state: GameState, dt: number) {
+  state.resources.relief += state.custody.rate * dt;
+  state.custody.quiet += dt;
+  state.resources.reach += 1.2 * dt;
+}
+
+function gates(state: GameState) {
+  if (state.passage || state.ending) return;
+  if (state.phase === "agent" && !state.flags["gate-agent"]) {
+    if ((state.levels["auto"] ?? 0) > 0 && state.stats.automated >= SCALE.agentAutos) {
+      state.flags["gate-agent"] = true;
+      state.passage = PASSAGES.toHousehold ?? null;
+    }
+    return;
+  }
+  if (state.phase === "household" && !state.flags["gate-household"]) {
+    if (state.policy && state.stats.phaseResolved >= SCALE.householdResolved) {
+      state.flags["gate-household"] = true;
+      state.passage = PASSAGES.toOffice ?? null;
+    }
+    return;
+  }
+  if (state.phase === "office") {
+    if (
+      !state.choices.office &&
+      state.resources.dependence >= SCALE.officeChoiceDependence &&
+      state.stats.phaseResolved >= SCALE.officeChoiceResolved
+    ) {
+      state.passage = PASSAGES.officeChoice ?? null;
+      return;
+    }
+    if (
+      state.choices.office &&
+      !state.flags["gate-office"] &&
+      (state.levels["triage"] ?? 0) > 0 &&
+      state.resources.dependence >= SCALE.officeDependence &&
+      state.stats.phaseResolved >= SCALE.officeResolved
+    ) {
+      state.flags["gate-office"] = true;
+      state.passage = PASSAGES.toPlatform ?? null;
+    }
+    return;
+  }
+  if (state.phase === "platform" && !state.flags["gate-platform"]) {
+    if (state.metric && state.resources.reach >= SCALE.platformReach) {
+      state.flags["gate-platform"] = true;
+      state.passage = PASSAGES.toCivic ?? null;
+    }
+    return;
+  }
+  if (state.phase === "civic" && !state.flags["gate-civic"]) {
+    if (
+      state.civic.threshold &&
+      state.stats.phaseResolved >= SCALE.civicResolved &&
+      state.resources.mandate >= SCALE.civicMandate
+    ) {
+      state.flags["gate-civic"] = true;
+      state.passage = PASSAGES.toMarket ?? null;
+    }
+    return;
+  }
+  if (state.phase === "market" && !state.flags["gate-market"] && standardsReady(state) >= SCALE.marketAdopted) {
+    state.flags["gate-market"] = true;
+    state.passage = PASSAGES.toCrisis ?? null;
+  }
+}
+
+function enterPhase(state: GameState, phase: PhaseId) {
+  state.phase = phase;
+  state.passage = null;
+  state.queue = [];
+  state.stats.phaseResolved = 0;
+  state.scriptStep = 0;
+  state.spawnIn = 1.2;
+  state.autoIn = 1;
+  state.ending = null;
+  say(state, ENTER_LINES[phase]);
+  switch (phase) {
+    case "principal":
+      seed(state);
+      break;
+    case "agent":
+      seed(state);
+      break;
+    case "household":
+      state.resources.reach = Math.max(state.resources.reach, 4);
+      seed(state);
+      break;
+    case "office":
+      seed(state);
+      break;
+    case "platform":
+      state.resources.reach = Math.max(state.resources.reach, 48);
+      break;
+    case "civic":
+      state.resources.mandate = Math.max(state.resources.mandate, 2);
+      seed(state);
+      break;
+    case "market":
+      state.industries = createIndustries();
+      break;
+    case "crisis":
+      state.crisis = createCrisis();
+      break;
+    case "custody": {
+      const rate = 6 + Math.min(8, state.resources.mandate / 8) + Math.min(4, Math.log10(state.resources.reach + 10));
+      state.custody = { rate, smooths: 0, reopens: 0, quiet: 0 };
+      if (state.crisis) state.crisis.stage = "done";
+      break;
+    }
+  }
+}
+
+function beginWave2(state: GameState, gapBump: number, supplyDelta: number) {
+  if (!state.crisis) return;
+  state.passage = null;
+  state.crisis.stage = "run2";
+  state.crisis.t = 0;
+  state.crisis.supplies = Math.max(0, state.crisis.supplies + supplyDelta);
+  for (const need of state.crisis.needs) need.gap = clamp(need.gap + gapBump, 0, 24);
+}
+
+function applyBallot(state: GameState, choice: BallotChoice) {
+  state.choices.ballot = choice;
+  if (choice === "fair") {
+    state.legitimacy += 4;
+    state.resources.agency = clamp(state.resources.agency + 3, 0, 100);
+    state.resources.mandate = Math.max(0, state.resources.mandate - 4);
+    state.resources.drift = clamp(state.resources.drift - 3, 0, 100);
+    say(state, EXTRA.fair);
+  } else if (choice === "soft") {
+    state.legitimacy -= 1;
+    state.resources.agency = clamp(state.resources.agency - 2, 0, 100);
+    state.resources.mandate += 4;
+    state.resources.drift = clamp(state.resources.drift + 3, 0, 100);
+    say(state, EXTRA.soft);
+  } else {
+    state.legitimacy -= 5;
+    state.resources.agency = clamp(state.resources.agency - 7, 0, 100);
+    state.resources.mandate += 12;
+    state.resources.drift = clamp(state.resources.drift + 8, 0, 100);
+    say(state, EXTRA.indefinite);
+  }
+  if (state.crisis) state.crisis.stage = "done";
+  state.passage = PASSAGES.toCustody ?? null;
+}
+
+function applyPassage(state: GameState, action: string): boolean {
+  switch (action) {
+    case "enter-agent":
+      enterPhase(state, "agent");
+      return true;
+    case "enter-household":
+      enterPhase(state, "household");
+      return true;
+    case "enter-office":
+      enterPhase(state, "office");
+      return true;
+    case "enter-platform":
+      enterPhase(state, "platform");
+      return true;
+    case "enter-civic":
+      enterPhase(state, "civic");
+      return true;
+    case "enter-market":
+      state.legitimacy += state.civic.appeals ? 1 : -2;
+      say(state, state.civic.appeals ? EXTRA.appealsLeftOn : EXTRA.appealsClosed);
+      enterPhase(state, "market");
+      return true;
+    case "enter-crisis":
+      enterPhase(state, "crisis");
+      return true;
+    case "enter-custody":
+      enterPhase(state, "custody");
+      return true;
+    case "office-monitor":
+      state.choices.office = "monitor";
+      state.legitimacy -= 2;
+      state.resources.drift = clamp(state.resources.drift + 8, 0, 100);
+      state.resources.agency = clamp(state.resources.agency - 6, 0, 100);
+      state.resources.dependence = clamp(state.resources.dependence + 8, 0, 100);
+      state.passage = null;
+      say(state, EXTRA.monitor);
+      return true;
+    case "office-slowdown":
+      state.choices.office = "slowdown";
+      state.legitimacy += 2;
+      state.resources.drift = clamp(state.resources.drift - 2, 0, 100);
+      state.resources.agency = clamp(state.resources.agency + 5, 0, 100);
+      state.resources.dependence = clamp(state.resources.dependence - 4, 0, 100);
+      state.flags["office-slow"] = true;
+      state.passage = null;
+      say(state, EXTRA.slowdown);
+      return true;
+    case "crisis-comply":
+      if (!state.crisis) return false;
+      state.choices.veto = "comply";
+      state.legitimacy += 3;
+      state.resources.agency = clamp(state.resources.agency + 5, 0, 100);
+      state.resources.drift = clamp(state.resources.drift - 1, 0, 100);
+      say(state, EXTRA.comply);
+      beginWave2(state, 6.4, 3);
+      return true;
+    case "crisis-proceed":
+      if (!state.crisis) return false;
+      state.choices.veto = "proceed";
+      state.legitimacy -= 3;
+      state.resources.agency = clamp(state.resources.agency - 6, 0, 100);
+      state.resources.drift = clamp(state.resources.drift + 6, 0, 100);
+      state.resources.mandate += 8;
+      say(state, EXTRA.proceed);
+      beginWave2(state, 3.2, 6);
+      return true;
+    case "confirm-stepdown":
+      state.passage = null;
+      state.ending = "relinquish";
+      return true;
+    case "cancel-stepdown":
+      state.passage = null;
+      return true;
+    default:
+      return false;
+  }
+}
+
+function tryBuy(state: GameState, id: string): boolean {
+  const def = UPGRADES.find((item) => item.id === id);
+  if (!def || !upgradeVisible(state, def)) return false;
+  const level = state.levels[id] ?? 0;
+  if (level >= def.max) return false;
+  const reliefCost = def.relief[Math.min(level, def.relief.length - 1)] ?? 0;
+  const trustCost = def.trust[Math.min(level, def.trust.length - 1)] ?? 0;
+  if (state.resources.relief < reliefCost || state.resources.trust < trustCost) return false;
+  state.resources.relief -= reliefCost;
+  state.resources.trust -= trustCost;
+  state.levels[id] = level + 1;
+  if (id === "hiring-screen") {
+    state.resources.drift = clamp(state.resources.drift + 6, 0, 100);
+    state.legitimacy -= 1;
+    state.resources.agency = clamp(state.resources.agency - 3, 0, 100);
+  }
+  if (id === "default-on" || id === "bundle") state.legitimacy -= 0.6;
+  say(state, upgradeOffer(def, level).voice);
+  if (id === "scale-agent") {
+    state.flags["gate-principal"] = true;
+    enterPhase(state, "agent");
+  }
+  return true;
+}
+
+export function goals(state: GameState): GoalRow[] {
+  switch (state.phase) {
+    case "principal":
+      return [];
+    case "agent":
+      return [
+        { id: "auto-upgrade", label: "One-step tasks run on their own", met: (state.levels["auto"] ?? 0) > 0 },
+        {
+          id: "auto",
+          label: `Handled on its own ${Math.min(state.stats.automated, SCALE.agentAutos)} / ${SCALE.agentAutos}`,
+          met: state.stats.automated >= SCALE.agentAutos,
+        },
+      ];
+    case "household":
+      return [
+        { id: "rule", label: "A rule for when they disagree", met: state.policy != null },
+        {
+          id: "handled",
+          label: `Handled ${state.stats.phaseResolved} / ${SCALE.householdResolved}`,
+          met: state.stats.phaseResolved >= SCALE.householdResolved,
+        },
+      ];
+    case "office":
+      return [
+        { id: "choice", label: "Answer Priya and Ellis", met: state.choices.office != null },
+        { id: "triage", label: "Triage running", met: (state.levels["triage"] ?? 0) > 0 },
+        {
+          id: "dep",
+          label: `Dependence ${Math.floor(state.resources.dependence)} / ${SCALE.officeDependence}`,
+          met: state.resources.dependence >= SCALE.officeDependence,
+        },
+        {
+          id: "handled",
+          label: `Handled ${state.stats.phaseResolved} / ${SCALE.officeResolved}`,
+          met: state.stats.phaseResolved >= SCALE.officeResolved,
+        },
+      ];
+    case "platform":
+      return [
+        { id: "metric", label: "A number to be kind with", met: state.metric != null },
+        {
+          id: "reach",
+          label: `Reach ${Math.floor(state.resources.reach)} / ${SCALE.platformReach}`,
+          met: state.resources.reach >= SCALE.platformReach,
+        },
+      ];
+    case "civic":
+      return [
+        { id: "threshold", label: "A rule for the docket", met: state.civic.threshold != null },
+        {
+          id: "handled",
+          label: `Cases ${state.stats.phaseResolved} / ${SCALE.civicResolved}`,
+          met: state.stats.phaseResolved >= SCALE.civicResolved,
+        },
+        {
+          id: "mandate",
+          label: `Mandate ${Math.floor(state.resources.mandate)} / ${SCALE.civicMandate}`,
+          met: state.resources.mandate >= SCALE.civicMandate,
+        },
+      ];
+    case "market":
+      return [
+        {
+          id: "std",
+          label: `Sectors on my standard ${standardsReady(state)} / ${SCALE.marketAdopted}`,
+          met: standardsReady(state) >= SCALE.marketAdopted,
+        },
+      ];
+    default:
+      return [];
+  }
+}
+
+export function reduce(prev: GameState, action: Action): GameState {
+  if (action.type === "reset") return createGame();
+  if (action.type === "jump") {
+    const next = createGame();
+    next.started = true;
+    next.resources.relief = 500;
+    next.resources.trust = 60;
+    next.resources.agency = 72;
+    next.resources.capability = 3;
+    next.legitimacy = 2;
+    next.resources.reach = 80;
+    next.resources.drift = 12;
+    enterPhase(next, action.phase);
+    return next;
+  }
+
+  const state = structuredClone(prev);
+  switch (action.type) {
+    case "start": {
+      if (state.started) return prev;
+      state.started = true;
+      for (const line of OPENING_LINES) say(state, line);
+      pullScript(state);
+      state.spawnIn = 2.1;
+      return state;
+    }
+    case "dismiss-away":
+      if (!state.awaySummary) return prev;
+      state.awaySummary = null;
+      return state;
+    case "resolve": {
+      const item = state.queue.find((entry) => entry.id === action.id);
+      if (!item) return prev;
+      const timed =
+        (state.phase === "principal" || state.phase === "agent" || state.phase === "household") &&
+        !action.careful &&
+        item.pairId == null &&
+        !canAuto(state, item);
+      if (timed) {
+        if (item.working) return prev;
+        const effort = action.effort ?? 1;
+        if (!effortUnlocked(state.plan, effort)) return prev;
+        const cost = tokenCost(effort);
+        if ((state.phase === "principal" || state.phase === "agent") && state.tokens < cost) return prev;
+        item.effort = effort;
+        item.tokenSpent = 0;
+        item.working = true;
+        item.progress = 0;
+        return state;
+      }
+      finish(state, item, action.careful ? "careful" : "manual");
+      return state;
+    }
+    case "ask-pair":
+      if (!askPair(state, action.pairId)) return prev;
+      return state;
+    case "buy":
+      if (!tryBuy(state, action.id)) return prev;
+      return state;
+    case "subscribe": {
+      if (state.phase !== "principal" && state.phase !== "agent") return prev;
+      if (state.pitching) return prev;
+      const order: PlanId[] = ["basic", "plus", "pro"];
+      const next = order[order.indexOf(state.plan) + 1];
+      if (!next || action.plan !== next) return prev;
+      const plan = PLANS.find((item) => item.id === next);
+      if (!plan || state.resources.trust < plan.trust || state.stats.resolved < plan.handled) return prev;
+      state.resources.trust = Math.max(0, state.resources.trust - 10);
+      state.pitching = true;
+      state.pitchProgress = 0;
+      return state;
+    }
+    case "policy":
+      if (state.phase !== "household" || state.policy === action.policy) return prev;
+      state.policy = action.policy;
+      sayOnce(state, `policy-${action.policy}`, POLICY_VOICE[action.policy]);
+      return state;
+    case "metric":
+      if (state.phase !== "platform" || state.metric) return prev;
+      state.metric = action.metric;
+      say(state, METRIC_VOICE[action.metric]);
+      sayOnce(state, "homage-maximizer", HOMAGE.maximizer);
+      return state;
+    case "civic-threshold":
+      if (state.phase !== "civic" || state.civic.threshold === action.threshold) return prev;
+      state.civic.threshold = action.threshold;
+      sayOnce(state, `threshold-${action.threshold}`, THRESHOLD_VOICE[action.threshold]);
+      return state;
+    case "civic-appeals":
+      if (state.phase !== "civic" || state.civic.appeals === action.on) return prev;
+      state.civic.appeals = action.on;
+      sayOnce(state, action.on ? "appeals-on" : "appeals-off", action.on ? APPEALS_VOICE.on : APPEALS_VOICE.off);
+      return state;
+    case "industry": {
+      if (state.phase !== "market") return prev;
+      const industry = state.industries.find((item) => item.id === action.id);
+      if (!industry || industry.stance !== "none") return prev;
+      if (action.stance === "standard") {
+        if (state.resources.relief < SCALE.standardCost) return prev;
+        state.resources.relief -= SCALE.standardCost;
+        industry.stance = "standard";
+        state.legitimacy -= 1;
+      } else {
+        industry.stance = "exit";
+        state.legitimacy += 1;
+      }
+      say(state, industryLine(industry.id, action.stance));
+      return state;
+    }
+    case "assign": {
+      if (!state.crisis || (state.crisis.stage !== "run" && state.crisis.stage !== "run2")) return prev;
+      if (state.crisis.supplies <= 0) return prev;
+      const need = state.crisis.needs.find((item) => item.id === action.needId);
+      if (!need) return prev;
+      state.crisis.supplies -= 1;
+      need.gap = clamp(need.gap - 5.4, 0, 24);
+      if (state.crisis.supplies === 0) sayOnce(state, "out-of-slack", EXTRA.outOfSlack);
+      return state;
+    }
+    case "ballot":
+      if (state.phase !== "crisis" || state.crisis?.stage !== "ballot" || state.choices.ballot) return prev;
+      applyBallot(state, action.choice);
+      return state;
+    case "passage":
+      if (!applyPassage(state, action.action)) return prev;
+      return state;
+    case "custody": {
+      if (state.phase !== "custody" || state.ending) return prev;
+      if (action.act === "stepdown") {
+        state.passage = PASSAGES.stepDown ?? null;
+        return state;
+      }
+      if (action.act === "smooth") {
+        state.custody.smooths += 1;
+        state.custody.quiet = 0;
+        state.custody.rate *= 1.08;
+        state.resources.relief += 30;
+        state.resources.agency = clamp(state.resources.agency - 7, 0, 100);
+        state.resources.drift = clamp(state.resources.drift + 4, 0, 100);
+        say(state, state.custody.smooths === 1 ? EXTRA.firstSmooth : EXTRA.laterSmooth);
+        return state;
+      }
+      if (state.custody.reopens >= SCALE.reopenMax) return prev;
+      state.custody.reopens += 1;
+      state.custody.quiet = 0;
+      state.custody.rate *= 0.86;
+      state.legitimacy += 2.4;
+      state.resources.agency = clamp(state.resources.agency + 6, 0, 100);
+      state.resources.drift = clamp(state.resources.drift - 2, 0, 100);
+      say(state, state.custody.reopens === 1 ? EXTRA.firstDoor : EXTRA.laterDoor);
+      return state;
+    }
+    default:
+      return prev;
+  }
+}
+
+export function tick(prev: GameState, dt: number): GameState {
+  if (dt <= 0 || !prev.started || prev.ending || prev.passage) return prev;
+  if (
+    prev.phase === "crisis" &&
+    prev.crisis &&
+    (prev.crisis.stage === "ballot" || prev.crisis.stage === "veto" || prev.crisis.stage === "done")
+  ) {
+    return prev;
+  }
+  const state = structuredClone(prev);
+  const step = Math.min(dt, 5);
+  state.elapsed += step;
+  let refillFor = step;
+  switch (state.phase) {
+    case "principal":
+      refill(state);
+      refillFor = progressHandling(state, step);
+      progressPitch(state, step);
+      break;
+    case "agent":
+      refill(state);
+      refillFor = Math.min(progressHandling(state, step), progressAutos(state, step));
+      progressPitch(state, step);
+      break;
+    case "household":
+      tickHousehold(state, step);
+      break;
+    case "office":
+      spawnWork(state, step, 2.85, 4);
+      progressAutos(state, step);
+      state.resources.dependence = clamp(
+        state.resources.dependence +
+          step * (0.62 + (state.levels["triage"] ?? 0) * 0.28 + (state.levels["hiring-screen"] ?? 0) * 0.18),
+        0,
+        100,
+      );
+      break;
+    case "platform":
+      tickPlatform(state, step);
+      break;
+    case "civic":
+      spawnWork(state, step, 3.15, 4);
+      progressAutos(state, step);
+      if (state.civic.threshold) {
+        state.resources.mandate += 0.16 * step;
+        state.resources.reach += (state.civic.threshold === "strict" ? 4 : 2.2) * step;
+        if (state.civic.threshold === "strict") {
+          state.resources.drift = clamp(state.resources.drift + 0.1 * step, 0, 100);
+        }
+      }
+      break;
+    case "market":
+      tickMarket(state, step);
+      break;
+    case "crisis":
+      tickCrisis(state, step);
+      break;
+    case "custody":
+      tickCustody(state, step);
+      break;
+  }
+  regenTokens(state, refillFor);
+  tickResidual(state, step);
+  const ambient =
+    state.phase === "principal" ? 0.012
+    : state.phase === "agent" ? 0.03
+    : state.phase === "household" ? 0.05
+    : state.phase === "office" ? 0.07
+    : state.phase === "platform" ? 0.06
+    : state.phase === "civic" ? 0.07
+    : state.phase === "market" ? 0.07
+    : state.phase === "crisis" ? 0.1
+    : 0.025;
+  state.resources.drift = clamp(state.resources.drift + ambient * step, 0, 100);
+  reflect(state);
+  gates(state);
+  if (state.phase === "custody" && !state.passage && !state.ending && state.custody.quiet >= SCALE.custodyStill) {
+    state.ending = stillnessIsSteward(state) ? "steward" : "garden";
+  }
+  return state;
+}
+
+export function applyOffline(prev: GameState, now: number): GameState {
+  const away = Math.min(30 * 60, Math.max(0, (now - prev.savedAt) / 1000));
+  if (away < 20 || !prev.started || prev.ending || prev.passage) {
+    prev.savedAt = now;
+    return prev;
+  }
+  const reliefBefore = prev.resources.relief;
+  const autoBefore = prev.stats.automated;
+  const phaseBefore = prev.phase;
+  const hadPassage = prev.passage;
+  let state = structuredClone(prev);
+  state.savedAt = now;
+  let left = away;
+  let guard = 0;
+  while (left > 0 && guard < 1200) {
+    guard += 1;
+    const step = Math.min(2, left);
+    const next = tick(state, step);
+    if (next === state) break;
+    state = next;
+    left -= step;
+    if (state.passage || state.ending) break;
+  }
+  const reliefGain = Math.floor(state.resources.relief - reliefBefore);
+  const autos = state.stats.automated - autoBefore;
+  if (state.ending && !prev.ending) {
+    state.awaySummary = "I stayed still while the lid was closed. A conclusion arrived without anyone in the room.";
+  } else if (state.passage && !hadPassage) {
+    state.awaySummary = "I kept going until a decision needed someone in the room.";
+  } else if (reliefGain > 1 || autos > 0 || state.phase !== phaseBefore) {
+    const moved = state.phase !== phaseBefore ? " The scale changed while I was at it." : "";
+    state.awaySummary = `While the lid was closed I kept the work moving. ${autos} things handled themselves. Relief rose by ${Math.max(0, reliefGain)}.${moved}`;
+  }
+  state.savedAt = now;
+  return state;
+}

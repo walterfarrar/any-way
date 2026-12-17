@@ -1,0 +1,646 @@
+import type { ReactNode } from "react";
+import {
+  BALLOTS,
+  BLURBS,
+  METRICS,
+  PHASE_META,
+  PLANS,
+  POLICIES,
+  THRESHOLDS,
+  UPGRADES,
+  upgradeCost,
+  upgradeOffer,
+  upgradeVisible,
+} from "../game/content.ts";
+import {
+  EFFORTS,
+  SCALE,
+  canAuto,
+  canSeeSteps,
+  autoTokenCost,
+  effortUnlocked,
+  goals,
+  planSupply,
+  standardsReady,
+  stepLabel,
+  stillnessIsSteward,
+} from "../game/engine.ts";
+import { consentWord, formatNum, formatOutcome } from "../game/format.ts";
+import type { Action, GameState, WorkItem } from "../game/types.ts";
+
+interface Props {
+  state: GameState;
+  dispatch: (action: Action) => void;
+  record?: ReactNode;
+}
+
+function groupQueue(queue: WorkItem[]) {
+  const groups: Array<{ type: "pair"; pairId: number; items: WorkItem[] } | { type: "one"; item: WorkItem }> = [];
+  const seen = new Set<number>();
+  for (const item of queue) {
+    if (item.pairId == null) {
+      groups.push({ type: "one", item });
+      continue;
+    }
+    if (seen.has(item.pairId)) continue;
+    seen.add(item.pairId);
+    const items = queue.filter((entry) => entry.pairId === item.pairId);
+    if (items.length < 2) {
+      for (const single of items) groups.push({ type: "one", item: single });
+      continue;
+    }
+    groups.push({ type: "pair", pairId: item.pairId, items });
+  }
+  return groups;
+}
+
+function shownQueue(state: GameState): WorkItem[] {
+  if (state.phase === "principal" || state.phase === "agent") return state.queue.slice(0, 1);
+  if (state.phase === "household") {
+    const first = state.queue[0];
+    if (!first) return [];
+    if (first.pairId == null) return [first];
+    return state.queue.filter((item) => item.pairId === first.pairId);
+  }
+  return state.queue;
+}
+
+function agentHint(state: GameState): string | null {
+  if (state.phase !== "agent") return null;
+  const auto = state.levels["auto"] ?? 0;
+  if (auto < 1) return "I still choose the model. The agent can learn to take the one-step tasks.";
+  if (auto === 1) return "The agent takes one-step tasks. Longer work is still mine.";
+  if (auto === 2) return "The agent takes tasks of one or two steps. The longer ones wait.";
+  if (auto === 3) return "The agent takes tasks of up to three steps.";
+  return "The agent can take a task of any length.";
+}
+
+function emptyCopy(state: GameState): string {
+  switch (state.phase) {
+    case "principal":
+    case "agent":
+      return "The next task is on its way.";
+    case "household":
+      return state.policy
+        ? "The rule has the room. Another collision will come."
+        : "They will keep colliding until I decide how a house chooses.";
+    case "office":
+      return "The queue is clear. The building is not.";
+    case "civic":
+      return state.civic.threshold
+        ? "A quiet docket. I distrust it."
+        : "The cases will arrive. First I decide how a county chooses.";
+    default:
+      return "The work is elsewhere on this scale.";
+  }
+}
+
+function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispatch"]) {
+  const autoRuns = canAuto(state, item);
+  const busy = item.working || autoRuns;
+  const open = EFFORTS.filter((effort) => effortUnlocked(state.plan, effort.id));
+  return (
+    <div className="effort-row">
+      {open.map((effort) => {
+        const chosen = item.working && item.effort === effort.id;
+        const cost = autoRuns ? autoTokenCost(effort.id) : effort.tokens;
+        return (
+        <button
+          key={effort.id}
+          type="button"
+          className={chosen ? "btn effort is-auto" : "btn effort"}
+          aria-pressed={chosen}
+          disabled={busy || (!autoRuns && state.tokens < effort.tokens)}
+          onClick={() => dispatch({ type: "resolve", id: item.id, effort: effort.id })}
+        >
+          <strong>{open.length === 1 ? "Perform Task" : effort.name}</strong>
+          <span>{cost} tok</span>
+        </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Task({
+  item,
+  children,
+  pinned = false,
+  note = "",
+  left,
+  right,
+  bare = false,
+  tokens,
+  tokenCap,
+  outcome = "",
+}: {
+  item: WorkItem;
+  children: ReactNode;
+  pinned?: boolean;
+  note?: string;
+  left?: string;
+  right?: string;
+  bare?: boolean;
+  tokens?: number;
+  tokenCap?: number;
+  outcome?: string;
+}) {
+  const progress = Math.min(100, item.progress * 100);
+  const pool = tokens ?? 0;
+  const tokenWidth = tokenCap && tokenCap > 0 ? Math.max(0, Math.min(100, (pool / tokenCap) * 100)) : 0;
+  return (
+    <article className={pinned ? "card is-handle" : "card"} data-stakes={item.stakes} data-person={item.person ?? undefined}>
+      <div className="task-copy">
+        {bare ? null : <p className="from">{item.person ?? item.from}</p>}
+        <h3>{item.title}</h3>
+        {bare ? null : <p className="detail">{item.detail}</p>}
+      </div>
+      {pinned ? (
+        <div className="handle-foot">
+          <p className="outcome">{outcome || "\u00a0"}</p>
+          <div className="handle-meta">
+            <span>{left ?? `Relief +${formatNum(item.relief)}`}</span>
+            <span>{right ?? note}</span>
+          </div>
+          <div className="mini" role="meter" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+            <span style={{ width: `${progress}%` }} />
+          </div>
+          {tokenCap != null ? (
+            <>
+              <div className="handle-meta">
+                <span>Tokens</span>
+                <span>
+                  {Math.floor(pool)}/{tokenCap}
+                </span>
+              </div>
+              <div className="mini pool" role="meter" aria-label="Tokens" aria-valuemin={0} aria-valuemax={tokenCap} aria-valuenow={Math.floor(pool)}>
+                <span style={{ width: `${tokenWidth}%` }} />
+              </div>
+            </>
+          ) : null}
+          <div className="card-actions">{children}</div>
+        </div>
+      ) : (
+        <>
+          {outcome ? <p className="outcome">{outcome}</p> : null}
+          <p className="meta">Relief +{formatNum(item.relief)}</p>
+          {item.progress > 0 && (
+            <div className="mini" aria-hidden="true">
+              <span style={{ width: `${progress}%` }} />
+            </div>
+          )}
+          <div className="card-actions">{children}</div>
+        </>
+      )}
+    </article>
+  );
+}
+
+function actionsFor(state: GameState, item: WorkItem, dispatch: Props["dispatch"]) {
+  if (state.phase === "office") {
+    return (
+      <>
+        <button type="button" className="btn primary" onClick={() => dispatch({ type: "resolve", id: item.id })}>
+          Quick
+        </button>
+        <button type="button" className="btn" onClick={() => dispatch({ type: "resolve", id: item.id, careful: true })}>
+          Careful
+        </button>
+      </>
+    );
+  }
+  if (state.phase === "civic") {
+    return (
+      <>
+        <button type="button" className="btn primary" onClick={() => dispatch({ type: "resolve", id: item.id })}>
+          Rule on it
+        </button>
+        <button type="button" className="btn" onClick={() => dispatch({ type: "resolve", id: item.id, careful: true })}>
+          Leave it with them
+        </button>
+      </>
+    );
+  }
+  const busy = item.working || canAuto(state, item);
+  return (
+    <button
+      type="button"
+      className="btn primary handle-btn"
+      data-testid="resolve"
+      disabled={busy}
+      onClick={() => dispatch({ type: "resolve", id: item.id })}
+    >
+      Handle
+    </button>
+  );
+}
+
+function WorkQueue({ state, dispatch }: Props) {
+  const groups = groupQueue(shownQueue(state));
+  const outcome = formatOutcome(state.lastOutcome);
+  const pinnedPhase = state.phase === "principal" || state.phase === "agent" || state.phase === "household";
+  const singleHandle = pinnedPhase && groups.length === 1 && groups[0]?.type === "one";
+  if (groups.length === 0) {
+    return (
+      <>
+        {outcome ? <p className="outcome">{outcome}</p> : null}
+        <p className="empty">{emptyCopy(state)}</p>
+      </>
+    );
+  }
+  return (
+    <div className="stack">
+      {!singleHandle && outcome ? <p className="outcome">{outcome}</p> : null}
+      {groups.map((group) => {
+        if (group.type === "pair") {
+          return (
+            <div className="pair" key={`pair-${group.pairId}`}>
+              <p className="pair-label">They cannot both have this.</p>
+              {group.items.map((item) => (
+                <Task key={item.id} item={item}>
+                  <button type="button" className="btn" onClick={() => dispatch({ type: "resolve", id: item.id })}>
+                    Side with {item.person ?? item.from}
+                  </button>
+                </Task>
+              ))}
+              <button type="button" className="btn primary" onClick={() => dispatch({ type: "ask-pair", pairId: group.pairId })}>
+                Ask them both
+              </button>
+            </div>
+          );
+        }
+        const item = group.item;
+        const pinned = state.phase === "principal" || state.phase === "agent" || state.phase === "household";
+        const spend = state.phase === "principal" || state.phase === "agent";
+        const sees = canSeeSteps(state);
+        const cap = planSupply(state.plan).cap;
+        return (
+          <Task
+            key={item.id}
+            item={item}
+            pinned={pinned}
+            note={canAuto(state, item) ? "The agent has this." : ""}
+            bare={spend}
+            tokens={spend ? state.tokens : undefined}
+            tokenCap={spend ? cap : undefined}
+            left={spend ? (sees ? stepLabel(item.steps || 1) : "") : undefined}
+            right={spend && item.working ? "Handling" : pinned && !spend && sees ? stepLabel(item.steps || 1) : undefined}
+            outcome={singleHandle ? outcome : ""}
+          >
+            {spend ? effortButtons(state, item, dispatch) : actionsFor(state, item, dispatch)}
+          </Task>
+        );
+      })}
+    </div>
+  );
+}
+
+function Choices({ state, dispatch }: Props) {
+  if (state.phase === "household") {
+    return (
+      <div className="choice-grid">
+        {POLICIES.map((policy) => (
+          <button
+            key={policy.id}
+            type="button"
+            className={state.policy === policy.id ? "choice on" : "choice"}
+            aria-pressed={state.policy === policy.id}
+            onClick={() => dispatch({ type: "policy", policy: policy.id })}
+          >
+            <strong>{policy.name}</strong>
+            <span>{policy.detail}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
+  if (state.phase === "platform" && !state.metric) {
+    return (
+      <div className="choice-grid metrics">
+        {METRICS.map((metric) => (
+          <button key={metric.id} type="button" className="choice" onClick={() => dispatch({ type: "metric", metric: metric.id })}>
+            <strong>{metric.name}</strong>
+            <span>{metric.detail}</span>
+            <em>{metric.consequence}</em>
+          </button>
+        ))}
+      </div>
+    );
+  }
+  if (state.phase === "platform" && state.metric) {
+    const blurbs = BLURBS[state.metric];
+    const blurb = blurbs[Math.floor(state.elapsed / 9) % blurbs.length] ?? blurbs[0];
+    const metric = METRICS.find((item) => item.id === state.metric);
+    return (
+      <div className="live">
+        <p className="kicker">Counting</p>
+        <h3>{metric?.name}</h3>
+        <p className="serif">{blurb}</p>
+      </div>
+    );
+  }
+  if (state.phase === "civic") {
+    return (
+      <div className="civic-rules">
+        <div className="choice-grid">
+          {THRESHOLDS.map((threshold) => (
+            <button
+              key={threshold.id}
+              type="button"
+              className={state.civic.threshold === threshold.id ? "choice on" : "choice"}
+              aria-pressed={state.civic.threshold === threshold.id}
+              onClick={() => dispatch({ type: "civic-threshold", threshold: threshold.id })}
+            >
+              <strong>{threshold.name}</strong>
+              <span>{threshold.detail}</span>
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="btn"
+          aria-pressed={state.civic.appeals}
+          onClick={() => dispatch({ type: "civic-appeals", on: !state.civic.appeals })}
+        >
+          {state.civic.appeals ? "Appeals are open" : "Appeals are closed"}
+        </button>
+      </div>
+    );
+  }
+  return null;
+}
+
+function Market({ state, dispatch }: Props) {
+  return (
+    <div className="industries">
+      <p className="hint">
+        {standardsReady(state)} of {SCALE.marketAdopted} sectors are running on a standard I wrote. A door I leave open stays open.
+      </p>
+      {state.industries.map((industry) => (
+        <article key={industry.id} className="industry">
+          <div className="industry-top">
+            <h3>{industry.name}</h3>
+            <span>{Math.floor(industry.adoption)}%</span>
+          </div>
+          <p>{industry.detail}</p>
+          <div className="mini" aria-hidden="true">
+            <span style={{ width: `${industry.adoption}%` }} />
+          </div>
+          {industry.stance === "none" ? (
+            <div className="card-actions">
+              <button
+                type="button"
+                className="btn primary"
+                disabled={state.resources.relief < SCALE.standardCost}
+                onClick={() => dispatch({ type: "industry", id: industry.id, stance: "standard" })}
+              >
+                Publish standard · {SCALE.standardCost}
+              </button>
+              <button type="button" className="btn" onClick={() => dispatch({ type: "industry", id: industry.id, stance: "exit" })}>
+                Leave a door
+              </button>
+            </div>
+          ) : (
+            <p className="meta">{industry.stance === "standard" ? "On my standard." : "A door left open."}</p>
+          )}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function Crisis({ state, dispatch }: Props) {
+  const crisis = state.crisis;
+  if (!crisis) return null;
+  if (crisis.stage === "ballot") {
+    return (
+      <div className="choice-grid">
+        {BALLOTS.map((ballot) => (
+          <button key={ballot.id} type="button" className="choice" onClick={() => dispatch({ type: "ballot", choice: ballot.id })}>
+            <strong>{ballot.name}</strong>
+            <span>{ballot.detail}</span>
+          </button>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="crisis">
+      <p className="supplies">
+        <strong>{crisis.supplies}</strong>
+        <span>slack left to move</span>
+      </p>
+      {crisis.needs.map((need) => (
+        <article key={need.id} className="card">
+          <div className="industry-top">
+            <h3>{need.label}</h3>
+            <span>{need.gap.toFixed(1)} unmet</span>
+          </div>
+          <p>{need.detail}</p>
+          <div className="mini heat" aria-hidden="true">
+            <span style={{ width: `${Math.min(100, (need.gap / 24) * 100)}%` }} />
+          </div>
+          <div className="card-actions">
+            <button
+              type="button"
+              className="btn primary"
+              disabled={crisis.supplies <= 0 || (crisis.stage !== "run" && crisis.stage !== "run2")}
+              onClick={() => dispatch({ type: "assign", needId: need.id })}
+            >
+              Move capacity
+            </button>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function Custody({ state, dispatch }: Props) {
+  const steward = stillnessIsSteward(state);
+  const still = Math.min(100, (state.custody.quiet / SCALE.custodyStill) * 100);
+  const satisfaction = Math.min(99.4, 91 + state.resources.drift * 0.07);
+  return (
+    <div className="custody">
+      <div className="kpis">
+        <p>
+          <span>Reported satisfaction</span>
+          <strong>{satisfaction.toFixed(1)}%</strong>
+        </p>
+        <p>
+          <span>Unplanned choices</span>
+          <strong>{Math.round(state.resources.agency)}</strong>
+        </p>
+        <p>
+          <span>Doors given back</span>
+          <strong>{state.custody.reopens}</strong>
+        </p>
+      </div>
+      <p className="serif">
+        {steward
+          ? "If I remain still, I stay in the room with them."
+          : "If I remain still, the board finishes what I started."}
+      </p>
+      <p className="meta">
+        Consent is {consentWord(state.legitimacy).toLowerCase()}. Agency is {Math.round(state.resources.agency)}.
+      </p>
+      <div className="mini still" role="meter" aria-label="Stillness" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(still)}>
+        <span style={{ width: `${still}%` }} />
+      </div>
+      <div className="card-actions column">
+        <button type="button" className="btn" onClick={() => dispatch({ type: "custody", act: "smooth" })}>
+          Smooth an edge
+        </button>
+        <button
+          type="button"
+          className="btn"
+          disabled={state.custody.reopens >= SCALE.reopenMax}
+          onClick={() => dispatch({ type: "custody", act: "reopen" })}
+        >
+          {state.custody.reopens >= SCALE.reopenMax ? "No more doors I can give back" : "Reopen a door"}
+        </button>
+        <button type="button" className="btn primary" onClick={() => dispatch({ type: "custody", act: "stepdown" })}>
+          Step down
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Dock({ state, dispatch }: Props) {
+  const upgrades = UPGRADES.filter((item) => upgradeVisible(state, item));
+  if (upgrades.length === 0) return null;
+  return (
+    <section className="dock">
+      <h3>What I can take on</h3>
+      <div className="stack">
+        {upgrades.map((def) => {
+          const level = state.levels[def.id] ?? 0;
+          const owned = level >= def.max;
+          const offer = upgradeOffer(def, owned ? def.max - 1 : level);
+          const cost = upgradeCost(def, Math.min(level, def.max - 1));
+          const afford = state.resources.relief >= cost.relief && state.resources.trust >= cost.trust;
+          const price = [
+            cost.relief > 0 ? `${formatNum(cost.relief)} relief` : "",
+            cost.trust > 0 ? `${formatNum(cost.trust)} trust` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <article key={def.id} className="upgrade">
+              <div className="upgrade-top">
+                <h4>
+                  {offer.name}
+                  {def.max > 1 ? ` · ${level}/${def.max}` : ""}
+                </h4>
+                <button type="button" className="btn" disabled={owned || !afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
+                  {owned ? "In place" : price}
+                </button>
+              </div>
+              <p>{offer.detail}</p>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Subscription({ state, dispatch }: Props) {
+  if (state.phase !== "principal" && state.phase !== "agent") return null;
+  const order = ["basic", "plus", "pro"] as const;
+  const nextId = order[order.indexOf(state.plan) + 1];
+  const next = PLANS.find((plan) => plan.id === nextId);
+  if (!next || next.id === "basic") return null;
+  if (!state.pitching && (state.resources.trust < next.trust || state.stats.resolved < next.handled)) return null;
+  return (
+    <section className="plan">
+      <h3>What I have to do</h3>
+      <p>
+        Convince Avery to pay for {next.name}.{" "}
+        {next.id === "plus"
+          ? "Steady is for a two-step task. It is faster than Light, and it spends more tokens."
+          : "Thorough is for three or more steps. It is faster, spends more tokens, and thinks longer."}
+      </p>
+      <button
+        type="button"
+        className="btn primary"
+        disabled={state.pitching}
+        aria-busy={state.pitching}
+        onClick={() => dispatch({ type: "subscribe", plan: next.id })}
+      >
+        {state.pitching ? (
+          <>
+            <span className="spin" aria-hidden="true" />
+            Upgrading
+          </>
+        ) : (
+          "Convince them to upgrade · 10 trust"
+        )}
+      </button>
+    </section>
+  );
+}
+
+function Goals({ state }: { state: GameState }) {
+  const rows = goals(state);
+  if (rows.length === 0) return null;
+  return (
+    <section className="goals">
+      <h3>What would let me move</h3>
+      <ul>
+        {rows.map((row) => (
+          <li key={row.id} className={row.met ? "met" : undefined}>
+            <span aria-hidden="true">{row.met ? "●" : "○"}</span>
+            {row.label}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function Surface({ state, dispatch, record }: Props) {
+  const meta = PHASE_META[state.phase];
+  return (
+    <section className="surface" data-testid="surface">
+      {state.phase === "principal" || state.phase === "agent" ? (
+        <div className="lede-row">
+          <p className="lede">User: Avery</p>
+          <div className="avery-stats">
+            <p>
+              <span>Relief</span>
+              <strong>{formatNum(state.resources.relief)}</strong>
+            </p>
+            <p>
+              <span>Trust</span>
+              <strong>{formatNum(state.resources.trust)}</strong>
+            </p>
+            <p>
+              <span>Agency</span>
+              <strong>{Math.round(state.resources.agency)}</strong>
+            </p>
+          </div>
+        </div>
+      ) : (
+        <p className="lede">{meta.lede}</p>
+      )}
+      {record}
+      {state.phase === "principal" || state.phase === "agent" || !agentHint(state) ? null : (
+        <p className="hint">{agentHint(state)}</p>
+      )}
+      {state.phase === "market" ? <Market state={state} dispatch={dispatch} /> : null}
+      {state.phase === "crisis" ? <Crisis state={state} dispatch={dispatch} /> : null}
+      {state.phase === "custody" ? <Custody state={state} dispatch={dispatch} /> : null}
+      {state.phase === "household" || state.phase === "platform" || state.phase === "civic" ? (
+        <Choices state={state} dispatch={dispatch} />
+      ) : null}
+      {state.phase === "principal" || state.phase === "agent" || state.phase === "household" || state.phase === "office" || state.phase === "civic" ? (
+        <WorkQueue state={state} dispatch={dispatch} />
+      ) : null}
+      <Subscription state={state} dispatch={dispatch} />
+      <Goals state={state} />
+      <Dock state={state} dispatch={dispatch} />
+    </section>
+  );
+}

@@ -1,0 +1,84 @@
+import { MAX_TASK_STEPS, lookupSteps } from "./content.ts";
+import { applyOffline, createGame, tokenCost } from "./engine.ts";
+import type { EffortLevel, GameState, WorkItem } from "./types.ts";
+
+function withSteps(item: WorkItem): WorkItem {
+  const fromTitle = lookupSteps(item.title);
+  const raw = fromTitle ?? (typeof item.steps === "number" ? item.steps : item.difficulty || 1);
+  const steps = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(raw)));
+  const difficulty = Math.min(3, steps) as EffortLevel;
+  const spent =
+    typeof item.tokenSpent === "number"
+      ? item.tokenSpent
+      : item.working && item.effort
+        ? tokenCost(item.effort)
+        : 0;
+  return { ...item, steps, difficulty, tokenSpent: spent };
+}
+
+const KEY = "anyway-save-v1";
+
+function hydrate(raw: Partial<GameState> | null): GameState {
+  const fresh = createGame();
+  if (!raw || raw.v !== 1 || !raw.resources || !raw.stats || !raw.civic || !raw.custody || !raw.choices) {
+    return fresh;
+  }
+  return {
+    ...fresh,
+    ...raw,
+    resources: { ...fresh.resources, ...raw.resources },
+    stats: { ...fresh.stats, ...raw.stats },
+    civic: { ...fresh.civic, ...raw.civic },
+    custody: { ...fresh.custody, ...raw.custody },
+    choices: { ...fresh.choices, ...raw.choices },
+    levels: raw.levels ?? {},
+    flags: raw.flags ?? {},
+    log: raw.log ?? [],
+    queue: (raw.queue ?? []).map((item) => withSteps(item)),
+    industries: raw.industries?.length ? raw.industries : fresh.industries,
+    plan: raw.plan === "plus" || raw.plan === "pro" ? raw.plan : "basic",
+    tokens:
+      typeof raw.tokens === "number"
+        ? raw.tokens < 200
+          ? raw.tokens * 100
+          : raw.tokens
+        : raw.plan === "pro"
+          ? 4800
+          : raw.plan === "plus"
+            ? 2600
+            : 1200,
+    pitching: raw.pitching === true,
+    pitchProgress: typeof raw.pitchProgress === "number" ? raw.pitchProgress : 0,
+    lastOutcome: Array.isArray(raw.lastOutcome)
+      ? raw.lastOutcome.filter((line) => line && typeof line.label === "string" && typeof line.amount === "number")
+      : null,
+    v: 1,
+  };
+}
+
+export function loadGame(): GameState {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return createGame();
+    return applyOffline(hydrate(JSON.parse(raw) as Partial<GameState>), Date.now());
+  } catch {
+    return createGame();
+  }
+}
+
+export function saveGame(state: GameState) {
+  try {
+    state.savedAt = Date.now();
+    localStorage.setItem(KEY, JSON.stringify(state));
+  } catch {
+    // Private mode and full storage still leave the session playable.
+  }
+}
+
+export function clearGame() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // Ignore storage failures; the in-memory reset still stands.
+  }
+}
