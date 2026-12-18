@@ -254,12 +254,17 @@ export function tokenSupply(state: GameState): { perSecond: number; cap: number 
   return { perSecond: supply.perSecond * 1.35, cap: supply.cap + 400 };
 }
 
-/** Empty refills at the plan rate. A full pool refills at twice that, once momentum is owned. */
+/**
+ * Refill starts at half the plan rate.
+ * Momentum leaves an empty pool there and raises it with the pool, up to half again the plan rate when full.
+ */
 export function tokenRate(state: GameState): number {
   const supply = tokenSupply(state);
-  if ((state.levels["token-momentum"] ?? 0) < 1 || supply.cap <= 0) return supply.perSecond;
-  const fill = Math.max(0, Math.min(1, state.tokens / supply.cap));
-  return supply.perSecond * (1 + fill);
+  const fill =
+    (state.levels["token-momentum"] ?? 0) > 0 && supply.cap > 0
+      ? Math.max(0, Math.min(1, state.tokens / supply.cap))
+      : 0;
+  return supply.perSecond * (0.5 + fill);
 }
 
 function lightPace(state: GameState, effort: EffortLevel): number {
@@ -745,7 +750,6 @@ function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: numbe
   }
 
   const cost = Math.max(1, item.tokenBill ?? tokenCost(item.effort ?? 1));
-  const rate = tokenRate(state);
   let timeLeft = dt;
   const remain = Math.max(0, 1 - item.progress);
   if (remain <= 0) return dt;
@@ -768,6 +772,8 @@ function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: numbe
   timeLeft -= poolProgress * safe;
   if (item.progress >= 1 || timeLeft <= 1e-6) return Math.max(0, timeLeft);
 
+  state.tokens = 0;
+  const rate = tokenRate(state);
   const still = 1 - item.progress;
   const tokenWait = rate > 0 ? (SCRAMBLE * cost) / rate : Number.POSITIVE_INFINITY;
   const secondsEach = safe + tokenWait;
@@ -775,7 +781,6 @@ function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: numbe
   const used = gained * secondsEach;
   item.progress = Math.min(1, item.progress + gained);
   item.tokenSpent = (item.tokenSpent ?? 0) + gained * cost;
-  state.tokens = 0;
   if (item.progress >= 1) chargeTokens(state, item);
   return Math.max(0, timeLeft - used);
 }

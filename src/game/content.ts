@@ -282,7 +282,7 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     name: "Token momentum",
-    detail: "Tokens refill faster the more tokens there are. A full pool refills twice as fast.",
+    detail: "Tokens refill faster the more tokens there are. Empty stays at the slow rate. A full pool refills three times that rate.",
     voice: "Tokens come back faster when the pool is already full.",
     max: 1,
     relief: [0],
