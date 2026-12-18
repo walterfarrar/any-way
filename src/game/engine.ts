@@ -666,12 +666,10 @@ function checkIn(state: GameState, dt: number) {
     const note = CHECK_INS[Math.floor(Math.random() * CHECK_INS.length)] ?? CHECK_INS[0];
     state.checkInNote = note;
     state.checkInTrust = 0;
-    state.outcomeAt = Date.now();
   }
   const gain = CHECK_IN_PER_SECOND * dt;
   state.checkInTrust += gain;
   addTrust(state, gain);
-  state.lastOutcome = [{ label: "Trust", amount: state.checkInTrust }];
 }
 
 function spawnPair(state: GameState, pair: readonly [Template, Template]) {
