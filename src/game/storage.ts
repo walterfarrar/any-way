@@ -114,7 +114,7 @@ export function clearGame() {
   }
 }
 
-/** Drop the saved game and open a fresh copy of the page, past the home-screen cache. */
+/** Open a fresh copy of the page, past the home-screen cache. The save stays. */
 export async function reloadLatest(): Promise<void> {
   const indexUrl = new URL("index.html", document.baseURI);
   const next = new URL(indexUrl.href);

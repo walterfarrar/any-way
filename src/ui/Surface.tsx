@@ -34,7 +34,7 @@ import {
   stillnessIsSteward,
 } from "../game/engine.ts";
 import { consentWord, formatNum, formatOutcome, formatPrecise, formatTrust } from "../game/format.ts";
-import { clearGame, reloadLatest } from "../game/storage.ts";
+import { clearGame, reloadLatest, saveGame } from "../game/storage.ts";
 import type { Action, GameState, WorkItem } from "../game/types.ts";
 
 interface Props {
@@ -782,19 +782,31 @@ function RecordPane({ state, dispatch, agent }: Props & { agent: boolean }) {
         ) : (
           <h2>Record</h2>
         )}
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            if (window.confirm("Begin again? The record on this device will be erased.")) {
-              clearGame();
-              dispatch({ type: "reset" });
+        <div className="journal-actions">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              saveGame(state);
               void reloadLatest();
-            }
-          }}
-        >
-          Begin again
-        </button>
+            }}
+          >
+            Refresh
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (window.confirm("Begin again? The record on this device will be erased.")) {
+                clearGame();
+                dispatch({ type: "reset" });
+                void reloadLatest();
+              }
+            }}
+          >
+            Begin again
+          </button>
+        </div>
       </div>
       {view === "agent" ? (
         <div className="log" role="tabpanel">

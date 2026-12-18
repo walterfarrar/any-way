@@ -691,6 +691,12 @@ h1, h2, h3, h4, p { margin: 0; }
   justify-content: space-between;
   gap: 12px;
 }
+.journal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .agent-switch {
   display: flex;
   align-items: center;
