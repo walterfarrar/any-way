@@ -299,7 +299,7 @@ export const BUCKET_GATES: {
     name: "Ask for access to his files",
     detail: "Research tasks cost fewer tokens. Allow more difficult tasks.",
     voice: "Avery let me look through his files.",
-    trust: 21,
+    trust: 10,
     faster: false,
     cheaper: true,
   },
@@ -640,7 +640,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "Avery let me check in while he is idle.",
     max: 1,
     relief: [0],
-    trust: [12],
+    trust: [16],
   },
   {
     id: "token-cost",
