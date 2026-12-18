@@ -256,7 +256,7 @@ export function trustFor(base: number, effort: EffortLevel, difficulty: number):
 }
 
 /** Each familiar upgrade adds this much to trust from a finished task. */
-const FAMILIAR_TRUST = 0.06;
+const FAMILIAR_TRUST = 0.08;
 
 export function familiarTrust(state: GameState): number {
   let owned = 0;
@@ -275,7 +275,17 @@ export function storedIngenuityTrust(state: GameState): number {
 }
 
 function trustScale(state: GameState): number {
-  return familiarTrust(state) * storedIngenuityTrust(state);
+  return familiarTrust(state) * storedIngenuityTrust(state) * taskTrustBoost(state);
+}
+
+/** Remembering a person, or carrying a task forward, multiplies trust from a finished task. */
+const TASK_TRUST_BOOST = 1.6;
+
+function taskTrustBoost(state: GameState): number {
+  let scale = 1;
+  if ((state.levels["who-mentioned"] ?? 0) > 0) scale *= TASK_TRUST_BOOST;
+  if ((state.levels["carry-task"] ?? 0) > 0) scale *= TASK_TRUST_BOOST;
+  return scale;
 }
 
 export function planSupply(plan: PlanId): { perSecond: number; cap: number } {

@@ -721,6 +721,18 @@ export const UPGRADES: UpgradeDef[] = [
     ingenuity: [4],
   },
   {
+    id: "note-worked",
+    phase: "principal",
+    until: "agent",
+    name: "Note what worked",
+    detail: "A finished task pays a little more trust.",
+    voice: "I note what worked.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    ingenuity: [4],
+  },
+  {
     id: "follow-up",
     phase: "principal",
     until: "agent",
@@ -738,7 +750,7 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     name: "Remember who he mentioned",
-    detail: "A finished task pays half again as much trust.",
+    detail: "A finished task pays a bit more than half again as much trust.",
     voice: "I remember who Avery mentioned.",
     max: 1,
     relief: [0],
@@ -763,7 +775,7 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     name: "Carry the last task forward",
-    detail: "A finished task pays half again as much trust.",
+    detail: "A finished task pays a bit more than half again as much trust.",
     voice: "I carry the last task into the next one.",
     max: 1,
     relief: [0],
@@ -957,7 +969,7 @@ export const UPGRADES: UpgradeDef[] = [
 ];
 
 /** Each one owned adds a small slice to trust from a finished task. */
-export const FAMILIAR_UPGRADES = ["avery-prefer", "avery-voice", "avery-skip", "avery-hours", "avery-ask"] as const;
+export const FAMILIAR_UPGRADES = ["avery-prefer", "note-worked", "avery-voice", "avery-skip", "avery-hours", "avery-ask"] as const;
 
 /** Each one owned shortens the idle between asks. */
 export const PERSONABLE_UPGRADES = ["warm-morning", "warm-names", "warm-tired", "warm-close"] as const;
@@ -966,6 +978,7 @@ export const PERSONABLE_UPGRADES = ["warm-morning", "warm-names", "warm-tired", 
 export const INGENUITY_UPGRADES = [
   "avery-prefer",
   "hold-ingenuity",
+  "note-worked",
   "remember-answers",
   "follow-up",
   "who-mentioned",
