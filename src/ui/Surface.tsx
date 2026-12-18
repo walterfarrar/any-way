@@ -610,13 +610,21 @@ function agentOfferKeys(state: GameState): string[] {
   });
 }
 
+function priceAmount(cost: { relief: number; trust: number; ingenuity: number; tokens: number }): number {
+  if (cost.tokens > 0) return cost.tokens;
+  if (cost.ingenuity > 0) return cost.ingenuity;
+  if (cost.trust > 0) return cost.trust;
+  return cost.relief;
+}
+
 function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
   const upgrades = UPGRADES.filter((item) => upgradeVisible(state, item) && (kind === "agent" ? item.phase === "agent" : item.phase !== "agent")).sort(
     (a, b) => {
-      const order = state.offerOrder ?? [];
-      const ai = order.indexOf(a.id);
-      const bi = order.indexOf(b.id);
-      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi);
+      const aLevel = state.levels[a.id] ?? 0;
+      const bLevel = state.levels[b.id] ?? 0;
+      const aCost = upgradeCost(a, Math.min(aLevel, a.max - 1));
+      const bCost = upgradeCost(b, Math.min(bLevel, b.max - 1));
+      return priceAmount(aCost) - priceAmount(bCost);
     },
   );
   if (upgrades.length === 0) return null;
