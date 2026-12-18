@@ -412,30 +412,30 @@ function pullScript(state: GameState): boolean {
  * money advice, medical advice, legal advice, controlling money,
  * big life decisions, medical decisions.
  */
-const TRUST_BANDS = [0, 6, 14, 24, 36, 52, 72, 96, 126, 162, 206, 258, 320] as const;
-
-function bandCenter(trust: number): number {
-  const last = TRUST_BANDS.length - 1;
-  if (trust >= (TRUST_BANDS[last] ?? 0)) return last;
-  for (let index = 0; index < last; index += 1) {
-    const here = TRUST_BANDS[index] ?? 0;
-    const next = TRUST_BANDS[index + 1] ?? here;
-    if (trust < next) return index + (next === here ? 0 : (trust - here) / (next - here));
-  }
-  return last;
-}
+const TRUST_BANDS = [0, 16, 40, 72, 112, 160, 216, 280, 352, 432, 520, 616, 720] as const;
 
 /**
- * A bell over the buckets. The center climbs with lifetime trust and the curve
- * widens to keep every bucket that has already joined on the slope.
+ * A bell over the open buckets. The center stays behind a bucket that just opened,
+ * so the new one starts as a thin tail. The curve widens as more buckets join,
+ * and a bucket that has joined does not fall back to zero.
  */
 export function bandWeights(trust: number): number[] {
-  const mu = bandCenter(trust);
-  const sigma = Math.max(0.85, mu * 0.5);
-  return TRUST_BANDS.map((home, index) => {
-    if (trust < home) return 0;
+  let highest = 0;
+  TRUST_BANDS.forEach((home, index) => {
+    if (trust >= home) highest = index;
+  });
+  const home = TRUST_BANDS[highest] ?? 0;
+  const next = TRUST_BANDS[highest + 1];
+  const span = next == null ? 140 : Math.max(1, next - home);
+  const settled = clamp((trust - home) / span, 0, 1);
+  const mu = highest === 0 ? 0 : highest - 1 + settled;
+  const sigma = Math.max(0.7, 0.55 + highest * 0.42);
+  return TRUST_BANDS.map((bandHome, index) => {
+    if (trust < bandHome) return 0;
     const distance = index - mu;
-    return Math.exp(-(distance * distance) / (2 * sigma * sigma));
+    const bell = Math.exp(-(distance * distance) / (2 * sigma * sigma));
+    if (index === highest && highest > 0) return bell * (0.03 + 0.97 * settled * settled);
+    return Math.max(bell, 0.05);
   });
 }
 
