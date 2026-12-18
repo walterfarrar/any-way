@@ -163,19 +163,14 @@ function Task({
           <p className="outcome">{outcome || "\u00a0"}</p>
           <div className="handle-meta">
             <span>{left ?? `Relief +${formatNum(item.relief)}`}</span>
-            <span>{item.working ? "" : (right ?? note)}</span>
+            <span>{right ?? note}</span>
           </div>
-          <div className="bars-stack">
-            <div className="handle-meta">
-              <span>Step</span>
-              <strong className="step-name">{item.working ? (right ?? "") : ""}</strong>
-            </div>
-            <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
-              <span style={{ width: `${stepWidth}%` }} />
-            </div>
-            <div className="handle-meta">
-              <span>Task</span>
-            </div>
+          <div className={steps > 1 ? "meter-pair" : "meter-pair is-one"}>
+            {steps > 1 ? (
+              <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
+                <span style={{ width: `${stepWidth}%` }} />
+              </div>
+            ) : null}
             <div className="mini" role="meter" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
               <span style={{ width: `${progress}%` }} />
             </div>
