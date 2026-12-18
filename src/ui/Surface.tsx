@@ -145,6 +145,7 @@ function Task({
   tokens,
   tokenCap,
   outcome = "",
+  outcomeAt = 0,
   throttled = false,
 }: {
   item: WorkItem;
@@ -157,6 +158,7 @@ function Task({
   tokens?: number;
   tokenCap?: number;
   outcome?: string;
+  outcomeAt?: number;
   throttled?: boolean;
 }) {
   const progress = Math.min(100, item.progress * 100);
@@ -177,7 +179,7 @@ function Task({
       </div>
       {pinned ? (
         <div className="handle-foot">
-          <p className="outcome">{outcome || "\u00a0"}</p>
+          <OutcomeLine text={outcome} at={outcomeAt} reserve />
           <div className="handle-meta">
             <span>{left ?? ""}</span>
             <span>{right ?? note}</span>
@@ -218,7 +220,7 @@ function Task({
         </div>
       ) : (
         <>
-          {outcome ? <p className="outcome">{outcome}</p> : null}
+          <OutcomeLine text={outcome} at={outcomeAt} />
           {left ? <p className="meta">{left}</p> : null}
           {item.progress > 0 && (
             <div className="mini" aria-hidden="true">
@@ -277,6 +279,15 @@ function shownOutcome(state: GameState): string {
   return formatOutcome(lines);
 }
 
+function OutcomeLine({ text, at, reserve = false }: { text: string; at: number; reserve?: boolean }) {
+  if (!text && !reserve) return null;
+  return (
+    <p key={text ? at : "empty"} className={text ? "outcome is-fading" : "outcome"}>
+      {text || "\u00a0"}
+    </p>
+  );
+}
+
 function IdleAsk({ state, outcome }: { state: GameState; outcome: string }) {
   const cap = tokenSupply(state).cap;
   const pool = state.tokens;
@@ -287,7 +298,7 @@ function IdleAsk({ state, outcome }: { state: GameState; outcome: string }) {
         <h3>User is idle</h3>
       </div>
       <div className="handle-foot">
-        <p className="outcome">{outcome || "\u00a0"}</p>
+        <OutcomeLine text={outcome} at={state.outcomeAt} reserve />
         <div className="handle-meta">
           <span />
           <span />
@@ -331,14 +342,14 @@ function WorkQueue({ state, dispatch }: Props) {
     if (state.phase === "principal" || state.phase === "agent") return <IdleAsk state={state} outcome={outcome} />;
     return (
       <>
-        {outcome ? <p className="outcome">{outcome}</p> : null}
+        <OutcomeLine text={outcome} at={state.outcomeAt} />
         <p className="empty">{emptyCopy(state)}</p>
       </>
     );
   }
   return (
     <div className="stack">
-      {!singleHandle && outcome ? <p className="outcome">{outcome}</p> : null}
+      {!singleHandle ? <OutcomeLine text={outcome} at={state.outcomeAt} /> : null}
       {groups.map((group) => {
         if (group.type === "pair") {
           return (
@@ -382,6 +393,7 @@ function WorkQueue({ state, dispatch }: Props) {
                   : undefined
             }
             outcome={singleHandle ? outcome : ""}
+            outcomeAt={singleHandle ? state.outcomeAt : 0}
           >
             {spend ? effortButtons(state, item, dispatch) : actionsFor(state, item, dispatch)}
           </Task>

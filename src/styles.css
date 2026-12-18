@@ -350,6 +350,13 @@ h1, h2, h3, h4, p { margin: 0; }
   font-size: 0.88rem;
   line-height: 1.25;
 }
+.outcome.is-fading {
+  animation: outcome-fade 2s linear 3s forwards;
+}
+@keyframes outcome-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
 .card.is-handle .outcome {
   min-height: 2.5em;
 }
