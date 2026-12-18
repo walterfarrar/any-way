@@ -529,16 +529,16 @@ h1, h2, h3, h4, p { margin: 0; }
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: stretch;
-  column-gap: 8px;
-  padding: 3px 3px 3px 10px;
+  column-gap: 10px;
+  padding: 6px 6px 6px 12px;
   border-radius: 14px;
 }
 .upgrade-copy {
   display: grid;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
   align-content: center;
-  padding: 2px 0;
+  padding: 1px 0;
 }
 .upgrade .btn {
   flex: none;
@@ -578,11 +578,11 @@ h1, h2, h3, h4, p { margin: 0; }
 .dock .stack { gap: 8px; }
 @media (max-width: 560px) {
   .upgrade {
-    column-gap: 6px;
-    padding: 2px 2px 2px 8px;
+    column-gap: 8px;
+    padding: 5px 5px 5px 10px;
     border-radius: 12px;
   }
-  .upgrade-copy { gap: 0; padding: 1px 0; }
+  .upgrade-copy { gap: 1px; padding: 0; }
   .upgrade h4 { font-size: calc(0.82rem + 1pt); }
   .upgrade p { font-size: calc(0.7rem + 1pt); line-height: 1.2; height: 2.4em; }
   .upgrade .btn {
