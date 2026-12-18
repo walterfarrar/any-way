@@ -430,13 +430,20 @@ export function bandWeights(trust: number): number[] {
   const settled = clamp((trust - home) / span, 0, 1);
   const mu = highest === 0 ? 0 : highest - 1 + settled;
   const sigma = Math.max(0.7, 0.55 + highest * 0.42);
-  return TRUST_BANDS.map((bandHome, index) => {
-    if (trust < bandHome) return 0;
+  const weights = TRUST_BANDS.map((bandHome, index) => {
+    if (trust < bandHome || index === highest && highest > 0) return 0;
     const distance = index - mu;
-    const bell = Math.exp(-(distance * distance) / (2 * sigma * sigma));
-    if (index === highest && highest > 0) return bell * (0.03 + 0.97 * settled * settled);
-    return Math.max(bell, 0.05);
+    return Math.max(Math.exp(-(distance * distance) / (2 * sigma * sigma)), 0.05);
   });
+  if (highest > 0) {
+    const others = weights.reduce((sum, weight) => sum + weight, 0);
+    const opening = 0.32 * Math.pow(0.78, highest - 1);
+    const opened = others * opening / Math.max(0.05, 1 - opening);
+    const distance = highest - mu;
+    const natural = Math.exp(-(distance * distance) / (2 * sigma * sigma));
+    weights[highest] = opened + (Math.max(natural, opened) - opened) * settled * settled;
+  }
+  return weights;
 }
 
 function pickBand(trust: number): number {
