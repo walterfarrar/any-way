@@ -298,7 +298,7 @@ function IdleAsk({ state }: { state: GameState }) {
         <h3>User is idle</h3>
       </div>
       <div className="handle-foot">
-        <OutcomeLine text="" reserve />
+        <OutcomeLine text="" at={0} reserve />
         <div className="handle-meta">
           <span />
           <span />
