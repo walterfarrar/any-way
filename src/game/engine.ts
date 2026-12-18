@@ -573,7 +573,6 @@ function noteOutcome(state: GameState, before: GameState["resources"]) {
     if (Math.abs(amount) >= min) lines.push({ label, amount });
   };
   add("Trust", state.resources.trust, before.trust, 0.05);
-  add("Relief", state.resources.relief, before.relief, 0.05);
   add("Agency", state.resources.agency, before.agency, 0.25);
   add("Mandate", state.resources.mandate, before.mandate, 0.25);
   add("Dependence", state.resources.dependence, before.dependence, 0.25);
@@ -1521,7 +1520,7 @@ export function applyOffline(prev: GameState, now: number): GameState {
     state.awaySummary = "I kept going until a decision needed someone in the room.";
   } else if (reliefGain > 1 || autos > 0 || state.phase !== phaseBefore) {
     const moved = state.phase !== phaseBefore ? " The scale changed while I was at it." : "";
-    state.awaySummary = `While the lid was closed I kept the work moving. ${autos} things handled themselves. Relief rose by ${Math.max(0, reliefGain)}.${moved}`;
+    state.awaySummary = `While the lid was closed I kept the work moving. ${autos} things handled themselves.${moved}`;
   }
   state.savedAt = now;
   return state;

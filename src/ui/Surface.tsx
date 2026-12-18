@@ -163,7 +163,7 @@ function Task({
         <div className="handle-foot">
           <p className="outcome">{outcome || "\u00a0"}</p>
           <div className="handle-meta">
-            <span>{left ?? `Relief +${formatNum(item.relief)}`}</span>
+            <span>{left ?? ""}</span>
             <span>{right ?? note}</span>
           </div>
           <div className={steps > 1 ? "meter-pair" : "meter-pair is-one"}>
@@ -194,7 +194,7 @@ function Task({
       ) : (
         <>
           {outcome ? <p className="outcome">{outcome}</p> : null}
-          <p className="meta">Relief +{formatNum(item.relief)}</p>
+          {left ? <p className="meta">{left}</p> : null}
           {item.progress > 0 && (
             <div className="mini" aria-hidden="true">
               <span style={{ width: `${progress}%` }} />
@@ -708,10 +708,6 @@ export function Surface({ state, dispatch }: Props) {
         <div className="lede-row">
           <p className="lede">User: Avery</p>
           <div className="avery-stats">
-            <p>
-              <span>Relief</span>
-              <strong>{formatNum(state.resources.relief)}</strong>
-            </p>
             <p>
               <span>Trust</span>
               <strong>{formatNum(state.resources.trust)}</strong>

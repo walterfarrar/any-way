@@ -218,10 +218,6 @@ export default function App() {
           <div className="meters">
             <div className="statline">
               <p>
-                <span>Relief</span>
-                <strong>{formatNum(state.resources.relief)}</strong>
-              </p>
-              <p>
                 <span>{stat.label}</span>
                 <strong>{stat.value}</strong>
               </p>
