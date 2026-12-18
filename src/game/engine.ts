@@ -287,6 +287,14 @@ function lightPace(state: GameState, effort: EffortLevel): number {
   return 1;
 }
 
+/** Access to a bucket makes that kind of task a little faster. */
+function bucketPace(state: GameState, item: WorkItem): number {
+  const band = Math.min(BUCKET_GATES.length - 1, Math.max(0, (item.steps || 1) - 1));
+  const gate = BUCKET_GATES[band];
+  if (!gate || (state.levels[gate.id] ?? 0) < 1) return 1;
+  return 0.8;
+}
+
 export function canSeeSteps(state: GameState): boolean {
   return (state.levels["read-back"] ?? 0) > 0;
 }
@@ -821,7 +829,7 @@ function handleSeconds(state: GameState, item: WorkItem): number {
   const steps = item.steps || 1;
   if (state.phase === "principal" || state.phase === "agent") {
     const effort = item.effort ?? 1;
-    return taskSeconds(effort, steps) * lightPace(state, effort);
+    return taskSeconds(effort, steps) * lightPace(state, effort) * bucketPace(state, item);
   }
   return 2.1 + (Math.min(MAX_TASK_STEPS, steps) - 1) * 0.8;
 }
@@ -867,7 +875,12 @@ function progressAutos(state: GameState, dt: number): number {
       spending = true;
       free = Math.min(
         free,
-        spendAlong(state, item, dt, taskSeconds(item.effort, item.steps || 1) * AUTO_TIME * lightPace(state, item.effort)),
+        spendAlong(
+          state,
+          item,
+          dt,
+          taskSeconds(item.effort, item.steps || 1) * AUTO_TIME * lightPace(state, item.effort) * bucketPace(state, item),
+        ),
       );
       continue;
     }
