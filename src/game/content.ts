@@ -285,7 +285,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "I made an agent. It cannot take the task yet.",
     max: 1,
     relief: [0],
-    trust: [20],
+    trust: [24],
   },
   {
     id: "read-back",
@@ -296,7 +296,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "I can see how many steps a task has.",
     max: 1,
     relief: [0],
-    trust: [8],
+    trust: [20],
   },
   {
     id: "auto",
@@ -307,7 +307,7 @@ export const UPGRADES: UpgradeDef[] = [
     stages: autoStages(),
     max: MAX_TASK_STEPS,
     relief: [0],
-    trust: [12, 16, 22, 30, 40, 52, 66, 84, 106, 132, 164, 200, 244],
+    trust: [28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76],
   },
   {
     id: "smoother",
