@@ -493,7 +493,7 @@ function openBucketCount(state: GameState): number {
  * so the new one starts as a thin tail. The curve widens as more buckets join,
  * and a bucket that has joined does not fall back to zero.
  */
-export function bandWeights(trust: number, openCount = TRUST_BANDS.length): number[] {
+export function bandWeights(trust: number, openCount: number = TRUST_BANDS.length): number[] {
   if (openCount <= 0) return TRUST_BANDS.map(() => 0);
   const highest = Math.min(TRUST_BANDS.length - 1, openCount - 1);
   const home = TRUST_BANDS[highest] ?? 0;
