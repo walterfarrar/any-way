@@ -114,7 +114,7 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
       {open.map((effort) => {
         const chosen = item.working && item.effort === effort.id;
         const cost = runTokenCost(state, item.steps || 1, effort.id, autoRuns, item.title);
-        const trust = comingTrust(state, item.trust, item.steps || 1, effort.id, item.difficulty);
+        const trust = comingTrust(state, item.trust, item.steps || 1, effort.id, item.difficulty, item.kind);
         return (
         <button
           key={effort.id}

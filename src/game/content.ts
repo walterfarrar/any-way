@@ -288,10 +288,10 @@ export const BUCKET_GATES: {
   {
     id: "gate-search",
     name: "Ask for internet access",
-    detail: "Online searches are faster. Allow more difficult tasks.",
+    detail: "Questions pay more trust. Answers are more up to date and reliable.",
     voice: "Avery let me use the internet.",
     trust: 5,
-    faster: true,
+    faster: false,
     cheaper: false,
   },
   {

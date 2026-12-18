@@ -356,15 +356,20 @@ function gateOwned(state: GameState, steps: number) {
   return gate != null && (state.levels[gate.id] ?? 0) > 0;
 }
 
-/** Access that says it is faster makes that kind of task a little faster. Internet searches take a quarter less time. */
+/** Access that says it is faster makes that kind of task a little faster. */
 function bucketPace(state: GameState, item: WorkItem): number {
   const gate = bucketGateForSteps(item.steps || 1);
   if (!gate?.faster || !gateOwned(state, item.steps || 1)) return 1;
-  if (gate.id === "gate-search") {
-    if (item.kind !== "search" && item.kind !== "paperclips") return 1;
-    return 0.75;
-  }
   return 0.8;
+}
+
+/** Internet access makes a question worth half again the trust. The answer is current. */
+const QUESTION_TRUST = 1.5;
+
+function questionTrust(state: GameState, kind: string): number {
+  if (kind !== "search" && kind !== "paperclips") return 1;
+  if ((state.levels["gate-search"] ?? 0) < 1) return 1;
+  return QUESTION_TRUST;
 }
 
 function tokenDiscount(state: GameState, steps: number): number {
@@ -408,9 +413,16 @@ export function canSeeTrustAhead(state: GameState): boolean {
 }
 
 /** Trust this model will add when the task finishes, including what is already known about Avery. */
-export function comingTrust(state: GameState, base: number, steps: number, effort: EffortLevel, difficulty?: EffortLevel): number {
+export function comingTrust(
+  state: GameState,
+  base: number,
+  steps: number,
+  effort: EffortLevel,
+  difficulty?: EffortLevel,
+  kind = "",
+): number {
   const wanted = difficulty || modelForSteps(steps);
-  return trustFor(base, effort, wanted) * trustScale(state);
+  return trustFor(base, effort, wanted) * trustScale(state) * questionTrust(state, kind);
 }
 
 export function canSeeSteps(state: GameState): boolean {
@@ -889,7 +901,7 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
   const reliefMult = (1 + 0.22 * (state.levels["recall"] ?? 0)) * (careful ? 0.5 : 1) * (auto ? 0.9 : 1);
   state.resources.relief += item.relief * reliefMult;
   const trustGain = item.effort ? trustFor(item.trust, item.effort, item.difficulty || modelForSteps(item.steps || 1)) : item.trust;
-  addTrust(state, trustGain * trustScale(state));
+  addTrust(state, trustGain * trustScale(state) * questionTrust(state, item.kind));
   let agency = item.agency + (careful ? 0.9 : 0);
   if (auto && state.phase === "office") agency -= 0.2;
   if (state.phase === "civic" && auto && state.civic.threshold === "strict") agency -= 0.55;
