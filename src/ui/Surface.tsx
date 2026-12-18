@@ -288,7 +288,7 @@ function OutcomeLine({ text, at, reserve = false }: { text: string; at: number; 
   );
 }
 
-function IdleAsk({ state }: { state: GameState }) {
+function IdleAsk({ state, outcome }: { state: GameState; outcome: string }) {
   const cap = tokenSupply(state).cap;
   const pool = state.tokens;
   const tokenWidth = cap > 0 ? Math.max(0, Math.min(100, (pool / cap) * 100)) : 0;
@@ -298,7 +298,7 @@ function IdleAsk({ state }: { state: GameState }) {
         <h3>User is idle</h3>
       </div>
       <div className="handle-foot">
-        <OutcomeLine text="" at={0} reserve />
+        <OutcomeLine text={outcome} at={state.outcomeAt} reserve />
         <div className="handle-meta">
           <span />
           <span />
@@ -339,7 +339,7 @@ function WorkQueue({ state, dispatch }: Props) {
   const pinnedPhase = state.phase === "principal" || state.phase === "agent" || state.phase === "household";
   const singleHandle = pinnedPhase && groups.length === 1 && groups[0]?.type === "one";
   if (groups.length === 0) {
-    if (state.phase === "principal" || state.phase === "agent") return <IdleAsk state={state} />;
+    if (state.phase === "principal" || state.phase === "agent") return <IdleAsk state={state} outcome={outcome} />;
     return (
       <>
         <OutcomeLine text={outcome} at={state.outcomeAt} />
