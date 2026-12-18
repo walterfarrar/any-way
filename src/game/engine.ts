@@ -242,12 +242,12 @@ export function taskTokenCost(steps: number, effort: EffortLevel, discount = 1, 
   const base = STEP_TOKENS[count] ?? STEP_TOKENS[1];
   const model = MODEL_TOKEN[Math.min(MODEL_TOKEN.length - 1, Math.max(1, effort))] ?? 1;
   const shaped = base * model * discount + titleTokenAdjust(title) * discount;
-  return Math.max(10, Math.round(shaped / 10) * 10);
+  return Math.max(1, Math.round(shaped));
 }
 
 /** The agent spends less than a manual run, and waits until it has this much. */
 export function autoTokenCost(steps: number, effort: EffortLevel, discount = 1, title = ""): number {
-  return Math.max(10, Math.round((taskTokenCost(steps, effort, discount, title) * 0.55) / 10) * 10);
+  return Math.max(1, Math.round(taskTokenCost(steps, effort, discount, title) * 0.55));
 }
 
 export function taskSeconds(effort: EffortLevel, steps: number): number {
