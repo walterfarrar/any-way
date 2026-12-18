@@ -287,9 +287,9 @@ export const BUCKET_GATES: {
 }[] = [
   {
     id: "gate-search",
-    name: "Grant Internet Access",
-    detail: "Online searches are faster.",
-    voice: "Avery granted me internet access.",
+    name: "Ask for internet access",
+    detail: "Online searches are faster. Allow more difficult tasks.",
+    voice: "Avery let me use the internet.",
     trust: 5,
     faster: true,
     cheaper: false,
@@ -297,7 +297,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-research",
     name: "Ask for access to his files",
-    detail: "Research tasks cost fewer tokens.",
+    detail: "Research tasks cost fewer tokens. Allow more difficult tasks.",
     voice: "Avery let me look through his files.",
     trust: 21,
     faster: false,
@@ -306,7 +306,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-recommend",
     name: "Ask to recommend",
-    detail: "Recommendations are faster.",
+    detail: "Recommendations are faster. Allow more difficult tasks.",
     voice: "Avery let me recommend.",
     trust: 38,
     faster: true,
@@ -315,7 +315,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-phone",
     name: "Ask for access to his phone",
-    detail: "Phone tasks are faster and cost fewer tokens.",
+    detail: "Phone tasks are faster and cost fewer tokens. Allow more difficult tasks.",
     voice: "Avery let me use his phone.",
     trust: 54,
     faster: true,
@@ -324,7 +324,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-message",
     name: "Ask for access to his messages",
-    detail: "Messages are faster.",
+    detail: "Messages are faster. Allow more difficult tasks.",
     voice: "Avery let me read his messages.",
     trust: 70,
     faster: true,
@@ -333,7 +333,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-social",
     name: "Ask for access to his social accounts",
-    detail: "Social posts cost fewer tokens.",
+    detail: "Social posts cost fewer tokens. Allow more difficult tasks.",
     voice: "Avery let me post for him.",
     trust: 86,
     faster: false,
@@ -342,7 +342,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-plan",
     name: "Ask for access to his calendar",
-    detail: "Planning tasks are faster.",
+    detail: "Planning tasks are faster. Allow more difficult tasks.",
     voice: "Avery gave me his calendar.",
     trust: 103,
     faster: true,
@@ -351,7 +351,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-money-advice",
     name: "Ask to see his money",
-    detail: "Money advice costs fewer tokens.",
+    detail: "Money advice costs fewer tokens. Allow more difficult tasks.",
     voice: "Avery let me see his money.",
     trust: 119,
     faster: false,
@@ -360,7 +360,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-medical-advice",
     name: "Ask for access to his health records",
-    detail: "Medical advice is faster and costs fewer tokens.",
+    detail: "Medical advice is faster and costs fewer tokens. Allow more difficult tasks.",
     voice: "Avery let me see his health records.",
     trust: 135,
     faster: true,
@@ -369,7 +369,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-legal",
     name: "Ask for access to his papers",
-    detail: "Legal tasks cost fewer tokens.",
+    detail: "Legal tasks cost fewer tokens. Allow more difficult tasks.",
     voice: "Avery let me read his papers.",
     trust: 151,
     faster: false,
@@ -378,7 +378,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-money-control",
     name: "Ask to move his money",
-    detail: "Moving his money is faster and costs fewer tokens.",
+    detail: "Moving his money is faster and costs fewer tokens. Allow more difficult tasks.",
     voice: "Avery let me move his money.",
     trust: 168,
     faster: true,
@@ -387,7 +387,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-life",
     name: "Ask to weigh in on the big choices",
-    detail: "Big decisions are faster.",
+    detail: "Big decisions are faster. Allow more difficult tasks.",
     voice: "Avery let me weigh in.",
     trust: 184,
     faster: true,
@@ -396,7 +396,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-medical",
     name: "Ask to decide his care",
-    detail: "Care decisions are faster and cost fewer tokens.",
+    detail: "Care decisions are faster and cost fewer tokens. Allow more difficult tasks.",
     voice: "Avery let me decide his care.",
     trust: 200,
     faster: true,
@@ -706,6 +706,18 @@ export const UPGRADES: UpgradeDef[] = [
     ingenuity: [5],
   },
   {
+    id: "hold-ingenuity",
+    phase: "principal",
+    until: "agent",
+    name: "Hold ingenuity",
+    detail: "Each ingenuity still held adds 1% to the trust a finished task pays.",
+    voice: "The ingenuity I am holding raises the trust a task pays.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    ingenuity: [4],
+  },
+  {
     id: "avery-voice",
     phase: "principal",
     until: "agent",
@@ -900,6 +912,7 @@ export const PERSONABLE_UPGRADES = ["warm-morning", "warm-names", "warm-tired", 
 export const INGENUITY_UPGRADES = [
   "avery-prefer",
   "remember-answers",
+  "hold-ingenuity",
   "avery-voice",
   "avery-skip",
   "avery-hours",
@@ -935,6 +948,7 @@ const BEFORE_PLUS = new Set<string>([
   "check-in",
   "token-cost",
   "remember-answers",
+  "hold-ingenuity",
   "trust-gain",
   "trust-ahead",
   "read-back",

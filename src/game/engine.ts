@@ -266,6 +266,18 @@ export function familiarTrust(state: GameState): number {
   return 1 + owned * FAMILIAR_TRUST;
 }
 
+/** Each ingenuity still in hand adds this much to trust from a finished task. */
+const STORED_INGENUITY_TRUST = 0.01;
+
+export function storedIngenuityTrust(state: GameState): number {
+  if ((state.levels["hold-ingenuity"] ?? 0) < 1) return 1;
+  return 1 + Math.max(0, state.resources.ingenuity) * STORED_INGENUITY_TRUST;
+}
+
+function trustScale(state: GameState): number {
+  return familiarTrust(state) * storedIngenuityTrust(state);
+}
+
 export function planSupply(plan: PlanId): { perSecond: number; cap: number } {
   const found = PLANS.find((item) => item.id === plan);
   return { perSecond: found?.tokenRate ?? 28, cap: found?.tokenCap ?? 1200 };
@@ -377,7 +389,7 @@ export function canSeeTrustAhead(state: GameState): boolean {
 /** Trust this model will add when the task finishes, including what is already known about Avery. */
 export function comingTrust(state: GameState, base: number, steps: number, effort: EffortLevel, difficulty?: EffortLevel): number {
   const wanted = difficulty || modelForSteps(steps);
-  return trustFor(base, effort, wanted) * familiarTrust(state);
+  return trustFor(base, effort, wanted) * trustScale(state);
 }
 
 export function canSeeSteps(state: GameState): boolean {
@@ -854,7 +866,7 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
   const reliefMult = (1 + 0.22 * (state.levels["recall"] ?? 0)) * (careful ? 0.5 : 1) * (auto ? 0.9 : 1);
   state.resources.relief += item.relief * reliefMult;
   const trustGain = item.effort ? trustFor(item.trust, item.effort, item.difficulty || modelForSteps(item.steps || 1)) : item.trust;
-  addTrust(state, trustGain * familiarTrust(state));
+  addTrust(state, trustGain * trustScale(state));
   let agency = item.agency + (careful ? 0.9 : 0);
   if (auto && state.phase === "office") agency -= 0.2;
   if (state.phase === "civic" && auto && state.civic.threshold === "strict") agency -= 0.55;
@@ -903,7 +915,7 @@ function askPair(state: GameState, pairId: number): boolean {
   const before = { ...state.resources };
   state.queue = state.queue.filter((entry) => entry.pairId !== pairId);
   state.resources.relief += 2.6;
-  addTrust(state, 2 * familiarTrust(state));
+  addTrust(state, 2 * trustScale(state));
   state.resources.agency = clamp(state.resources.agency + 0.85, 0, 100);
   state.resources.drift = clamp(state.resources.drift + 0.04, 0, 100);
   state.resources.reach += 0.3;

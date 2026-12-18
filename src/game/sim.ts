@@ -31,6 +31,7 @@ const BUY_IDS = [
   "idea-depth",
   "think-through",
   "remember-answers",
+  "hold-ingenuity",
   "token-cost",
   "read-back",
   "trust-gain",
