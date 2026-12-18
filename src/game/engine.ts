@@ -378,6 +378,16 @@ export function canSeeTokenCost(state: GameState): boolean {
   return (state.levels["token-cost"] ?? 0) > 0;
 }
 
+/** A running task is slower because the token pool is empty and the rest must wait on the refill. */
+export function isTokenThrottled(state: GameState, item: WorkItem): boolean {
+  if ((state.phase !== "principal" && state.phase !== "agent") || !item.working || item.progress >= 1 || item.effort == null) {
+    return false;
+  }
+  const cost = Math.max(1, item.tokenBill ?? taskTokenCost(item.steps || 1, item.effort));
+  const owed = Math.max(0, cost - (item.tokenSpent ?? 0));
+  return owed > 0.5 && state.tokens < 1;
+}
+
 export function canSeeTrustGain(state: GameState): boolean {
   return (state.levels["trust-gain"] ?? 0) > 0;
 }

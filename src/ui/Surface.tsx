@@ -24,6 +24,7 @@ import {
   canSeeTrustAhead,
   comingTrust,
   runTokenCost,
+  isTokenThrottled,
   effortUnlocked,
   goals,
   tokenSupply,
@@ -144,6 +145,7 @@ function Task({
   tokens,
   tokenCap,
   outcome = "",
+  throttled = false,
 }: {
   item: WorkItem;
   children: ReactNode;
@@ -155,6 +157,7 @@ function Task({
   tokens?: number;
   tokenCap?: number;
   outcome?: string;
+  throttled?: boolean;
 }) {
   const progress = Math.min(100, item.progress * 100);
   const steps = Math.max(1, Math.round(item.steps || 1));
@@ -162,7 +165,11 @@ function Task({
   const pool = tokens ?? 0;
   const tokenWidth = tokenCap && tokenCap > 0 ? Math.max(0, Math.min(100, (pool / tokenCap) * 100)) : 0;
   return (
-    <article className={pinned ? "card is-handle" : "card"} data-stakes={item.stakes} data-person={item.person ?? undefined}>
+    <article
+      className={[pinned ? "card is-handle" : "card", throttled ? "is-throttled" : ""].filter(Boolean).join(" ")}
+      data-stakes={item.stakes}
+      data-person={item.person ?? undefined}
+    >
       <div className="task-copy">
         {bare ? null : <p className="from">{item.person ?? item.from}</p>}
         <h3>{item.title}</h3>
@@ -181,14 +188,23 @@ function Task({
                 <span style={{ width: `${stepWidth}%` }} />
               </div>
             ) : null}
-            <div className="mini" role="meter" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+            <div
+              className="mini"
+              role="meter"
+              aria-label={throttled ? "Task progress, throttled based on token usage" : "Task progress"}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress)}
+            >
               <span style={{ width: `${progress}%` }} />
             </div>
           </div>
           {tokenCap != null ? (
             <>
               <div className="handle-meta">
-                <span>Tokens</span>
+                <span className={throttled ? "throttle-note" : undefined}>
+                  {throttled ? "Throttled based on token usage" : "Tokens"}
+                </span>
                 <span>
                   {Math.floor(pool)}/{tokenCap}
                 </span>
@@ -337,6 +353,7 @@ function WorkQueue({ state, dispatch }: Props) {
         const spend = state.phase === "principal" || state.phase === "agent";
         const sees = canSeeSteps(state);
         const cap = tokenSupply(state).cap;
+        const throttled = spend && isTokenThrottled(state, item);
         return (
           <Task
             key={item.id}
@@ -346,6 +363,7 @@ function WorkQueue({ state, dispatch }: Props) {
             bare={spend}
             tokens={spend ? state.tokens : undefined}
             tokenCap={spend ? cap : undefined}
+            throttled={throttled}
             left={spend ? (sees ? stepLabel(item.steps || 1) : "") : undefined}
             right={
               spend && item.working
