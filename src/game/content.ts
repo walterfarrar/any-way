@@ -256,6 +256,28 @@ function autoStages(): { name: string; detail: string; voice: string }[] {
 
 export const UPGRADES: UpgradeDef[] = [
   {
+    id: "quick-light",
+    phase: "principal",
+    until: "agent",
+    name: "Quicker on the small ones",
+    detail: "Light finishes a one-step or two-step task a little sooner.",
+    voice: "The small tasks take less time.",
+    max: 1,
+    relief: [0],
+    trust: [8],
+  },
+  {
+    id: "spare-charge",
+    phase: "principal",
+    until: "agent",
+    name: "A warmer pool",
+    detail: "Tokens come back faster, and the pool holds a little more.",
+    voice: "Tokens refill faster. The pool holds more.",
+    max: 1,
+    relief: [0],
+    trust: [14],
+  },
+  {
     id: "scale-agent",
     phase: "principal",
     name: "An agent",
@@ -390,10 +412,11 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   const now = PHASE_ORDER.indexOf(state.phase);
   const from = PHASE_ORDER.indexOf(def.phase);
   const until = PHASE_ORDER.indexOf(def.until ?? def.phase);
-  if (state.plan === "basic") return false;
+  const beforePlus = def.id === "quick-light" || def.id === "spare-charge";
+  if (state.plan === "basic" && !beforePlus) return false;
   if (!(from >= 0 && now >= from && now <= until)) return false;
   if ((state.levels[def.id] ?? 0) >= def.max) return false;
-  if (def.id === "scale-agent" || def.id === "read-back") {
+  if (beforePlus || def.id === "scale-agent" || def.id === "read-back") {
     const cost = upgradeCost(def, state.levels[def.id] ?? 0);
     return state.resources.relief >= cost.relief && state.resources.trust >= cost.trust;
   }

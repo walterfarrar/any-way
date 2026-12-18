@@ -21,7 +21,7 @@ import {
   autoTokenCost,
   effortUnlocked,
   goals,
-  planSupply,
+  tokenSupply,
   standardsReady,
   stepLabel,
   stepStatus,
@@ -284,7 +284,7 @@ function WorkQueue({ state, dispatch }: Props) {
         const pinned = state.phase === "principal" || state.phase === "agent" || state.phase === "household";
         const spend = state.phase === "principal" || state.phase === "agent";
         const sees = canSeeSteps(state);
-        const cap = planSupply(state.plan).cap;
+        const cap = tokenSupply(state).cap;
         return (
           <Task
             key={item.id}

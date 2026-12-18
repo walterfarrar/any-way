@@ -236,6 +236,17 @@ export function planSupply(plan: PlanId): { perSecond: number; cap: number } {
   return { perSecond: found?.tokenRate ?? 28, cap: found?.tokenCap ?? 1200 };
 }
 
+export function tokenSupply(state: GameState): { perSecond: number; cap: number } {
+  const supply = planSupply(state.plan);
+  if ((state.levels["spare-charge"] ?? 0) < 1) return supply;
+  return { perSecond: supply.perSecond * 1.35, cap: supply.cap + 400 };
+}
+
+function lightPace(state: GameState, effort: EffortLevel): number {
+  if (effort === 1 && (state.levels["quick-light"] ?? 0) > 0) return 0.8;
+  return 1;
+}
+
 export function canSeeSteps(state: GameState): boolean {
   return (state.levels["read-back"] ?? 0) > 0;
 }
@@ -677,7 +688,7 @@ function progressPitch(state: GameState, dt: number) {
 
 function regenTokens(state: GameState, dt: number) {
   if (dt <= 0) return;
-  const supply = planSupply(state.plan);
+  const supply = tokenSupply(state);
   state.tokens = Math.min(supply.cap, state.tokens + supply.perSecond * dt);
 }
 
@@ -714,7 +725,7 @@ function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: numbe
   }
 
   const cost = Math.max(1, item.tokenBill ?? tokenCost(item.effort ?? 1));
-  const rate = planSupply(state.plan).perSecond;
+  const rate = tokenSupply(state).perSecond;
   let timeLeft = dt;
   const remain = Math.max(0, 1 - item.progress);
   if (remain <= 0) return dt;
@@ -751,7 +762,10 @@ function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: numbe
 
 function handleSeconds(state: GameState, item: WorkItem): number {
   const steps = item.steps || 1;
-  if (state.phase === "principal" || state.phase === "agent") return taskSeconds(item.effort ?? 1, steps);
+  if (state.phase === "principal" || state.phase === "agent") {
+    const effort = item.effort ?? 1;
+    return taskSeconds(effort, steps) * lightPace(state, effort);
+  }
   return 2.1 + (Math.min(MAX_TASK_STEPS, steps) - 1) * 0.8;
 }
 
@@ -794,7 +808,10 @@ function progressAutos(state: GameState, dt: number): number {
         item.tokenBill = autoTokenCost(item.effort);
       }
       spending = true;
-      free = Math.min(free, spendAlong(state, item, dt, taskSeconds(item.effort, item.steps || 1) * AUTO_TIME));
+      free = Math.min(
+        free,
+        spendAlong(state, item, dt, taskSeconds(item.effort, item.steps || 1) * AUTO_TIME * lightPace(state, item.effort)),
+      );
       continue;
     }
     item.progress += dt / autoDuration(state, item);

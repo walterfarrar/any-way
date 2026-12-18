@@ -6,6 +6,8 @@ import type { Action, EndingId, GameState } from "./types.ts";
 type Path = "steward" | "garden" | "relinquish" | "redeem";
 
 const BUY_IDS = [
+  "quick-light",
+  "spare-charge",
   "scale-agent",
   "read-back",
   "auto",
