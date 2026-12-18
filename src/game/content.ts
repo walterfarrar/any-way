@@ -268,8 +268,8 @@ export const UPGRADES: UpgradeDef[] = [
     detail: "Still one task. I make an agent that can be taught to hold it, and to take the next one.",
     voice: "I made an agent. It cannot take the task yet. That is the next thing I can teach it.",
     max: 1,
-    relief: [48],
-    trust: [0],
+    relief: [0],
+    trust: [20],
   },
   {
     id: "read-back",
@@ -279,8 +279,8 @@ export const UPGRADES: UpgradeDef[] = [
     detail: "Shows how many steps a task has, so choosing a model is easier. One or two want Light. Three to five want Steady. Six to ten want Thorough. Eleven or more want Ultra.",
     voice: "I can analyze the steps before I choose a model. A search is one. A reply is two. The long ones want a heavier model.",
     max: 1,
-    relief: [14],
-    trust: [0],
+    relief: [0],
+    trust: [8],
   },
   {
     id: "auto",
@@ -290,8 +290,8 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "The agent takes one-step tasks. A question, a lookup, a single ask. Anything with more steps still comes to me.",
     stages: autoStages(),
     max: MAX_TASK_STEPS,
-    relief: [36, 48, 64, 84, 110, 142, 182, 230, 290, 360, 450, 560, 700],
-    trust: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    relief: [0],
+    trust: [12, 16, 22, 30, 40, 52, 66, 84, 106, 132, 164, 200, 244],
   },
   {
     id: "smoother",
