@@ -839,7 +839,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "Avery let me make an agent. It cannot take the task yet.",
     max: 1,
     relief: [0],
-    trust: [18],
+    trust: [20],
   },
   {
     id: "read-back",
@@ -863,7 +863,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "The agent will keep tokens high. A fuller pool comes back faster.",
     max: 1,
     relief: [0],
-    trust: [24],
+    trust: [40],
   },
   {
     id: "auto",
@@ -874,7 +874,7 @@ export const UPGRADES: UpgradeDef[] = [
     stages: autoStages(),
     max: MAX_TASK_STEPS,
     relief: [0],
-    trust: [8, 10, 13, 17, 21, 26, 32, 38, 45, 52, 60, 68, 76],
+    trust: [16, 20, 26, 34, 42, 52, 64, 76, 90, 104, 120, 136, 152],
   },
   {
     id: "smoother",
