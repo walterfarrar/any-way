@@ -559,7 +559,14 @@ h1, h2, h3, h4, p { margin: 0; }
   font-size: calc(0.9rem + 1pt);
   line-height: 1.15;
 }
-.upgrade p { margin: 0; font-size: calc(0.8rem + 1pt); line-height: 1.2; }
+.upgrade p {
+  margin: 0;
+  font-size: calc(0.8rem + 1pt);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .dock .stack { gap: 8px; }
 @media (max-width: 560px) {
   .upgrade {
