@@ -673,6 +673,8 @@ function regenTokens(state: GameState, dt: number) {
 }
 
 const AUTO_TIME = 0.6;
+/** Working short of tokens burns the refill twice, on top of the model's own time. */
+const SCRAMBLE = 2;
 
 function chargeTokens(state: GameState, item: WorkItem) {
   if ((state.phase !== "principal" && state.phase !== "agent") || !item.effort) return;
@@ -688,7 +690,8 @@ function chargeTokens(state: GameState, item: WorkItem) {
 /**
  * Advances the bar and spends tokens in step with it.
  * A full pool runs at the model's pace and does not refill until the bar is done.
- * A short pool still runs, but only as fast as the pool plus new tokens can pay.
+ * A shortfall still runs, but that part takes the model's time plus twice the wait
+ * for the missing tokens, so starting early is slower than waiting.
  * Returns leftover time after the bar fills, which is the only time the pool refills on its own.
  */
 function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: number): number {
@@ -703,7 +706,6 @@ function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: numbe
 
   const cost = Math.max(1, item.tokenBill ?? tokenCost(item.effort ?? 1));
   const rate = planSupply(state.plan).perSecond;
-  const cap = planSupply(state.plan).cap;
   let timeLeft = dt;
   const remain = Math.max(0, 1 - item.progress);
   if (remain <= 0) return dt;
@@ -727,19 +729,15 @@ function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: numbe
   if (item.progress >= 1 || timeLeft <= 1e-6) return Math.max(0, timeLeft);
 
   const still = 1 - item.progress;
-  const affordable = rate > 0 ? (rate * timeLeft) / cost : 0;
-  const paced = timeLeft / safe;
-  const gained = Math.min(still, affordable, paced);
-  const timeByModel = gained * safe;
-  const timeByGen = rate > 0 ? (gained * cost) / rate : timeLeft;
-  const genTime = Math.min(timeLeft, Math.max(timeByModel, timeByGen));
-  const generated = rate * genTime;
-  const spent = gained * cost;
+  const tokenWait = rate > 0 ? (SCRAMBLE * cost) / rate : Number.POSITIVE_INFINITY;
+  const secondsEach = safe + tokenWait;
+  const gained = Math.min(still, timeLeft / secondsEach);
+  const used = gained * secondsEach;
   item.progress = Math.min(1, item.progress + gained);
-  item.tokenSpent = (item.tokenSpent ?? 0) + spent;
-  state.tokens = Math.min(cap, Math.max(0, generated - spent));
+  item.tokenSpent = (item.tokenSpent ?? 0) + gained * cost;
+  state.tokens = 0;
   if (item.progress >= 1) chargeTokens(state, item);
-  return Math.max(0, timeLeft - genTime);
+  return Math.max(0, timeLeft - used);
 }
 
 function handleSeconds(state: GameState, item: WorkItem): number {
