@@ -637,16 +637,16 @@ function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
             .join(" · ");
           return (
             <article key={def.id} className={ready ? `upgrade is-ready is-${kind}` : "upgrade"}>
-              <div className="upgrade-top">
+              <div className="upgrade-copy">
                 <h4>
                   {offer.name}
                   {def.max > 1 ? ` · ${level}/${def.max}` : ""}
                 </h4>
-                <button type="button" className={`btn pay-${kind}`} disabled={owned || !afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
-                  {owned ? "In place" : price}
-                </button>
+                <p>{offer.detail}</p>
               </div>
-              <p>{offer.detail}</p>
+              <button type="button" className={`btn pay-${kind}`} disabled={owned || !afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
+                {owned ? "In place" : price}
+              </button>
             </article>
           );
         })}
