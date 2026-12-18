@@ -624,7 +624,7 @@ function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
                   {offer.name}
                   {def.max > 1 ? ` · ${level}/${def.max}` : ""}
                 </h4>
-                <button type="button" className={ready ? `btn pay-${kind}` : "btn"} disabled={owned || !afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
+                <button type="button" className={`btn pay-${kind}`} disabled={owned || !afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
                   {owned ? "In place" : price}
                 </button>
               </div>

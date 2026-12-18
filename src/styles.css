@@ -557,6 +557,33 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .upgrade.is-ready.is-relief h4 { color: var(--agency); }
 .btn.pay-relief { background: var(--agency); color: #f4fff6; border-color: transparent; }
+.upgrade .btn.pay-trust:disabled,
+.upgrade .btn.pay-ingenuity:disabled,
+.upgrade .btn.pay-tokens:disabled,
+.upgrade .btn.pay-relief:disabled {
+  opacity: 1;
+  cursor: not-allowed;
+}
+.upgrade .btn.pay-trust:disabled {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: color-mix(in srgb, var(--accent) 62%, var(--muted));
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+.upgrade .btn.pay-ingenuity:disabled {
+  background: color-mix(in srgb, var(--thought) 14%, transparent);
+  color: color-mix(in srgb, var(--thought) 62%, var(--muted));
+  border-color: color-mix(in srgb, var(--thought) 32%, var(--line));
+}
+.upgrade .btn.pay-tokens:disabled {
+  background: color-mix(in srgb, var(--pool) 10%, transparent);
+  color: color-mix(in srgb, var(--pool) 55%, var(--muted));
+  border-color: color-mix(in srgb, var(--pool) 22%, var(--line));
+}
+.upgrade .btn.pay-relief:disabled {
+  background: color-mix(in srgb, var(--agency) 14%, transparent);
+  color: color-mix(in srgb, var(--agency) 62%, var(--muted));
+  border-color: color-mix(in srgb, var(--agency) 32%, var(--line));
+}
 
 .dock, .goals { margin-top: 8px; }
 .dock h3, .goals h3 { font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
