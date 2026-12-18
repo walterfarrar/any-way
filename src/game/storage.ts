@@ -112,3 +112,16 @@ export function clearGame() {
     // Ignore storage failures; the in-memory reset still stands.
   }
 }
+
+/** Drop the saved game and open a fresh copy of the page, past the home-screen cache. */
+export async function reloadLatest(): Promise<void> {
+  const indexUrl = new URL("index.html", document.baseURI);
+  const next = new URL(indexUrl.href);
+  next.searchParams.set("fresh", Date.now().toString());
+  try {
+    await fetch(indexUrl.href, { cache: "no-store" });
+  } catch {
+    // The navigation below still asks for a new document.
+  }
+  window.location.replace(next.href);
+}

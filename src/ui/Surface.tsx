@@ -33,7 +33,7 @@ import {
   stillnessIsSteward,
 } from "../game/engine.ts";
 import { consentWord, formatNum, formatOutcome, formatPrecise, formatTrust } from "../game/format.ts";
-import { clearGame } from "../game/storage.ts";
+import { clearGame, reloadLatest } from "../game/storage.ts";
 import type { Action, GameState, WorkItem } from "../game/types.ts";
 
 interface Props {
@@ -742,6 +742,7 @@ function RecordPane({ state, dispatch, agent }: Props & { agent: boolean }) {
             if (window.confirm("Begin again? The record on this device will be erased.")) {
               clearGame();
               dispatch({ type: "reset" });
+              void reloadLatest();
             }
           }}
         >

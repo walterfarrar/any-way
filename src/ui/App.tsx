@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PHASE_ORDER, endingCopy } from "../game/content.ts";
 import { applyOffline, reduce, tick } from "../game/engine.ts";
 import { consentWord, formatNum, formatTrust } from "../game/format.ts";
-import { clearGame, loadGame, saveGame } from "../game/storage.ts";
+import { clearGame, loadGame, reloadLatest, saveGame } from "../game/storage.ts";
 import type { Action, GameState, Passage } from "../game/types.ts";
 import { Surface } from "./Surface.tsx";
 
@@ -111,6 +111,7 @@ function Ending({ state, dispatch }: { state: GameState; dispatch: (action: Acti
         onClick={() => {
           clearGame();
           dispatch({ type: "reset" });
+          void reloadLatest();
         }}
       >
         Begin again
