@@ -1101,21 +1101,27 @@ function modelLevel(steps: number): EffortLevel {
   return 1;
 }
 
+/** One step pays 1.2 trust. Each step after that pays 1.2 again. */
+function trustForSteps(steps: number): number {
+  const count = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(steps)));
+  return Math.round(count * 12) / 10;
+}
+
 function bucketTask(band: number, title: string): Template {
   const presets = [
-    { kind: "search", relief: 3, trust: 1.2 },
-    { kind: "research", relief: 4, trust: 1.4 },
-    { kind: "recommend", relief: 5, trust: 1.6 },
-    { kind: "phone", relief: 5, trust: 1.7 },
-    { kind: "message", relief: 6, trust: 1.9 },
-    { kind: "social", relief: 6, trust: 2.1 },
-    { kind: "plan", relief: 7, trust: 2.4 },
-    { kind: "money-advice", relief: 8, trust: 2.7 },
-    { kind: "medical-advice", relief: 8, trust: 3 },
-    { kind: "legal", relief: 9, trust: 3.3 },
-    { kind: "money-control", relief: 10, trust: 3.6, stakes: "high" as const },
-    { kind: "life-decision", relief: 11, trust: 4, stakes: "high" as const },
-    { kind: "medical-decision", relief: 12, trust: 4.4, stakes: "high" as const },
+    { kind: "search", relief: 3 },
+    { kind: "research", relief: 4 },
+    { kind: "recommend", relief: 5 },
+    { kind: "phone", relief: 5 },
+    { kind: "message", relief: 6 },
+    { kind: "social", relief: 6 },
+    { kind: "plan", relief: 7 },
+    { kind: "money-advice", relief: 8 },
+    { kind: "medical-advice", relief: 8 },
+    { kind: "legal", relief: 9 },
+    { kind: "money-control", relief: 10, stakes: "high" as const },
+    { kind: "life-decision", relief: 11, stakes: "high" as const },
+    { kind: "medical-decision", relief: 12, stakes: "high" as const },
   ];
   const preset = presets[band] ?? presets[0]!;
   const count = band + 1;
@@ -1129,6 +1135,7 @@ function bucketTask(band: number, title: string): Template {
     ...preset,
     kind: title.toLowerCase().includes("paperclip") ? "paperclips" : preset.kind,
     steps: count,
+    trust: trustForSteps(count),
     difficulty: modelLevel(count),
   });
 }
