@@ -11,7 +11,7 @@ function withSteps(item: WorkItem): WorkItem {
     typeof item.tokenSpent === "number"
       ? item.tokenSpent
       : item.working && item.effort
-        ? taskTokenCost(steps, item.effort)
+        ? taskTokenCost(steps, item.effort, 1, item.title)
         : 0;
   return { ...item, steps, difficulty, tokenSpent: spent };
 }

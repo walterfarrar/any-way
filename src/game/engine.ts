@@ -221,21 +221,33 @@ const MODEL_SPEED = [0, 1, 1.9, 3.3, 5.2];
 const STEP_TOKENS = [0, 120, 240, 400, 620, 860, 1080, 1300, 1540, 1800, 2100, 2420, 2760, 3120];
 /** Heavier models spend more tokens on the same task. */
 const MODEL_TOKEN = [0, 1, 1.3, 1.55, 1.85];
+/** A typical task title. Longer ones cost more, shorter ones less, within 50 tokens of the step base. */
+const TITLE_CHARS = 40;
+const TITLE_TOKEN_SWING = 50;
+
+/** About two tokens per character away from a typical title, and never more than 50 either way. */
+export function titleTokenAdjust(title: string): number {
+  const text = title.trim();
+  if (!text) return 0;
+  const raw = (text.length - TITLE_CHARS) * 2;
+  return Math.max(-TITLE_TOKEN_SWING, Math.min(TITLE_TOKEN_SWING, raw));
+}
 
 export function tokenCost(effort: EffortLevel): number {
   return EFFORTS.find((item) => item.id === effort)?.tokens ?? 6;
 }
 
-export function taskTokenCost(steps: number, effort: EffortLevel, discount = 1): number {
+export function taskTokenCost(steps: number, effort: EffortLevel, discount = 1, title = ""): number {
   const count = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(steps)));
   const base = STEP_TOKENS[count] ?? STEP_TOKENS[1];
   const model = MODEL_TOKEN[Math.min(MODEL_TOKEN.length - 1, Math.max(1, effort))] ?? 1;
-  return Math.max(10, Math.round((base * model * discount) / 10) * 10);
+  const shaped = base * model * discount + titleTokenAdjust(title) * discount;
+  return Math.max(10, Math.round(shaped / 10) * 10);
 }
 
 /** The agent spends less than a manual run, and waits until it has this much. */
-export function autoTokenCost(steps: number, effort: EffortLevel, discount = 1): number {
-  return Math.max(10, Math.round(taskTokenCost(steps, effort, discount) * 0.55 / 10) * 10);
+export function autoTokenCost(steps: number, effort: EffortLevel, discount = 1, title = ""): number {
+  return Math.max(10, Math.round((taskTokenCost(steps, effort, discount, title) * 0.55) / 10) * 10);
 }
 
 export function taskSeconds(effort: EffortLevel, steps: number): number {
@@ -387,7 +399,7 @@ function repeatFactor(state: GameState, title: string): number {
 
 export function runTokenCost(state: GameState, steps: number, effort: EffortLevel, auto = false, title = ""): number {
   const discount = tokenDiscount(state, steps) * repeatFactor(state, title);
-  return auto ? autoTokenCost(steps, effort, discount) : taskTokenCost(steps, effort, discount);
+  return auto ? autoTokenCost(steps, effort, discount, title) : taskTokenCost(steps, effort, discount, title);
 }
 
 export function canSeeTokenCost(state: GameState): boolean {
@@ -399,7 +411,7 @@ export function isTokenThrottled(state: GameState, item: WorkItem): boolean {
   if ((state.phase !== "principal" && state.phase !== "agent") || !item.working || item.progress >= 1 || item.effort == null) {
     return false;
   }
-  const cost = Math.max(1, item.tokenBill ?? taskTokenCost(item.steps || 1, item.effort));
+  const cost = Math.max(1, item.tokenBill ?? taskTokenCost(item.steps || 1, item.effort, 1, item.title));
   const owed = Math.max(0, cost - (item.tokenSpent ?? 0));
   return owed > 0.5 && state.tokens < 1;
 }
@@ -1007,7 +1019,7 @@ const SCRAMBLE = 2;
 
 function chargeTokens(state: GameState, item: WorkItem) {
   if ((state.phase !== "principal" && state.phase !== "agent") || !item.effort) return;
-  const cost = item.tokenBill ?? taskTokenCost(item.steps || 1, item.effort);
+  const cost = item.tokenBill ?? taskTokenCost(item.steps || 1, item.effort, 1, item.title);
   const paid = item.tokenSpent ?? 0;
   const due = item.progress >= 1 ? cost : cost * Math.max(0, item.progress);
   const pay = Math.min(state.tokens, Math.max(0, due - paid));
@@ -1033,7 +1045,7 @@ function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: numbe
     return Math.max(0, dt - used);
   }
 
-  const cost = Math.max(1, item.tokenBill ?? taskTokenCost(item.steps || 1, item.effort ?? 1));
+  const cost = Math.max(1, item.tokenBill ?? taskTokenCost(item.steps || 1, item.effort ?? 1, 1, item.title));
   let timeLeft = dt;
   const remain = Math.max(0, 1 - item.progress);
   if (remain <= 0) return dt;
