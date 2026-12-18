@@ -414,26 +414,28 @@ function pullScript(state: GameState): boolean {
  */
 const TRUST_BANDS = [0, 6, 14, 24, 36, 52, 72, 96, 126, 162, 206, 258, 320] as const;
 
-function bandLead(index: number): number {
-  const home = TRUST_BANDS[index] ?? 0;
-  const prev = TRUST_BANDS[index - 1] ?? 0;
-  return Math.min(10, Math.max(3, (home - prev) * 0.4));
+function bandCenter(trust: number): number {
+  const last = TRUST_BANDS.length - 1;
+  if (trust >= (TRUST_BANDS[last] ?? 0)) return last;
+  for (let index = 0; index < last; index += 1) {
+    const here = TRUST_BANDS[index] ?? 0;
+    const next = TRUST_BANDS[index + 1] ?? here;
+    if (trust < next) return index + (next === here ? 0 : (trust - here) / (next - here));
+  }
+  return last;
 }
 
-/** Higher lifetime trust shifts weight up. Search keeps a share so one-step work never vanishes. */
+/**
+ * A bell over the buckets. The center climbs with lifetime trust and the curve
+ * widens to keep every bucket that has already joined on the slope.
+ */
 export function bandWeights(trust: number): number[] {
-  const open = TRUST_BANDS.map((home, index) => trust + bandLead(index) >= home);
-  let peak = 0;
-  open.forEach((isOpen, index) => {
-    if (isOpen) peak = index;
-  });
+  const mu = bandCenter(trust);
+  const sigma = Math.max(0.85, mu * 0.5);
   return TRUST_BANDS.map((home, index) => {
-    if (!open[index]) return 0;
-    const lead = bandLead(index);
-    const rise = home === 0 ? 1 : clamp((trust - (home - lead)) / lead, 0, 1);
-    const weight = rise * Math.pow(0.68, peak - index);
-    if (index === 0) return Math.max(weight, open.filter(Boolean).length > 1 ? 0.22 : weight);
-    return weight;
+    if (trust < home) return 0;
+    const distance = index - mu;
+    return Math.exp(-(distance * distance) / (2 * sigma * sigma));
   });
 }
 
