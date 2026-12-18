@@ -81,7 +81,9 @@ function emptyCopy(state: GameState): string {
   switch (state.phase) {
     case "principal":
     case "agent":
-      return "The next task is on its way.";
+      return (state.levels["gate-search"] ?? 0) < 1
+        ? "The next search waits until Avery allows it."
+        : "The next task is on its way.";
     case "household":
       return state.policy
         ? "The rule has the room. Another collision will come."

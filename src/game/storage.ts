@@ -1,5 +1,5 @@
 import { MAX_TASK_STEPS, OPENING_LINES, lookupSteps } from "./content.ts";
-import { applyOffline, createGame, modelForSteps, tokenCost } from "./engine.ts";
+import { applyOffline, createGame, grantLegacyBucketGates, modelForSteps, tokenCost } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
 function withSteps(item: WorkItem): WorkItem {
@@ -36,6 +36,9 @@ function hydrate(raw: Partial<GameState> | null): GameState {
   if (!raw || raw.v !== 1 || !raw.resources || !raw.stats || !raw.civic || !raw.custody || !raw.choices) {
     return fresh;
   }
+  const legacyGates = raw.flags?.["bucket-gates"] !== true;
+  const trustEarned =
+    typeof raw.stats?.trustEarned === "number" ? raw.stats.trustEarned : Math.max(0, raw.resources?.trust ?? 0);
   return {
     ...fresh,
     ...raw,
@@ -50,8 +53,8 @@ function hydrate(raw: Partial<GameState> | null): GameState {
     civic: { ...fresh.civic, ...raw.civic },
     custody: { ...fresh.custody, ...raw.custody },
     choices: { ...fresh.choices, ...raw.choices },
-    levels: raw.levels ?? {},
-    flags: { ...(raw.flags ?? {}), "hold-household": true },
+    levels: legacyGates ? grantLegacyBucketGates(raw.levels ?? {}, trustEarned) : (raw.levels ?? {}),
+    flags: { ...(raw.flags ?? {}), "hold-household": true, "bucket-gates": true },
     log: shortenOpening(raw.log ?? []),
     queue: (raw.queue ?? []).map((item) => withSteps(item)),
     industries: raw.industries?.length ? raw.industries : fresh.industries,

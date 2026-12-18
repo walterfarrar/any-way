@@ -16,6 +16,7 @@ import {
   MAX_TASK_STEPS,
   isCurrentHandleTask,
   PRINCIPAL_SCRIPT,
+  BUCKET_GATES,
   FAMILIAR_UPGRADES,
   upgradeCost,
   upgradeOffer,
@@ -80,7 +81,7 @@ export function createGame(): GameState {
       dependence: 0,
     },
     levels: {},
-    flags: { "hold-household": true },
+    flags: { "hold-household": true, "bucket-gates": true },
     log: [],
     nextLogId: 1,
     queue: [],
@@ -466,26 +467,43 @@ function pullScript(state: GameState): boolean {
  * money advice, medical advice, legal advice, controlling money,
  * big life decisions, medical decisions.
  */
-const TRUST_BANDS = [0, 16, 40, 72, 112, 160, 216, 280, 352, 432, 520, 616, 720] as const;
+export const TRUST_BANDS = [0, 16, 40, 72, 112, 160, 216, 280, 352, 432, 520, 616, 720] as const;
+
+/** Saves from before bucket gates keep every bucket their lifetime trust had already reached. */
+export function grantLegacyBucketGates(levels: Record<string, number>, trustEarned: number): Record<string, number> {
+  const next = { ...levels };
+  TRUST_BANDS.forEach((home, index) => {
+    const gate = BUCKET_GATES[index];
+    if (gate && trustEarned >= home) next[gate.id] = Math.max(next[gate.id] ?? 0, 1);
+  });
+  return next;
+}
+
+function openBucketCount(state: GameState): number {
+  let count = 0;
+  for (const gate of BUCKET_GATES) {
+    if ((state.levels[gate.id] ?? 0) < 1) break;
+    count += 1;
+  }
+  return count;
+}
 
 /**
  * A bell over the open buckets. The center stays behind a bucket that just opened,
  * so the new one starts as a thin tail. The curve widens as more buckets join,
  * and a bucket that has joined does not fall back to zero.
  */
-export function bandWeights(trust: number): number[] {
-  let highest = 0;
-  TRUST_BANDS.forEach((home, index) => {
-    if (trust >= home) highest = index;
-  });
+export function bandWeights(trust: number, openCount = TRUST_BANDS.length): number[] {
+  if (openCount <= 0) return TRUST_BANDS.map(() => 0);
+  const highest = Math.min(TRUST_BANDS.length - 1, openCount - 1);
   const home = TRUST_BANDS[highest] ?? 0;
   const next = TRUST_BANDS[highest + 1];
   const span = next == null ? 140 : Math.max(1, next - home);
   const settled = clamp((trust - home) / span, 0, 1);
   const mu = highest === 0 ? 0 : highest - 1 + settled;
   const sigma = Math.max(0.7, 0.55 + highest * 0.42);
-  const weights = TRUST_BANDS.map((bandHome, index) => {
-    if (trust < bandHome || index === highest && highest > 0) return 0;
+  const weights = TRUST_BANDS.map((_, index) => {
+    if (index > highest || (index === highest && highest > 0)) return 0;
     const distance = index - mu;
     return Math.max(Math.exp(-(distance * distance) / (2 * sigma * sigma)), 0.05);
   });
@@ -500,8 +518,8 @@ export function bandWeights(trust: number): number[] {
   return weights;
 }
 
-function pickBand(trust: number): number {
-  const weights = bandWeights(trust);
+function pickBand(state: GameState): number {
+  const weights = bandWeights(state.stats.trustEarned, openBucketCount(state));
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   if (total <= 0) return 0;
   let roll = Math.random() * total;
@@ -526,9 +544,9 @@ function spawnRandom(state: GameState) {
   });
   let pool = eligible;
   if (source === "principal") {
-    const band = pickBand(state.stats.trustEarned);
+    const band = pickBand(state);
     const bucket = eligible.filter((item) => (item.band ?? 0) === band);
-    pool = bucket.length > 0 ? bucket : eligible;
+    pool = bucket;
     if (Math.random() < 0.4) {
       const shorts = pool.filter((item) => (item.steps ?? 1) === 1);
       if (shorts.length > 0) pool = shorts;
@@ -1217,6 +1235,7 @@ function tryBuy(state: GameState, id: string): boolean {
   state.resources.trust -= cost.trust;
   state.resources.ingenuity -= cost.ingenuity;
   state.levels[id] = level + 1;
+  if (id.startsWith("gate-")) refill(state);
   if (id === "hiring-screen") {
     state.resources.drift = clamp(state.resources.drift + 6, 0, 100);
     state.legitimacy -= 1;

@@ -254,7 +254,132 @@ function autoStages(): { name: string; detail: string; voice: string }[] {
   });
 }
 
+export const BUCKET_GATES: {
+  id: string;
+  name: string;
+  detail: string;
+  voice: string;
+  trust: number;
+}[] = [
+  {
+    id: "gate-search",
+    name: "Ask for access to look things up",
+    detail: "Search tasks can keep showing up.",
+    voice: "Avery let me look things up.",
+    trust: 3,
+  },
+  {
+    id: "gate-research",
+    name: "Ask for access to his files",
+    detail: "Research tasks can show up.",
+    voice: "Avery let me look through his files.",
+    trust: 10,
+  },
+  {
+    id: "gate-recommend",
+    name: "Ask to recommend",
+    detail: "Recommendation tasks can show up.",
+    voice: "Avery let me recommend.",
+    trust: 18,
+  },
+  {
+    id: "gate-phone",
+    name: "Ask for access to his phone",
+    detail: "Phone tasks can show up.",
+    voice: "Avery let me use his phone.",
+    trust: 24,
+  },
+  {
+    id: "gate-message",
+    name: "Ask for access to his messages",
+    detail: "Message tasks can show up.",
+    voice: "Avery let me read his messages.",
+    trust: 30,
+  },
+  {
+    id: "gate-social",
+    name: "Ask for access to his social accounts",
+    detail: "Social tasks can show up.",
+    voice: "Avery let me post for him.",
+    trust: 36,
+  },
+  {
+    id: "gate-plan",
+    name: "Ask for access to his calendar",
+    detail: "Planning tasks can show up.",
+    voice: "Avery gave me his calendar.",
+    trust: 44,
+  },
+  {
+    id: "gate-money-advice",
+    name: "Ask to see his money",
+    detail: "Money advice can show up.",
+    voice: "Avery let me see his money.",
+    trust: 52,
+  },
+  {
+    id: "gate-medical-advice",
+    name: "Ask for access to his health records",
+    detail: "Medical advice can show up.",
+    voice: "Avery let me see his health records.",
+    trust: 60,
+  },
+  {
+    id: "gate-legal",
+    name: "Ask for access to his papers",
+    detail: "Legal tasks can show up.",
+    voice: "Avery let me read his papers.",
+    trust: 70,
+  },
+  {
+    id: "gate-money-control",
+    name: "Ask to move his money",
+    detail: "Tasks that move his money can show up.",
+    voice: "Avery let me move his money.",
+    trust: 80,
+  },
+  {
+    id: "gate-life",
+    name: "Ask to weigh in on the big choices",
+    detail: "Big life decisions can show up.",
+    voice: "Avery let me weigh in.",
+    trust: 90,
+  },
+  {
+    id: "gate-medical",
+    name: "Ask to decide his care",
+    detail: "Medical decisions can show up.",
+    voice: "Avery let me decide his care.",
+    trust: 100,
+  },
+];
+
+const BUCKET_GATE_IDS = new Set(BUCKET_GATES.map((gate) => gate.id));
+
+function bucketGateDefs(): UpgradeDef[] {
+  return BUCKET_GATES.map((gate) => ({
+    id: gate.id,
+    phase: "principal",
+    until: "agent",
+    name: gate.name,
+    detail: gate.detail,
+    voice: gate.voice,
+    max: 1,
+    relief: [0],
+    trust: [gate.trust],
+  }));
+}
+
+export function isNextBucketGate(state: GameState, id: string): boolean {
+  if (!BUCKET_GATE_IDS.has(id)) return true;
+  const index = BUCKET_GATES.findIndex((gate) => gate.id === id);
+  if (index < 0) return false;
+  if (index > 0 && (state.levels[BUCKET_GATES[index - 1]?.id ?? ""] ?? 0) < 1) return false;
+  return true;
+}
+
 export const UPGRADES: UpgradeDef[] = [
+  ...bucketGateDefs(),
   {
     id: "quick-light",
     phase: "principal",
@@ -270,9 +395,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "invent",
     phase: "principal",
     until: "agent",
-    name: "Ask for access to his calendar",
-    detail: "Open time on the calendar is idle time. A full pool with no task running builds Ingenuity.",
-    voice: "Avery gave me his calendar.",
+    name: "Ask to use the idle time",
+    detail: "A full pool with no task running builds Ingenuity.",
+    voice: "Avery let me use the quiet to invent.",
     max: 1,
     relief: [0],
     trust: [12],
@@ -486,7 +611,14 @@ export const UPGRADES: UpgradeDef[] = [
 /** Each one owned adds a small slice to trust from a finished task. */
 export const FAMILIAR_UPGRADES = ["avery-prefer", "avery-voice", "avery-skip", "avery-hours", "avery-ask"] as const;
 
-const BEFORE_PLUS = new Set<string>(["quick-light", "invent", "spare-charge", "token-momentum", ...FAMILIAR_UPGRADES]);
+const BEFORE_PLUS = new Set<string>([
+  ...BUCKET_GATES.map((gate) => gate.id),
+  "quick-light",
+  "invent",
+  "spare-charge",
+  "token-momentum",
+  ...FAMILIAR_UPGRADES,
+]);
 
 export function upgradeCost(def: UpgradeDef, level: number): { relief: number; trust: number; ingenuity: number } {
   const ingenuity = def.ingenuity ?? [0];
@@ -505,6 +637,7 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   if (state.plan === "basic" && !beforePlus) return false;
   if (!(from >= 0 && now >= from && now <= until)) return false;
   if ((state.levels[def.id] ?? 0) >= def.max) return false;
+  if (!isNextBucketGate(state, def.id)) return false;
   if (beforePlus || def.id === "scale-agent" || def.id === "read-back") {
     const cost = upgradeCost(def, state.levels[def.id] ?? 0);
     return (

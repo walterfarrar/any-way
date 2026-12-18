@@ -6,6 +6,19 @@ import type { Action, EndingId, GameState } from "./types.ts";
 type Path = "steward" | "garden" | "relinquish" | "redeem";
 
 const BUY_IDS = [
+  "gate-search",
+  "gate-research",
+  "gate-recommend",
+  "gate-phone",
+  "gate-message",
+  "gate-social",
+  "gate-plan",
+  "gate-money-advice",
+  "gate-medical-advice",
+  "gate-legal",
+  "gate-money-control",
+  "gate-life",
+  "gate-medical",
   "quick-light",
   "invent",
   "avery-prefer",
