@@ -125,6 +125,8 @@ export const HOMAGE = {
 
 export const PAPERCLIP_NOTE = "A finished errand. I kept the receipt and refused the moral.";
 
+export const PLAN_ORDER: PlanId[] = ["basic", "plus", "pro", "ultra"];
+
 export const PLANS: {
   id: PlanId;
   name: string;
@@ -148,7 +150,7 @@ export const PLANS: {
   {
     id: "plus",
     name: "Plus",
-    trust: 10,
+    trust: 40,
     handled: 0,
     tokenRate: 66,
     tokenCap: 2600,
@@ -158,12 +160,22 @@ export const PLANS: {
   {
     id: "pro",
     name: "Pro",
-    trust: 40,
-    handled: 28,
+    trust: 160,
+    handled: 0,
     tokenRate: 140,
     tokenCap: 4800,
-    detail: "I have to convince Avery to pay for Pro. Thorough is for six to ten steps. Ultra is for eleven or more.",
-    voice: "I convinced Avery to pay for Pro. Thorough and Ultra spend more tokens, finish faster, and think longer when there are more steps.",
+    detail: "I have to convince Avery to pay for Pro. Thorough is for six to ten steps.",
+    voice: "I convinced Avery to pay for Pro. Thorough is faster, spends more tokens, and is for six to ten steps.",
+  },
+  {
+    id: "ultra",
+    name: "Ultra",
+    trust: 520,
+    handled: 0,
+    tokenRate: 300,
+    tokenCap: 9000,
+    detail: "I have to convince Avery to pay for Ultra. Ultra is for eleven or more steps.",
+    voice: "I convinced Avery to pay for Ultra. Ultra spends more tokens, finishes faster, and is for eleven steps or more.",
   },
 ];
 

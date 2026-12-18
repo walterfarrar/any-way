@@ -67,11 +67,19 @@ function steer(state: GameState, path: Path): GameState {
   } else if (
     (next.phase === "principal" || next.phase === "agent") &&
     next.plan === "plus" &&
-    next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "pro")?.trust ?? 40) &&
+    next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "pro")?.trust ?? 160) &&
     next.resources.trust >= 10 &&
-    next.stats.resolved >= (PLANS.find((plan) => plan.id === "pro")?.handled ?? 28)
+    next.stats.resolved >= (PLANS.find((plan) => plan.id === "pro")?.handled ?? 0)
   ) {
     next = act(next, { type: "subscribe", plan: "pro" });
+  } else if (
+    (next.phase === "principal" || next.phase === "agent") &&
+    next.plan === "pro" &&
+    next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "ultra")?.trust ?? 520) &&
+    next.resources.trust >= 10 &&
+    next.stats.resolved >= (PLANS.find((plan) => plan.id === "ultra")?.handled ?? 0)
+  ) {
+    next = act(next, { type: "subscribe", plan: "ultra" });
   }
   if (next.phase === "household" && next.policy !== (path === "garden" ? "avery" : "ask")) {
     next = act(next, { type: "policy", policy: path === "garden" ? "avery" : "ask" });

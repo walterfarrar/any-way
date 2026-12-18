@@ -42,17 +42,19 @@ function hydrate(raw: Partial<GameState> | null): GameState {
     log: raw.log ?? [],
     queue: (raw.queue ?? []).map((item) => withSteps(item)),
     industries: raw.industries?.length ? raw.industries : fresh.industries,
-    plan: raw.plan === "plus" || raw.plan === "pro" ? raw.plan : "basic",
+    plan: raw.plan === "plus" || raw.plan === "pro" || raw.plan === "ultra" ? raw.plan : "basic",
     tokens:
       typeof raw.tokens === "number"
         ? raw.tokens < 200
           ? raw.tokens * 100
           : raw.tokens
-        : raw.plan === "pro"
-          ? 4800
-          : raw.plan === "plus"
-            ? 2600
-            : 1200,
+        : raw.plan === "ultra"
+          ? 9000
+          : raw.plan === "pro"
+            ? 4800
+            : raw.plan === "plus"
+              ? 2600
+              : 1200,
     pitching: raw.pitching === true,
     pitchProgress: typeof raw.pitchProgress === "number" ? raw.pitchProgress : 0,
     lastOutcome: Array.isArray(raw.lastOutcome)

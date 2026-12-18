@@ -10,6 +10,7 @@ import {
   OPENING_LINES,
   PASSAGES,
   PLANS,
+  PLAN_ORDER,
   POOL,
   POLICY_VOICE,
   MAX_TASK_STEPS,
@@ -329,7 +330,8 @@ export function modelForTask(plan: PlanId, steps: number): EffortLevel {
 }
 
 export function maxEffort(plan: PlanId): EffortLevel {
-  if (plan === "pro") return 4;
+  if (plan === "ultra") return 4;
+  if (plan === "pro") return 3;
   if (plan === "plus") return 2;
   return 1;
 }
@@ -659,8 +661,7 @@ function reverseAppeal(state: GameState, item: WorkItem) {
 
 function progressPitch(state: GameState, dt: number) {
   if (!state.pitching) return;
-  const order: PlanId[] = ["basic", "plus", "pro"];
-  const next = order[order.indexOf(state.plan) + 1];
+  const next = PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1];
   const plan = next ? PLANS.find((item) => item.id === next) : undefined;
   if (!plan) {
     state.pitching = false;
@@ -1312,8 +1313,7 @@ export function reduce(prev: GameState, action: Action): GameState {
     case "subscribe": {
       if (state.phase !== "principal" && state.phase !== "agent") return prev;
       if (state.pitching) return prev;
-      const order: PlanId[] = ["basic", "plus", "pro"];
-      const next = order[order.indexOf(state.plan) + 1];
+      const next = PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1];
       if (!next || action.plan !== next) return prev;
       const plan = PLANS.find((item) => item.id === next);
       if (!plan || state.stats.trustEarned < plan.trust || state.stats.resolved < plan.handled) return prev;

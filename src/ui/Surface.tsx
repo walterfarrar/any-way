@@ -4,6 +4,7 @@ import {
   BLURBS,
   METRICS,
   PHASE_META,
+  PLAN_ORDER,
   PLANS,
   POLICIES,
   THRESHOLDS,
@@ -571,8 +572,7 @@ function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
 
 function Subscription({ state, dispatch }: Props) {
   if (state.phase !== "principal" && state.phase !== "agent") return null;
-  const order = ["basic", "plus", "pro"] as const;
-  const nextId = order[order.indexOf(state.plan) + 1];
+  const nextId = PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1];
   const next = PLANS.find((plan) => plan.id === nextId);
   if (!next || next.id === "basic") return null;
   if (!state.pitching && (state.stats.trustEarned < next.trust || state.stats.resolved < next.handled)) return null;
@@ -584,7 +584,9 @@ function Subscription({ state, dispatch }: Props) {
         Convince Avery to pay for {next.name}.{" "}
         {next.id === "plus"
           ? "Steady is for three to five steps. It is faster than Light, and it spends more tokens."
-          : "Thorough is for six to ten steps. Ultra is for eleven or more. They are faster, spend more tokens, and think longer."}
+          : next.id === "pro"
+            ? "Thorough is for six to ten steps. It is faster, spends more tokens, and thinks longer."
+            : "Ultra is for eleven or more steps. It is faster, spends more tokens, and thinks longer."}
       </p>
       <button
         type="button"

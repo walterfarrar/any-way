@@ -17,7 +17,7 @@ export type CivicThreshold = "open" | "balanced" | "strict";
 
 export type HouseholdPolicy = "ask" | "rotate" | "busiest" | "avery";
 
-export type PlanId = "basic" | "plus" | "pro";
+export type PlanId = "basic" | "plus" | "pro" | "ultra";
 
 export type EffortLevel = 1 | 2 | 3 | 4;
 
