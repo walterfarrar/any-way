@@ -7,7 +7,7 @@ import {
   HOMAGE,
   METRIC_VOICE,
   OPENING_CONFLICT,
-  OPENING_LINES,
+  openingLine,
   PASSAGES,
   PLANS,
   PLAN_ORDER,
@@ -15,9 +15,11 @@ import {
   POLICY_VOICE,
   MAX_TASK_STEPS,
   isCurrentHandleTask,
-  PRINCIPAL_SCRIPT,
   BUCKET_GATES,
+  bucketAutoRequired,
   FAMILIAR_UPGRADES,
+  PERSONABLE_UPGRADES,
+  ingenuityCap,
   upgradeCost,
   upgradeOffer,
   upgradeVisible,
@@ -88,6 +90,9 @@ export function createGame(): GameState {
     nextWorkId: 1,
     nextPairId: 1,
     spawnIn: 1.6,
+    askAfter: 0,
+    checkInNote: "",
+    checkInTrust: 0,
     autoIn: 1.4,
     scriptStep: 0,
     passage: null,
@@ -99,11 +104,14 @@ export function createGame(): GameState {
     custody: { rate: 0, smooths: 0, reopens: 0, quiet: 0 },
     stats: { resolved: 0, automated: 0, phaseResolved: 0, trustEarned: 0 },
     agentSeen: [],
+    offerOrder: [],
+    remembered: [],
     paperclips: 0,
     tokens: 1200,
     plan: "basic",
     pitching: false,
     pitchProgress: 0,
+    agentOn: false,
     lastOutcome: null,
     legitimacy: 0,
     choices: { office: null, veto: null, ballot: null },
@@ -204,12 +212,12 @@ export const EFFORTS: { id: EffortLevel; name: string; tokens: number }[] = [
 ];
 
 /** How long Light takes. Each extra step is more work, on every model. */
-const STEP_SECONDS = [0, 2.6, 6.2, 10.4, 15.2, 20.6, 26.6, 33.2, 40.4, 48.2, 56.6, 65.6, 75.2, 85.4];
+const STEP_SECONDS = [0, 4, 6.2, 10.4, 15.2, 20.6, 26.6, 33.2, 40.4, 48.2, 56.6, 65.6, 75.2, 85.4];
 /** Heavier models finish the same steps faster, and still take longer as the count rises. */
 const MODEL_SPEED = [0, 1, 1.9, 3.3, 5.2];
 
-/** Tokens a task spends before the model premium. One step is a lookup. Thirteen is a decision. */
-const STEP_TOKENS = [0, 260, 400, 540, 700, 880, 1080, 1300, 1540, 1800, 2100, 2420, 2760, 3120];
+/** Tokens a task spends before the model premium. A short answer is cheap. Thirteen steps is a decision. */
+const STEP_TOKENS = [0, 120, 240, 400, 620, 860, 1080, 1300, 1540, 1800, 2100, 2420, 2760, 3120];
 /** Heavier models spend more tokens on the same task. */
 const MODEL_TOKEN = [0, 1, 1.3, 1.55, 1.85];
 
@@ -237,9 +245,9 @@ export function taskSeconds(effort: EffortLevel, steps: number): number {
   return Math.max(1.05, ((STEP_SECONDS[count] ?? STEP_SECONDS[1]) / speed) * strain);
 }
 
+/** A model at or above the task earns full trust. A lighter model on a heavier task earns less. */
 export function trustMultiplier(effort: number, difficulty: number): number {
-  if (effort > difficulty) return 1.4;
-  if (effort === difficulty) return 1;
+  if (effort >= difficulty) return 1;
   return 0.4;
 }
 
@@ -285,17 +293,33 @@ export function tokenRate(state: GameState): number {
 /** Ingenuity per second while the pool is full and no task is running. */
 const INGENUITY_RATE = 0.12;
 
+export function ingenuityRate(state: GameState): number {
+  let pace = 1;
+  if ((state.levels["think-wait"] ?? 0) > 0) pace = 1.5;
+  if ((state.levels["think-stay"] ?? 0) > 0) pace = 2;
+  if ((state.levels["think-through"] ?? 0) > 0) pace = 3;
+  return INGENUITY_RATE * pace;
+}
+
 function gainIngenuity(state: GameState, dt: number) {
   if (dt <= 0 || (state.levels["invent"] ?? 0) < 1) return;
   if (state.phase !== "principal" && state.phase !== "agent") return;
   const cap = tokenSupply(state).cap;
   if (state.tokens < cap - 0.01) return;
   if (state.queue.some((item) => item.working || item.progress > 0)) return;
-  state.resources.ingenuity += INGENUITY_RATE * dt;
+  const limit = ingenuityCap(state);
+  if (state.resources.ingenuity >= limit) return;
+  state.resources.ingenuity = Math.min(limit, state.resources.ingenuity + ingenuityRate(state) * dt);
 }
 
 function lightPace(state: GameState, effort: EffortLevel): number {
   if (effort === 1 && (state.levels["quick-light"] ?? 0) > 0) return 0.8;
+  return 1;
+}
+
+/** Prepared short answers make every one-step task sooner. */
+function shortPace(state: GameState, steps: number): number {
+  if (Math.round(steps) === 1 && (state.levels["simple-ready"] ?? 0) > 0) return 0.7;
   return 1;
 }
 
@@ -309,10 +333,14 @@ function gateOwned(state: GameState, steps: number) {
   return gate != null && (state.levels[gate.id] ?? 0) > 0;
 }
 
-/** Access that says it is faster makes that kind of task a little faster. */
+/** Access that says it is faster makes that kind of task a little faster. Internet searches take a quarter less time. */
 function bucketPace(state: GameState, item: WorkItem): number {
   const gate = bucketGateForSteps(item.steps || 1);
   if (!gate?.faster || !gateOwned(state, item.steps || 1)) return 1;
+  if (gate.id === "gate-search") {
+    if (item.kind !== "search" && item.kind !== "paperclips") return 1;
+    return 0.75;
+  }
   return 0.8;
 }
 
@@ -322,13 +350,34 @@ function tokenDiscount(state: GameState, steps: number): number {
   return 0.8;
 }
 
-export function runTokenCost(state: GameState, steps: number, effort: EffortLevel, auto = false): number {
-  const discount = tokenDiscount(state, steps);
+/** A repeated question keeps a quarter of the token cost and the time. */
+function repeatFactor(state: GameState, title: string): number {
+  if ((state.levels["remember-answers"] ?? 0) < 1) return 1;
+  if (!title || !state.remembered?.includes(title)) return 1;
+  return 0.25;
+}
+
+export function runTokenCost(state: GameState, steps: number, effort: EffortLevel, auto = false, title = ""): number {
+  const discount = tokenDiscount(state, steps) * repeatFactor(state, title);
   return auto ? autoTokenCost(steps, effort, discount) : taskTokenCost(steps, effort, discount);
 }
 
 export function canSeeTokenCost(state: GameState): boolean {
   return (state.levels["token-cost"] ?? 0) > 0;
+}
+
+export function canSeeTrustGain(state: GameState): boolean {
+  return (state.levels["trust-gain"] ?? 0) > 0;
+}
+
+export function canSeeTrustAhead(state: GameState): boolean {
+  return (state.levels["trust-ahead"] ?? 0) > 0;
+}
+
+/** Trust this model will add when the task finishes, including what is already known about Avery. */
+export function comingTrust(state: GameState, base: number, steps: number, effort: EffortLevel, difficulty?: EffortLevel): number {
+  const wanted = difficulty || modelForSteps(steps);
+  return trustFor(base, effort, wanted) * familiarTrust(state);
 }
 
 export function canSeeSteps(state: GameState): boolean {
@@ -349,6 +398,7 @@ export function stepStatus(kind: string, steps: number, progress: number, title 
 }
 
 const BUCKET_LABELS: Record<string, string[]> = {
+  know: ["Answering"],
   search: ["Searching"],
   research: ["Searching", "Reading"],
   recommend: ["Researching", "Comparing", "Recommending"],
@@ -424,6 +474,24 @@ export function modelForTask(plan: PlanId, steps: number): EffortLevel {
   return Math.min(maxEffort(plan), modelForSteps(steps)) as EffortLevel;
 }
 
+/**
+ * Spend the heaviest model that leaves at least half the pool.
+ * A full pool cannot wait any longer, so a task that must dip still runs then.
+ */
+function balancedEffort(state: GameState, steps: number, title: string): EffortLevel | null {
+  const wanted = modelForTask(state.plan, steps);
+  const cap = tokenSupply(state).cap;
+  const reserve = cap * 0.5;
+  const full = cap > 0 && state.tokens >= cap - 1;
+  for (let effort = wanted; effort >= 1; effort -= 1) {
+    const level = effort as EffortLevel;
+    const bill = runTokenCost(state, steps, level, true, title);
+    if (state.tokens < bill) continue;
+    if (full || state.tokens - bill >= reserve) return level;
+  }
+  return null;
+}
+
 export function maxEffort(plan: PlanId): EffortLevel {
   if (plan === "ultra") return 4;
   if (plan === "pro") return 3;
@@ -472,6 +540,82 @@ function pushItem(state: GameState, template: Template, pairId: number | null) {
   state.nextWorkId += 1;
 }
 
+/**
+ * Longest idle after a task finishes. Starts at 4 seconds and grows slowly with lifetime trust.
+ * Each personable upgrade takes a fifth off that ceiling. The shortest idle is 1 second.
+ */
+function idleMax(state: GameState): number {
+  const earned = Math.max(0, state.stats.trustEarned);
+  let warmth = 0;
+  for (const id of PERSONABLE_UPGRADES) {
+    if ((state.levels[id] ?? 0) > 0) warmth += 1;
+  }
+  return Math.max(1, (4 + earned / 40) * Math.pow(0.8, warmth));
+}
+
+/** Idle starts when the task is done. Choosing a model and running it do not count. */
+function beginIdle(state: GameState) {
+  if (state.phase !== "principal" && state.phase !== "agent") return;
+  const max = idleMax(state);
+  const min = 1;
+  state.askAfter = state.elapsed + min + Math.random() * (max - min);
+  state.checkInNote = "";
+  state.checkInTrust = 0;
+}
+
+function askIsDue(state: GameState): boolean {
+  return state.elapsed + 1e-4 >= (state.askAfter || 0);
+}
+
+const CHECK_IN_PER_SECOND = 0.05;
+
+const CHECK_INS = [
+  "I am here when you are ready.",
+  "Did that answer land?",
+  "No rush. I will be here.",
+  "Anything else, whenever you want it.",
+  "I can pick this up when you are back.",
+  "Take your time. I kept the last answer.",
+  "Still here.",
+  "Want me to hold that thought?",
+  "I can wait.",
+  "If something else comes up, send it over.",
+  "I will not start anything until you ask.",
+  "The last one is done. I am free whenever you are.",
+  "No need to hurry back.",
+  "Say the word and I will start.",
+  "I can take the next one as soon as you are ready.",
+  "Nothing else from me until you want it.",
+  "I left that where you can find it.",
+  "Rest a second. I am not going anywhere.",
+  "If that was enough, we can stop there.",
+  "I am around if the next thing is small.",
+  "Just checking. No new ask needed.",
+  "I can sit with this until you are back.",
+  "Whenever you want the next one, I am ready.",
+  "I will be quiet until you need me.",
+  "All set on my side.",
+  "Ping me when you are back.",
+  "I saved a place for the next ask.",
+  "No fuss. I am here.",
+];
+
+/** A short note when he goes quiet, then a little trust for each second he stays idle. */
+function checkIn(state: GameState, dt: number) {
+  if (state.phase !== "principal" && state.phase !== "agent") return;
+  if ((state.levels["check-in"] ?? 0) < 1) return;
+  if (dt <= 0 || state.queue.length > 0 || askIsDue(state)) return;
+  if (!state.checkInNote) {
+    const note = CHECK_INS[Math.floor(Math.random() * CHECK_INS.length)] ?? CHECK_INS[0];
+    state.checkInNote = note;
+    state.checkInTrust = 0;
+  }
+  const gain = CHECK_IN_PER_SECOND * dt;
+  state.checkInTrust += gain;
+  addTrust(state, gain);
+  state.lastOutcome = [{ label: "Trust", amount: state.checkInTrust }];
+}
+
 function spawnPair(state: GameState, pair: readonly [Template, Template]) {
   const pairId = state.nextPairId;
   state.nextPairId += 1;
@@ -490,13 +634,6 @@ function weighted(items: Template[]): Template {
 }
 
 function pullScript(state: GameState): boolean {
-  if (state.phase === "principal" && state.scriptStep < PRINCIPAL_SCRIPT.length) {
-    const template = PRINCIPAL_SCRIPT[state.scriptStep];
-    if (!template) return false;
-    pushItem(state, template, null);
-    state.scriptStep += 1;
-    return true;
-  }
   if (state.phase === "household" && state.scriptStep === 0) {
     spawnPair(state, OPENING_CONFLICT);
     state.scriptStep = 1;
@@ -507,9 +644,10 @@ function pullScript(state: GameState): boolean {
 
 /**
  * Where each bucket is fully in reach.
- * Search, research, recommendations, phone, messages, social, planning,
+ * Questions already known, research, recommendations, phone, messages, social, planning,
  * money advice, medical advice, legal advice, controlling money,
  * big life decisions, medical decisions.
+ * Restaurant and other online searches share the first bucket, after internet access.
  */
 export const TRUST_BANDS = [0, 16, 40, 72, 112, 160, 216, 280, 352, 432, 520, 616, 720] as const;
 
@@ -525,8 +663,10 @@ export function grantLegacyBucketGates(levels: Record<string, number>, trustEarn
 
 function openBucketCount(state: GameState): number {
   let count = 0;
-  for (const gate of BUCKET_GATES) {
-    if ((state.levels[gate.id] ?? 0) < 1) break;
+  for (let index = 0; index < BUCKET_GATES.length; index += 1) {
+    const gate = BUCKET_GATES[index];
+    if (!gate || (state.levels[gate.id] ?? 0) < 1) break;
+    if ((state.levels["auto"] ?? 0) < bucketAutoRequired(index)) break;
     count += 1;
   }
   return count;
@@ -574,7 +714,19 @@ function pickBand(state: GameState): number {
   return weights.length - 1;
 }
 
+/** The paperclip errand is the first thing the internet is for. */
+function takeFirstOnlineErrand(state: GameState): boolean {
+  if (state.paperclips > 0) return false;
+  if (state.phase !== "principal" && state.phase !== "agent") return false;
+  if ((state.levels["gate-search"] ?? 0) < 1) return false;
+  const template = POOL.find((item) => item.kind === "paperclips");
+  if (!template) return false;
+  pushItem(state, template, null);
+  return true;
+}
+
 function spawnRandom(state: GameState) {
+  if ((state.phase === "principal" || state.phase === "agent") && takeFirstOnlineErrand(state)) return;
   if (state.phase === "household" && state.queue.length <= 3 && Math.random() < 0.38) {
     const pair = CONFLICTS[Math.floor(Math.random() * CONFLICTS.length)];
     if (pair) spawnPair(state, pair);
@@ -617,7 +769,7 @@ function refill(state: GameState) {
   if (state.phase === "principal" || state.phase === "agent") {
     if (state.queue[0] && !isCurrentHandleTask(state.queue[0].title)) state.queue = [];
     if (state.queue.length > 1) state.queue = state.queue.slice(0, 1);
-    if (state.queue.length === 0 && !pullScript(state)) spawnRandom(state);
+    if (state.queue.length === 0 && askIsDue(state) && !pullScript(state)) spawnRandom(state);
     return;
   }
   if (state.phase === "household") {
@@ -627,7 +779,10 @@ function refill(state: GameState) {
 }
 
 export function canAuto(state: GameState, item: WorkItem): boolean {
-  if (state.phase === "agent") return (state.levels["auto"] ?? 0) >= (item.steps || 1);
+  if (state.phase === "agent") {
+    if (!state.agentOn) return false;
+    return (state.levels["auto"] ?? 0) >= (item.steps || 1);
+  }
   if (state.phase === "principal") return false;
   if (state.phase === "office") {
     if (item.stakes === "high") return (state.levels["hiring-screen"] ?? 0) > 0;
@@ -716,6 +871,8 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
   if (auto) state.stats.automated += 1;
   state.stats.resolved += 1;
   state.stats.phaseResolved += 1;
+  if (!Array.isArray(state.remembered)) state.remembered = [];
+  if (item.title && !state.remembered.includes(item.title)) state.remembered.push(item.title);
 
   const pairId = item.pairId;
   state.queue = state.queue.filter((entry) => entry.id !== item.id);
@@ -737,6 +894,7 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
     sayOnce(state, `voice:${item.kind}`, item.voice);
   }
   noteOutcome(state, before);
+  beginIdle(state);
   refill(state);
 }
 
@@ -784,7 +942,10 @@ function progressPitch(state: GameState, dt: number) {
   state.plan = plan.id;
   state.pitching = false;
   state.pitchProgress = 0;
-  if (plan.voice) say(state, plan.voice);
+  if (plan.voice) {
+    const held = (state.levels["invent"] ?? 0) > 0 ? ` I can hold ${ingenuityCap(state)} ingenuity.` : "";
+    say(state, `${plan.voice}${held}`);
+  }
 }
 
 function regenTokens(state: GameState, dt: number) {
@@ -865,7 +1026,7 @@ function handleSeconds(state: GameState, item: WorkItem): number {
   const steps = item.steps || 1;
   if (state.phase === "principal" || state.phase === "agent") {
     const effort = item.effort ?? 1;
-    return taskSeconds(effort, steps) * lightPace(state, effort) * bucketPace(state, item);
+    return taskSeconds(effort, steps) * lightPace(state, effort) * shortPace(state, steps) * bucketPace(state, item) * repeatFactor(state, item.title);
   }
   return 2.1 + (Math.min(MAX_TASK_STEPS, steps) - 1) * 0.8;
 }
@@ -896,8 +1057,12 @@ function progressAutos(state: GameState, dt: number): number {
     if (!canAuto(state, item)) continue;
     if (state.phase === "agent") {
       if (!item.effort) {
-        const choice = modelForTask(state.plan, item.steps || 1);
-        const bill = runTokenCost(state, item.steps || 1, choice, true);
+        const choice =
+          (state.levels["token-balance"] ?? 0) > 0
+            ? balancedEffort(state, item.steps || 1, item.title)
+            : modelForTask(state.plan, item.steps || 1);
+        if (choice == null) continue;
+        const bill = runTokenCost(state, item.steps || 1, choice, true, item.title);
         if (state.tokens < bill) continue;
         item.effort = choice;
         item.tokenBill = bill;
@@ -906,7 +1071,7 @@ function progressAutos(state: GameState, dt: number): number {
         item.progress = 0;
       }
       if (item.effort && item.tokenBill == null) {
-        item.tokenBill = runTokenCost(state, item.steps || 1, item.effort, true);
+        item.tokenBill = runTokenCost(state, item.steps || 1, item.effort, true, item.title);
       }
       spending = true;
       free = Math.min(
@@ -915,7 +1080,12 @@ function progressAutos(state: GameState, dt: number): number {
           state,
           item,
           dt,
-          taskSeconds(item.effort, item.steps || 1) * AUTO_TIME * lightPace(state, item.effort) * bucketPace(state, item),
+          taskSeconds(item.effort, item.steps || 1) *
+            AUTO_TIME *
+            lightPace(state, item.effort) *
+            shortPace(state, item.steps || 1) *
+            bucketPace(state, item) *
+            repeatFactor(state, item.title),
         ),
       );
       continue;
@@ -1112,6 +1282,9 @@ function enterPhase(state: GameState, phase: PhaseId) {
   state.stats.phaseResolved = 0;
   state.scriptStep = 0;
   state.spawnIn = 1.2;
+  state.askAfter = 0;
+  state.checkInNote = "";
+  state.checkInTrust = 0;
   state.autoIn = 1;
   state.ending = null;
   say(state, ENTER_LINES[phase]);
@@ -1276,13 +1449,15 @@ function tryBuy(state: GameState, id: string): boolean {
   if (
     state.resources.relief < cost.relief ||
     state.resources.trust < cost.trust ||
-    state.resources.ingenuity < cost.ingenuity
+    state.resources.ingenuity < cost.ingenuity ||
+    state.tokens < cost.tokens
   ) {
     return false;
   }
   state.resources.relief -= cost.relief;
   state.resources.trust -= cost.trust;
   state.resources.ingenuity -= cost.ingenuity;
+  state.tokens = Math.max(0, state.tokens - cost.tokens);
   state.levels[id] = level + 1;
   if (id.startsWith("gate-")) refill(state);
   if (id === "hiring-screen") {
@@ -1394,8 +1569,8 @@ export function reduce(prev: GameState, action: Action): GameState {
     case "start": {
       if (state.started) return prev;
       state.started = true;
-      for (const line of OPENING_LINES) say(state, line);
-      pullScript(state);
+      say(state, openingLine());
+      if (state.queue.length === 0) spawnRandom(state);
       state.spawnIn = 2.1;
       return state;
     }
@@ -1416,7 +1591,7 @@ export function reduce(prev: GameState, action: Action): GameState {
         const effort = action.effort ?? 1;
         if (!effortUnlocked(state.plan, effort)) return prev;
         item.effort = effort;
-        item.tokenBill = runTokenCost(state, item.steps || 1, effort);
+        item.tokenBill = runTokenCost(state, item.steps || 1, effort, false, item.title);
         item.tokenSpent = 0;
         item.working = true;
         item.progress = 0;
@@ -1431,6 +1606,12 @@ export function reduce(prev: GameState, action: Action): GameState {
     case "buy":
       if (!tryBuy(state, action.id)) return prev;
       return state;
+    case "agent": {
+      const hasAgent = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
+      if (!hasAgent || state.agentOn === action.on) return prev;
+      state.agentOn = action.on;
+      return state;
+    }
     case "see-agent": {
       const seen = new Set(state.agentSeen);
       for (const key of action.keys) {
@@ -1447,8 +1628,9 @@ export function reduce(prev: GameState, action: Action): GameState {
       if (!next || action.plan !== next) return prev;
       const plan = PLANS.find((item) => item.id === next);
       if (!plan || state.stats.trustEarned < plan.trust || state.stats.resolved < plan.handled) return prev;
-      if (state.resources.trust < 10) return prev;
-      state.resources.trust -= 10;
+      if (next === "plus" && (state.levels["invent"] ?? 0) < 1) return prev;
+      if (state.resources.trust < plan.cost) return prev;
+      state.resources.trust -= plan.cost;
       state.pitching = true;
       state.pitchProgress = 0;
       return state;
@@ -1554,11 +1736,13 @@ export function tick(prev: GameState, dt: number): GameState {
   switch (state.phase) {
     case "principal":
       refill(state);
+      checkIn(state, step);
       refillFor = progressHandling(state, step);
       progressPitch(state, step);
       break;
     case "agent":
       refill(state);
+      checkIn(state, step);
       refillFor = Math.min(progressHandling(state, step), progressAutos(state, step));
       progressPitch(state, step);
       break;

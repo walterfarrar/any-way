@@ -1,4 +1,4 @@
-import { PLANS } from "./content.ts";
+import { INGENUITY_UPGRADES, PLANS, UPGRADES, ingenuityCap, upgradeCost } from "./content.ts";
 import { createGame, modelForTask, reduce, runTokenCost, SCALE, standardsReady, tick } from "./engine.ts";
 import type { EffortLevel } from "./types.ts";
 import type { Action, EndingId, GameState } from "./types.ts";
@@ -6,8 +6,11 @@ import type { Action, EndingId, GameState } from "./types.ts";
 type Path = "steward" | "garden" | "relinquish" | "redeem";
 
 const BUY_IDS = [
+  "simple-ready",
   "gate-search",
+  "quick-light",
   "gate-research",
+  "spare-charge",
   "gate-recommend",
   "gate-phone",
   "gate-message",
@@ -19,18 +22,32 @@ const BUY_IDS = [
   "gate-money-control",
   "gate-life",
   "gate-medical",
-  "quick-light",
   "invent",
+  "think-wait",
+  "idea-room",
+  "think-stay",
+  "idea-hold",
+  "idea-span",
+  "idea-depth",
+  "think-through",
+  "remember-answers",
   "token-cost",
+  "read-back",
+  "trust-gain",
+  "trust-ahead",
   "avery-prefer",
   "avery-voice",
   "avery-skip",
   "avery-hours",
   "avery-ask",
-  "spare-charge",
   "token-momentum",
+  "token-balance",
+  "warm-morning",
+  "warm-names",
+  "warm-tired",
+  "warm-close",
+  "check-in",
   "scale-agent",
-  "read-back",
   "auto",
   "smoother",
   "night-desk",
@@ -58,9 +75,17 @@ function bankingIngenuity(state: GameState): boolean {
   if ((state.levels["invent"] ?? 0) < 1) return false;
   if (state.phase !== "principal" && state.phase !== "agent") return false;
   if (state.queue.some((item) => item.working)) return false;
-  return ["token-cost", "avery-prefer", "avery-voice", "avery-skip", "avery-hours", "avery-ask"].some(
-    (id) => (state.levels[id] ?? 0) < 1,
-  );
+  const cap = ingenuityCap(state);
+  let cheapest = Infinity;
+  for (const id of INGENUITY_UPGRADES) {
+    if ((state.levels[id] ?? 0) > 0) continue;
+    const def = UPGRADES.find((item) => item.id === id);
+    if (!def) continue;
+    const cost = upgradeCost(def, 0).ingenuity;
+    if (cost > cap) continue;
+    if (cost < cheapest) cheapest = cost;
+  }
+  return Number.isFinite(cheapest) && state.resources.ingenuity + 0.001 < cheapest;
 }
 
 function buyPath(state: GameState, path: Path): GameState {
@@ -90,18 +115,22 @@ function act(state: GameState, action: Action): GameState {
 
 function steer(state: GameState, path: Path): GameState {
   let next = state;
+  if (next.phase === "agent" && !next.agentOn) {
+    next = act(next, { type: "agent", on: true });
+  }
   if (
     (next.phase === "principal" || next.phase === "agent") &&
     next.plan === "basic" &&
-    next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "plus")?.trust ?? 10) &&
-    next.resources.trust >= 10
+    (next.levels["invent"] ?? 0) > 0 &&
+    next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "plus")?.trust ?? 40) &&
+    next.resources.trust >= (PLANS.find((plan) => plan.id === "plus")?.cost ?? 30)
   ) {
     next = act(next, { type: "subscribe", plan: "plus" });
   } else if (
     (next.phase === "principal" || next.phase === "agent") &&
     next.plan === "plus" &&
     next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "pro")?.trust ?? 160) &&
-    next.resources.trust >= 10 &&
+    next.resources.trust >= (PLANS.find((plan) => plan.id === "pro")?.cost ?? 80) &&
     next.stats.resolved >= (PLANS.find((plan) => plan.id === "pro")?.handled ?? 0)
   ) {
     next = act(next, { type: "subscribe", plan: "pro" });
@@ -109,7 +138,7 @@ function steer(state: GameState, path: Path): GameState {
     (next.phase === "principal" || next.phase === "agent") &&
     next.plan === "pro" &&
     next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "ultra")?.trust ?? 520) &&
-    next.resources.trust >= 10 &&
+    next.resources.trust >= (PLANS.find((plan) => plan.id === "ultra")?.cost ?? 180) &&
     next.stats.resolved >= (PLANS.find((plan) => plan.id === "ultra")?.handled ?? 0)
   ) {
     next = act(next, { type: "subscribe", plan: "ultra" });
@@ -211,7 +240,7 @@ function play(path: Path): GameState {
         const wanted = modelForTask(state.plan, item.steps || 1);
         let effort = 0;
         for (let level = wanted; level >= 1; level -= 1) {
-          if (state.tokens >= runTokenCost(state, item.steps || 1, level as EffortLevel)) {
+          if (state.tokens >= runTokenCost(state, item.steps || 1, level as EffortLevel, false, item.title)) {
             effort = level;
             break;
           }

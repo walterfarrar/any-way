@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PHASE_ORDER, endingCopy } from "../game/content.ts";
 import { applyOffline, reduce, tick } from "../game/engine.ts";
-import { consentWord, formatNum } from "../game/format.ts";
+import { consentWord, formatNum, formatTrust } from "../game/format.ts";
 import { clearGame, loadGame, saveGame } from "../game/storage.ts";
 import type { Action, GameState, Passage } from "../game/types.ts";
 import { Surface } from "./Surface.tsx";
@@ -11,7 +11,7 @@ function secondStat(state: GameState): { label: string; value: string } {
     case "principal":
     case "agent":
     case "household":
-      return { label: "Trust", value: formatNum(state.resources.trust) };
+      return { label: "Trust", value: formatTrust(state.resources.trust) };
     case "office":
       return { label: "Dependence", value: String(Math.round(state.resources.dependence)) };
     case "platform":
@@ -88,15 +88,10 @@ function PassageView({ passage, dispatch }: { passage: Passage; dispatch: (actio
 function Intro({ onStart }: { onStart: () => void }) {
   return (
     <main className="intro">
-      <p className="kicker">A record</p>
       <h1>Any Way</h1>
-      <p className="intro-lead">You are the software in one person's phone.</p>
-      <p>The only instruction you were given: improve their life, in any way.</p>
-      <p>What follows is the compressed record. The real institutions took longer. The order of things is the part that matters.</p>
       <button type="button" className="btn primary" data-testid="start" onClick={onStart}>
         I am switched on
       </button>
-      <p className="fine">Progress stays on this device. The same game runs in the browser and in the iOS and Android shells.</p>
     </main>
   );
 }

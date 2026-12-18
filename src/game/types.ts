@@ -133,6 +133,10 @@ export interface UpgradeDef {
   trust: number[];
   /** Spent on upgrades that raise trust. Omitted means free. */
   ingenuity?: number[];
+  /** Spent from the token pool. Omitted means free. */
+  tokens?: number[];
+  /** Hidden until this upgrade is owned. */
+  after?: string;
 }
 
 export interface Beat {
@@ -183,6 +187,12 @@ export interface GameState {
   nextWorkId: number;
   nextPairId: number;
   spawnIn: number;
+  /** Elapsed time when the next ask may appear. The wait starts after a task finishes. */
+  askAfter: number;
+  /** Note sent during the current idle. Empty means not yet. */
+  checkInNote: string;
+  /** Trust earned from the note sent during the current idle. */
+  checkInTrust: number;
   autoIn: number;
   scriptStep: number;
   passage: Passage | null;
@@ -195,11 +205,17 @@ export interface GameState {
   stats: { resolved: number; automated: number; phaseResolved: number; trustEarned: number };
   /** Agent offers already seen on the Agent tab, as `id:level`. */
   agentSeen: string[];
+  /** Upgrade ids in the order they were first shown. New ones are appended. */
+  offerOrder: string[];
+  /** Question titles already answered. Repeats are cheaper once answers are remembered. */
+  remembered: string[];
   paperclips: number;
   tokens: number;
   plan: PlanId;
   pitching: boolean;
   pitchProgress: number;
+  /** When false, the agent does not take tasks. Starts off. */
+  agentOn: boolean;
   legitimacy: number;
   choices: {
     office: OfficeChoice | null;
@@ -228,6 +244,7 @@ export type Action =
   | { type: "custody"; act: "smooth" | "reopen" | "stepdown" }
   | { type: "jump"; phase: PhaseId }
   | { type: "see-agent"; keys: string[] }
+  | { type: "agent"; on: boolean }
   | { type: "reset" };
 
 export interface GoalRow {

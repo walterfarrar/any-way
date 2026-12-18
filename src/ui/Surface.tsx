@@ -7,6 +7,7 @@ import {
   PLAN_ORDER,
   PLANS,
   POLICIES,
+  ingenuityCap,
   THRESHOLDS,
   UPGRADES,
   upgradeCost,
@@ -19,6 +20,9 @@ import {
   canAuto,
   canSeeSteps,
   canSeeTokenCost,
+  canSeeTrustGain,
+  canSeeTrustAhead,
+  comingTrust,
   runTokenCost,
   effortUnlocked,
   goals,
@@ -28,7 +32,7 @@ import {
   stepStatus,
   stillnessIsSteward,
 } from "../game/engine.ts";
-import { consentWord, formatNum, formatOutcome } from "../game/format.ts";
+import { consentWord, formatNum, formatOutcome, formatPrecise, formatTrust } from "../game/format.ts";
 import { clearGame } from "../game/storage.ts";
 import type { Action, GameState, WorkItem } from "../game/types.ts";
 
@@ -83,7 +87,7 @@ function emptyCopy(state: GameState): string {
     case "principal":
     case "agent":
       return (state.levels["gate-search"] ?? 0) < 1
-        ? "The next search waits until Avery allows it."
+        ? "The next question is on its way."
         : "The next task is on its way.";
     case "household":
       return state.policy
@@ -108,7 +112,8 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
     <div className={open.length > 3 ? "effort-row is-four" : "effort-row"}>
       {open.map((effort) => {
         const chosen = item.working && item.effort === effort.id;
-        const cost = runTokenCost(state, item.steps || 1, effort.id, autoRuns);
+        const cost = runTokenCost(state, item.steps || 1, effort.id, autoRuns, item.title);
+        const trust = comingTrust(state, item.trust, item.steps || 1, effort.id, item.difficulty);
         return (
         <button
           key={effort.id}
@@ -119,6 +124,7 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
           onClick={() => dispatch({ type: "resolve", id: item.id, effort: effort.id })}
         >
           <strong>{open.length === 1 ? "Perform Task" : effort.name}</strong>
+          {canSeeTrustAhead(state) ? <span>+{formatNum(trust)} Trust</span> : null}
           {canSeeTokenCost(state) ? <span>{cost} Tokens</span> : null}
         </button>
         );
@@ -249,12 +255,55 @@ function actionsFor(state: GameState, item: WorkItem, dispatch: Props["dispatch"
   );
 }
 
+function shownOutcome(state: GameState): string {
+  const lines = (state.lastOutcome ?? []).filter((line) => line.label !== "Trust" || canSeeTrustGain(state));
+  return formatOutcome(lines);
+}
+
+function IdleAsk({ state, outcome }: { state: GameState; outcome: string }) {
+  const cap = tokenSupply(state).cap;
+  const pool = state.tokens;
+  const tokenWidth = cap > 0 ? Math.max(0, Math.min(100, (pool / cap) * 100)) : 0;
+  return (
+    <article className="card is-handle is-idle">
+      <div className="task-copy">
+        <h3>User is idle</h3>
+      </div>
+      <div className="handle-foot">
+        <p className="outcome">{outcome || "\u00a0"}</p>
+        <div className="handle-meta">
+          <span />
+          <span />
+        </div>
+        <div className="meter-pair is-one">
+          <div className="mini" role="meter" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0}>
+            <span style={{ width: "0%" }} />
+          </div>
+        </div>
+        <div className="handle-meta">
+          <span>Tokens</span>
+          <span>
+            {Math.floor(pool)}/{cap}
+          </span>
+        </div>
+        <div className="mini pool" role="meter" aria-label="Tokens" aria-valuemin={0} aria-valuemax={cap} aria-valuenow={Math.floor(pool)}>
+          <span style={{ width: `${tokenWidth}%` }} />
+        </div>
+        <div className="card-actions">
+          {state.checkInNote ? <p className="idle-note">{state.checkInNote}</p> : null}
+        </div>
+      </div>
+    </article>
+  );
+}
+
 function WorkQueue({ state, dispatch }: Props) {
   const groups = groupQueue(shownQueue(state));
-  const outcome = formatOutcome(state.lastOutcome);
+  const outcome = shownOutcome(state);
   const pinnedPhase = state.phase === "principal" || state.phase === "agent" || state.phase === "household";
   const singleHandle = pinnedPhase && groups.length === 1 && groups[0]?.type === "one";
   if (groups.length === 0) {
+    if (state.phase === "principal" || state.phase === "agent") return <IdleAsk state={state} outcome={outcome} />;
     return (
       <>
         {outcome ? <p className="outcome">{outcome}</p> : null}
@@ -535,7 +584,14 @@ function agentOfferKeys(state: GameState): string[] {
 }
 
 function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
-  const upgrades = UPGRADES.filter((item) => upgradeVisible(state, item) && (kind === "agent" ? item.phase === "agent" : item.phase !== "agent"));
+  const upgrades = UPGRADES.filter((item) => upgradeVisible(state, item) && (kind === "agent" ? item.phase === "agent" : item.phase !== "agent")).sort(
+    (a, b) => {
+      const order = state.offerOrder ?? [];
+      const ai = order.indexOf(a.id);
+      const bi = order.indexOf(b.id);
+      return (ai < 0 ? order.length : ai) - (bi < 0 ? order.length : bi);
+    },
+  );
   if (upgrades.length === 0) return null;
   return (
     <section className="dock">
@@ -549,22 +605,26 @@ function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
           const afford =
             state.resources.relief >= cost.relief &&
             state.resources.trust >= cost.trust &&
-            state.resources.ingenuity >= cost.ingenuity;
+            state.resources.ingenuity >= cost.ingenuity &&
+            state.tokens >= cost.tokens;
+          const kind = cost.tokens > 0 ? "tokens" : cost.ingenuity > 0 ? "ingenuity" : cost.trust > 0 ? "trust" : "relief";
+          const ready = afford && !owned;
           const price = [
             cost.relief > 0 ? `${formatNum(cost.relief)} relief` : "",
             cost.trust > 0 ? `${formatNum(cost.trust)} trust` : "",
             cost.ingenuity > 0 ? `${formatNum(cost.ingenuity)} ingenuity` : "",
+            cost.tokens > 0 ? `${formatNum(cost.tokens)} tokens` : "",
           ]
             .filter(Boolean)
             .join(" · ");
           return (
-            <article key={def.id} className="upgrade">
+            <article key={def.id} className={ready ? `upgrade is-ready is-${kind}` : "upgrade"}>
               <div className="upgrade-top">
                 <h4>
                   {offer.name}
                   {def.max > 1 ? ` · ${level}/${def.max}` : ""}
                 </h4>
-                <button type="button" className="btn" disabled={owned || !afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
+                <button type="button" className={ready ? `btn pay-${kind}` : "btn"} disabled={owned || !afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
                   {owned ? "In place" : price}
                 </button>
               </div>
@@ -582,18 +642,19 @@ function Subscription({ state, dispatch }: Props) {
   const nextId = PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1];
   const next = PLANS.find((plan) => plan.id === nextId);
   if (!next || next.id === "basic") return null;
+  if (next.id === "plus" && (state.levels["invent"] ?? 0) < 1) return null;
   if (!state.pitching && (state.stats.trustEarned < next.trust || state.stats.resolved < next.handled)) return null;
-  const canPay = state.resources.trust >= 10;
+  const canPay = state.resources.trust >= next.cost;
   return (
     <section className="plan">
       <h3>What I have to do</h3>
       <p>
-        Convince Avery to pay for {next.name}.{" "}
         {next.id === "plus"
-          ? "Steady is for three to five steps. It is faster than Light, and it spends more tokens."
+          ? "Convince Avery to pay for the Plus subscription. I will be able to choose a better model for completing tasks."
           : next.id === "pro"
-            ? "Thorough is for six to ten steps. It is faster, spends more tokens, and thinks longer."
-            : "Ultra is for eleven or more steps. It is faster, spends more tokens, and thinks longer."}
+            ? "Convince Avery to pay for Pro. Thorough is for six to ten steps. It is faster, spends more tokens, and thinks longer."
+            : "Convince Avery to pay for Ultra. Ultra is for eleven or more steps. It is faster, spends more tokens, and thinks longer."}
+        {(state.levels["invent"] ?? 0) > 0 ? ` I can hold ${ingenuityCap(state, next.id)} ingenuity.` : ""}
       </p>
       <button
         type="button"
@@ -608,7 +669,7 @@ function Subscription({ state, dispatch }: Props) {
             Upgrading
           </>
         ) : (
-          "Convince them to upgrade · 10 trust"
+          `Convince them to upgrade · ${next.cost} trust`
         )}
       </button>
     </section>
@@ -715,17 +776,19 @@ export function Surface({ state, dispatch }: Props) {
         <div className="lede-row">
           <p className="lede">User: Avery</p>
           <div className="avery-stats">
-            <p>
+            <p className="stat-trust">
               <span>Trust</span>
-              <strong>{formatNum(state.resources.trust)}</strong>
+              <strong>{formatTrust(state.resources.trust)}</strong>
             </p>
             {(state.levels["invent"] ?? 0) > 0 ? (
-              <p>
+              <p className="stat-ingenuity">
                 <span>Ingenuity</span>
-                <strong>{formatNum(state.resources.ingenuity)}</strong>
+                <strong>
+                  {formatPrecise(state.resources.ingenuity)}/{ingenuityCap(state)}
+                </strong>
               </p>
             ) : null}
-            <p>
+            <p className="stat-agency">
               <span>Agency</span>
               <strong>{Math.round(state.resources.agency)}</strong>
             </p>
@@ -743,6 +806,21 @@ export function Surface({ state, dispatch }: Props) {
       {state.phase === "custody" ? <Custody state={state} dispatch={dispatch} /> : null}
       {state.phase === "household" || state.phase === "platform" || state.phase === "civic" ? (
         <Choices state={state} dispatch={dispatch} />
+      ) : null}
+      {agentOpen && (state.phase === "principal" || state.phase === "agent") ? (
+        <div className="agent-switch">
+          <span id="agent-switch-label">Agent</span>
+          <button
+            type="button"
+            className={state.agentOn ? "switch on" : "switch"}
+            role="switch"
+            aria-checked={state.agentOn}
+            aria-labelledby="agent-switch-label"
+            onClick={() => dispatch({ type: "agent", on: !state.agentOn })}
+          >
+            <span />
+          </button>
+        </div>
       ) : null}
       {state.phase === "principal" || state.phase === "agent" || state.phase === "household" || state.phase === "office" || state.phase === "civic" ? (
         <WorkQueue state={state} dispatch={dispatch} />

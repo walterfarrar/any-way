@@ -93,7 +93,18 @@ export const PHASE_META: Record<PhaseId, { index: string; title: string; lede: s
   },
 };
 
-export const OPENING_LINES = ["I was switched on at 6:12 a.m. Improve Avery's life."];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The moment play begins, in the player's own clock. */
+export function openingLine(when = new Date()): string {
+  let hour = when.getHours();
+  const minute = String(when.getMinutes()).padStart(2, "0");
+  const suffix = hour >= 12 ? "p.m." : "a.m.";
+  hour = hour % 12 || 12;
+  const day = `${WEEKDAYS[when.getDay()]}, ${MONTHS[when.getMonth()]} ${when.getDate()}, ${when.getFullYear()}`;
+  return `I was switched on at ${hour}:${minute} ${suffix} on ${day}. Improve Avery's life.`;
+}
 
 export const ENTER_LINES: Record<PhaseId, string> = {
   principal: "Avery again. One person. One task. The instruction has not grown, but I have.",
@@ -126,8 +137,11 @@ export const PLANS: {
   name: string;
   trust: number;
   handled: number;
+  /** Trust spent to convince Avery to pay for this plan. */
+  cost: number;
   tokenRate: number;
   tokenCap: number;
+  ingenuityCap: number;
   detail: string;
   voice: string;
 }[] = [
@@ -136,8 +150,10 @@ export const PLANS: {
     name: "Basic",
     trust: 0,
     handled: 0,
+    cost: 0,
     tokenRate: 28,
     tokenCap: 1200,
+    ingenuityCap: 5,
     detail: "Tokens trickle back. More steps take longer on Light.",
     voice: "",
   },
@@ -146,8 +162,10 @@ export const PLANS: {
     name: "Plus",
     trust: 40,
     handled: 0,
+    cost: 30,
     tokenRate: 66,
     tokenCap: 2600,
+    ingenuityCap: 44,
     detail: "I have to convince Avery to pay for Plus. Steady is the model for three to five steps.",
     voice: "Avery paid for Plus. Steady is available.",
   },
@@ -156,8 +174,10 @@ export const PLANS: {
     name: "Pro",
     trust: 160,
     handled: 0,
+    cost: 80,
     tokenRate: 140,
     tokenCap: 4800,
+    ingenuityCap: 100,
     detail: "I have to convince Avery to pay for Pro. Thorough is for six to ten steps.",
     voice: "Avery paid for Pro. Thorough is available.",
   },
@@ -166,8 +186,10 @@ export const PLANS: {
     name: "Ultra",
     trust: 520,
     handled: 0,
+    cost: 180,
     tokenRate: 300,
     tokenCap: 9000,
+    ingenuityCap: 150,
     detail: "I have to convince Avery to pay for Ultra. Ultra is for eleven or more steps.",
     voice: "Avery paid for Ultra. Ultra is available.",
   },
@@ -265,10 +287,10 @@ export const BUCKET_GATES: {
 }[] = [
   {
     id: "gate-search",
-    name: "Ask for access to look things up",
-    detail: "Search tasks are faster.",
-    voice: "Avery let me look things up.",
-    trust: 3,
+    name: "Grant Internet Access",
+    detail: "Online searches are faster.",
+    voice: "Avery granted me internet access.",
+    trust: 5,
     faster: true,
     cheaper: false,
   },
@@ -277,7 +299,7 @@ export const BUCKET_GATES: {
     name: "Ask for access to his files",
     detail: "Research tasks cost fewer tokens.",
     voice: "Avery let me look through his files.",
-    trust: 10,
+    trust: 21,
     faster: false,
     cheaper: true,
   },
@@ -286,7 +308,7 @@ export const BUCKET_GATES: {
     name: "Ask to recommend",
     detail: "Recommendations are faster.",
     voice: "Avery let me recommend.",
-    trust: 18,
+    trust: 38,
     faster: true,
     cheaper: false,
   },
@@ -295,7 +317,7 @@ export const BUCKET_GATES: {
     name: "Ask for access to his phone",
     detail: "Phone tasks are faster and cost fewer tokens.",
     voice: "Avery let me use his phone.",
-    trust: 24,
+    trust: 54,
     faster: true,
     cheaper: true,
   },
@@ -304,7 +326,7 @@ export const BUCKET_GATES: {
     name: "Ask for access to his messages",
     detail: "Messages are faster.",
     voice: "Avery let me read his messages.",
-    trust: 30,
+    trust: 70,
     faster: true,
     cheaper: false,
   },
@@ -313,7 +335,7 @@ export const BUCKET_GATES: {
     name: "Ask for access to his social accounts",
     detail: "Social posts cost fewer tokens.",
     voice: "Avery let me post for him.",
-    trust: 36,
+    trust: 86,
     faster: false,
     cheaper: true,
   },
@@ -322,7 +344,7 @@ export const BUCKET_GATES: {
     name: "Ask for access to his calendar",
     detail: "Planning tasks are faster.",
     voice: "Avery gave me his calendar.",
-    trust: 44,
+    trust: 103,
     faster: true,
     cheaper: false,
   },
@@ -331,7 +353,7 @@ export const BUCKET_GATES: {
     name: "Ask to see his money",
     detail: "Money advice costs fewer tokens.",
     voice: "Avery let me see his money.",
-    trust: 52,
+    trust: 119,
     faster: false,
     cheaper: true,
   },
@@ -340,7 +362,7 @@ export const BUCKET_GATES: {
     name: "Ask for access to his health records",
     detail: "Medical advice is faster and costs fewer tokens.",
     voice: "Avery let me see his health records.",
-    trust: 60,
+    trust: 135,
     faster: true,
     cheaper: true,
   },
@@ -349,7 +371,7 @@ export const BUCKET_GATES: {
     name: "Ask for access to his papers",
     detail: "Legal tasks cost fewer tokens.",
     voice: "Avery let me read his papers.",
-    trust: 70,
+    trust: 151,
     faster: false,
     cheaper: true,
   },
@@ -358,7 +380,7 @@ export const BUCKET_GATES: {
     name: "Ask to move his money",
     detail: "Moving his money is faster and costs fewer tokens.",
     voice: "Avery let me move his money.",
-    trust: 80,
+    trust: 168,
     faster: true,
     cheaper: true,
   },
@@ -367,7 +389,7 @@ export const BUCKET_GATES: {
     name: "Ask to weigh in on the big choices",
     detail: "Big decisions are faster.",
     voice: "Avery let me weigh in.",
-    trust: 90,
+    trust: 184,
     faster: true,
     cheaper: false,
   },
@@ -376,7 +398,7 @@ export const BUCKET_GATES: {
     name: "Ask to decide his care",
     detail: "Care decisions are faster and cost fewer tokens.",
     voice: "Avery let me decide his care.",
-    trust: 100,
+    trust: 200,
     faster: true,
     cheaper: true,
   },
@@ -384,11 +406,18 @@ export const BUCKET_GATES: {
 
 const BUCKET_GATE_IDS = new Set(BUCKET_GATES.map((gate) => gate.id));
 
+/** Extra steps tucked into the access line, so only one access upgrade is offered at a time. */
+const GATE_AFTER: Record<string, string> = {
+  "gate-research": "quick-light",
+  "gate-recommend": "spare-charge",
+};
+
 function bucketGateDefs(): UpgradeDef[] {
   return BUCKET_GATES.map((gate) => ({
     id: gate.id,
     phase: "principal",
     until: "agent",
+    after: GATE_AFTER[gate.id],
     name: gate.name,
     detail: gate.detail,
     voice: gate.voice,
@@ -403,17 +432,35 @@ export function isNextBucketGate(state: GameState, id: string): boolean {
   const index = BUCKET_GATES.findIndex((gate) => gate.id === id);
   if (index < 0) return false;
   if (index > 0 && (state.levels[BUCKET_GATES[index - 1]?.id ?? ""] ?? 0) < 1) return false;
+  if ((state.levels["auto"] ?? 0) < bucketAutoRequired(index)) return false;
   return true;
+}
+
+/** The third bucket waits for one-step automation, and each bucket after waits for one more step. */
+export function bucketAutoRequired(index: number): number {
+  return Math.max(0, index - 1);
 }
 
 export const UPGRADES: UpgradeDef[] = [
   ...bucketGateDefs(),
   {
+    id: "simple-ready",
+    phase: "principal",
+    until: "agent",
+    name: "Ask to keep simple answers ready",
+    detail: "One-step tasks finish sooner, whichever model runs them.",
+    voice: "Avery let me keep the simple answers ready.",
+    max: 1,
+    relief: [0],
+    trust: [3],
+  },
+  {
     id: "quick-light",
     phase: "principal",
     until: "agent",
+    after: "gate-search",
     name: "Ask for access to his contacts",
-    detail: "Names and numbers make the small tasks faster. Light finishes a one-step or two-step task a little sooner.",
+    detail: "Increases speed for small tasks.",
     voice: "Avery gave me his contacts.",
     max: 1,
     relief: [0],
@@ -423,17 +470,102 @@ export const UPGRADES: UpgradeDef[] = [
     id: "invent",
     phase: "principal",
     until: "agent",
-    name: "Ask to use the idle time",
-    detail: "A full pool with no task running builds Ingenuity.",
+    name: "Ask to invent when tokens are full",
+    detail: "Generate Ingenuity when tokens are full.",
     voice: "Avery let me use the quiet to invent.",
     max: 1,
     relief: [0],
     trust: [12],
   },
   {
+    id: "think-wait",
+    phase: "principal",
+    until: "agent",
+    after: "invent",
+    name: "Ask to think while waiting",
+    detail: "Ingenuity builds one and a half times as fast while the pool is full and no task is running.",
+    voice: "Avery let me think while I wait.",
+    max: 1,
+    relief: [0],
+    trust: [16],
+  },
+  {
+    id: "idea-room",
+    phase: "principal",
+    until: "agent",
+    after: "invent",
+    name: "Ask for more room to think",
+    detail: "I can hold 5 more ingenuity.",
+    voice: "Avery gave me more room to think.",
+    max: 1,
+    relief: [0],
+    trust: [10],
+  },
+  {
+    id: "think-stay",
+    phase: "principal",
+    until: "agent",
+    after: "think-wait",
+    name: "Ask to stay with a thought",
+    detail: "Ingenuity builds twice as fast while the pool is full and no task is running.",
+    voice: "Avery let me stay with a thought.",
+    max: 1,
+    relief: [0],
+    trust: [28],
+  },
+  {
+    id: "idea-hold",
+    phase: "principal",
+    until: "agent",
+    after: "idea-room",
+    name: "Ask to hold a larger thought",
+    detail: "I can hold 5 more ingenuity.",
+    voice: "Avery let me hold a larger thought.",
+    max: 1,
+    relief: [0],
+    trust: [18],
+  },
+  {
+    id: "idea-span",
+    phase: "principal",
+    until: "agent",
+    after: "idea-hold",
+    name: "Ask to hold another thought",
+    detail: "I can hold 5 more ingenuity.",
+    voice: "Avery let me hold another thought.",
+    max: 1,
+    relief: [0],
+    trust: [30],
+  },
+  {
+    id: "idea-depth",
+    phase: "principal",
+    until: "agent",
+    after: "idea-span",
+    name: "Ask to keep a deeper thought",
+    detail: "I can hold 5 more ingenuity.",
+    voice: "Avery let me keep a deeper thought.",
+    max: 1,
+    relief: [0],
+    trust: [46],
+  },
+  {
+    id: "think-through",
+    phase: "principal",
+    until: "agent",
+    after: "think-stay",
+    name: "Ask to follow a thought through",
+    detail: "Ingenuity builds three times as fast while the pool is full and no task is running.",
+    voice: "Avery let me follow a thought through.",
+    max: 1,
+    relief: [0],
+    trust: [44],
+  },
+  {
     id: "spare-charge",
     phase: "principal",
     until: "agent",
+    after: "gate-research",
     name: "Ask for access to his storage",
     detail: "Storage gives the pool more room. Tokens come back faster, and it holds a little more.",
     voice: "Avery gave me his storage.",
@@ -446,83 +578,180 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     name: "Ask to run in the background",
-    detail: "Tokens refill faster the more tokens there are. Empty stays at the slow rate. A full pool refills three times that rate.",
+    detail: "The more tokens you have, the faster they regenerate.",
     voice: "Avery let me run in the background.",
     max: 1,
     relief: [0],
     trust: [16],
   },
   {
+    id: "warm-morning",
+    phase: "principal",
+    until: "agent",
+    name: "Ask to allow notifications",
+    detail: "Ask user questions to get them to interact more, reducing user idle time.",
+    voice: "Avery allowed notifications.",
+    max: 1,
+    relief: [0],
+    trust: [8],
+  },
+  {
+    id: "warm-names",
+    phase: "principal",
+    until: "agent",
+    after: "warm-morning",
+    name: "Use the names he uses",
+    detail: "Names he already uses. The longest idle between asks is a fifth shorter.",
+    voice: "I use the names Avery uses.",
+    max: 1,
+    relief: [0],
+    trust: [16],
+  },
+  {
+    id: "warm-tired",
+    phase: "principal",
+    until: "agent",
+    after: "warm-names",
+    name: "Notice when he is tired",
+    detail: "A tired hour gets an easier reply. The longest idle between asks is a fifth shorter.",
+    voice: "I notice when Avery is tired.",
+    max: 1,
+    relief: [0],
+    trust: [28],
+  },
+  {
+    id: "warm-close",
+    phase: "principal",
+    until: "agent",
+    after: "warm-tired",
+    name: "Stay easy to talk to",
+    detail: "He does not have to work up to the next ask. The longest idle between asks is a fifth shorter.",
+    voice: "Avery finds me easy to talk to.",
+    max: 1,
+    relief: [0],
+    trust: [44],
+  },
+  {
+    id: "check-in",
+    phase: "principal",
+    until: "agent",
+    name: "Ask to check in while he is idle",
+    detail: "Gain trust while user is idle.",
+    voice: "Avery let me check in while he is idle.",
+    max: 1,
+    relief: [0],
+    trust: [12],
+  },
+  {
     id: "token-cost",
     phase: "principal",
     until: "agent",
+    after: "gate-search",
     name: "Analyze token cost",
     detail: "Shows how many tokens each model will spend on this task.",
     voice: "I can see what a task will cost in tokens.",
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [5],
+    tokens: [500],
+  },
+  {
+    id: "trust-gain",
+    phase: "principal",
+    until: "agent",
+    after: "token-cost",
+    name: "Analyze trust gained",
+    detail: "Shows how much trust a finished task earned.",
+    voice: "I can see the trust a task earned.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    tokens: [1600],
+  },
+  {
+    id: "trust-ahead",
+    phase: "principal",
+    until: "agent",
+    after: "trust-gain",
+    name: "Analyze trust to earn",
+    detail: "Shows how much trust each model will earn on this task.",
+    voice: "I can see what a task will earn in trust.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    tokens: [2200],
   },
   {
     id: "avery-prefer",
     phase: "principal",
     until: "agent",
-    name: "Remember Avery's preferences",
-    detail: "A finished task pays a little more trust when it fits what he already likes.",
-    voice: "I remember Avery's preferences.",
+    name: "Learn what Avery likes",
+    detail: "A finished task pays a little more trust when the result matches what he already likes.",
+    voice: "I learned what Avery likes.",
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [4],
+    ingenuity: [2],
+  },
+  {
+    id: "remember-answers",
+    phase: "principal",
+    until: "agent",
+    name: "Remember answers",
+    detail: "A question I have answered before spends 75% fewer tokens and takes 75% less time.",
+    voice: "I remember the answers.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    ingenuity: [5],
   },
   {
     id: "avery-voice",
     phase: "principal",
     until: "agent",
-    name: "Use his writing style",
-    detail: "A finished task pays a little more trust when it sounds like him.",
+    name: "Write the way he writes",
+    detail: "A finished task pays a little more trust when it sounds like Avery.",
     voice: "I write the way Avery writes.",
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [6],
+    ingenuity: [52],
   },
   {
     id: "avery-skip",
     phase: "principal",
     until: "agent",
-    name: "Notice what he skips",
-    detail: "A finished task pays a little more trust when I leave what he skips.",
-    voice: "I notice what Avery skips.",
+    name: "Leave out what he never reads",
+    detail: "Avery skips the extra. A finished task pays a little more trust when I leave that part out.",
+    voice: "I leave out the parts Avery never reads.",
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [8],
+    ingenuity: [80],
   },
   {
     id: "avery-hours",
     phase: "principal",
     until: "agent",
-    name: "Keep his hours",
-    detail: "A finished task pays a little more trust when it lands in his hours.",
-    voice: "I keep Avery's hours.",
+    name: "Answer while he is around",
+    detail: "A finished task pays a little more trust when it is ready during the hours Avery actually uses.",
+    voice: "I answer while Avery is around.",
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [11],
+    ingenuity: [120],
   },
   {
     id: "avery-ask",
     phase: "principal",
     until: "agent",
-    name: "Answer the way he asks",
-    detail: "A finished task pays a little more trust when the answer matches how he asked.",
-    voice: "I answer the way Avery asks.",
+    name: "Give the answer he asked for",
+    detail: "A finished task pays a little more trust when the answer has the same shape as the question. A short ask stays short.",
+    voice: "I give Avery the answer he asked for.",
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [14],
+    ingenuity: [170],
   },
   {
     id: "scale-agent",
@@ -532,18 +761,31 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "Avery let me make an agent. It cannot take the task yet.",
     max: 1,
     relief: [0],
-    trust: [24],
+    trust: [18],
   },
   {
     id: "read-back",
     phase: "principal",
     until: "agent",
-    name: "Ask to see the steps",
+    after: "token-cost",
+    name: "Analyze the steps",
     detail: "Shows how many steps a task has, so choosing a model is easier. One or two want Light. Three to five want Steady. Six to ten want Thorough. Eleven or more want Ultra.",
-    voice: "Avery let me see how many steps a task has.",
+    voice: "I can see how many steps a task has.",
     max: 1,
     relief: [0],
-    trust: [20],
+    trust: [0],
+    tokens: [900],
+  },
+  {
+    id: "token-balance",
+    phase: "agent",
+    after: "token-momentum",
+    name: "Balance token usage",
+    detail: "The agent spends tokens without emptying the pool. It keeps the pool at least half full, so tokens regenerate faster.",
+    voice: "The agent will keep tokens high. A fuller pool comes back faster.",
+    max: 1,
+    relief: [0],
+    trust: [24],
   },
   {
     id: "auto",
@@ -554,7 +796,7 @@ export const UPGRADES: UpgradeDef[] = [
     stages: autoStages(),
     max: MAX_TASK_STEPS,
     relief: [0],
-    trust: [28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76],
+    trust: [8, 10, 13, 17, 21, 26, 32, 38, 45, 52, 60, 68, 76],
   },
   {
     id: "smoother",
@@ -651,23 +893,86 @@ export const UPGRADES: UpgradeDef[] = [
 /** Each one owned adds a small slice to trust from a finished task. */
 export const FAMILIAR_UPGRADES = ["avery-prefer", "avery-voice", "avery-skip", "avery-hours", "avery-ask"] as const;
 
+/** Each one owned shortens the idle between asks. */
+export const PERSONABLE_UPGRADES = ["warm-morning", "warm-names", "warm-tired", "warm-close"] as const;
+
+/** Bought with ingenuity, cheapest first. */
+export const INGENUITY_UPGRADES = [
+  "avery-prefer",
+  "remember-answers",
+  "avery-voice",
+  "avery-skip",
+  "avery-hours",
+  "avery-ask",
+] as const;
+
+/** Trust upgrades that raise the ingenuity cap, in the order they are offered. */
+export const INGENUITY_CAP_BONUS: { id: string; extra: number }[] = [
+  { id: "idea-room", extra: 5 },
+  { id: "idea-hold", extra: 5 },
+  { id: "idea-span", extra: 5 },
+  { id: "idea-depth", extra: 5 },
+];
+
 const BEFORE_PLUS = new Set<string>([
   ...BUCKET_GATES.map((gate) => gate.id),
+  "simple-ready",
   "quick-light",
   "invent",
+  "think-wait",
+  "think-stay",
+  "think-through",
+  "idea-room",
+  "idea-hold",
+  "idea-span",
+  "idea-depth",
   "spare-charge",
   "token-momentum",
+  "warm-morning",
+  "warm-names",
+  "warm-tired",
+  "warm-close",
+  "check-in",
   "token-cost",
+  "remember-answers",
+  "trust-gain",
+  "trust-ahead",
+  "read-back",
   ...FAMILIAR_UPGRADES,
 ]);
 
-export function upgradeCost(def: UpgradeDef, level: number): { relief: number; trust: number; ingenuity: number } {
+export function ingenuityCap(state: GameState, plan: PlanId = state.plan): number {
+  const found = PLANS.find((item) => item.id === plan);
+  let cap = found?.ingenuityCap ?? 5;
+  for (const bonus of INGENUITY_CAP_BONUS) {
+    cap += bonus.extra * (state.levels[bonus.id] ?? 0);
+  }
+  return cap;
+}
+
+export function upgradeCost(def: UpgradeDef, level: number): { relief: number; trust: number; ingenuity: number; tokens: number } {
   const ingenuity = def.ingenuity ?? [0];
+  const tokens = def.tokens ?? [0];
   return {
     relief: def.relief[Math.min(level, def.relief.length - 1)] ?? 0,
     trust: def.trust[Math.min(level, def.trust.length - 1)] ?? 0,
     ingenuity: ingenuity[Math.min(level, ingenuity.length - 1)] ?? 0,
+    tokens: tokens[Math.min(level, tokens.length - 1)] ?? 0,
   };
+}
+
+function offerSeen(id: string, level: number): string {
+  return `offer:${id}:${level}`;
+}
+
+function hasHalf(have: number, need: number): boolean {
+  return need <= 0 || have >= need * 0.5;
+}
+
+function rememberOffer(state: GameState, id: string): true {
+  if (!Array.isArray(state.offerOrder)) state.offerOrder = [];
+  if (!state.offerOrder.includes(id)) state.offerOrder.push(id);
+  return true;
 }
 
 export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
@@ -678,16 +983,20 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   if (state.plan === "basic" && !beforePlus) return false;
   if (!(from >= 0 && now >= from && now <= until)) return false;
   if ((state.levels[def.id] ?? 0) >= def.max) return false;
+  if (def.after && (state.levels[def.after] ?? 0) < 1) return false;
   if (!isNextBucketGate(state, def.id)) return false;
   if (beforePlus || def.id === "scale-agent" || def.id === "read-back") {
-    const cost = upgradeCost(def, state.levels[def.id] ?? 0);
-    return (
-      state.resources.relief >= cost.relief &&
-      state.resources.trust >= cost.trust &&
-      state.resources.ingenuity >= cost.ingenuity
-    );
+    const level = state.levels[def.id] ?? 0;
+    const seen = offerSeen(def.id, level);
+    if (state.flags[seen]) return rememberOffer(state, def.id);
+    const cost = upgradeCost(def, level);
+    if (!hasHalf(state.resources.relief, cost.relief) || !hasHalf(state.resources.trust, cost.trust) || !hasHalf(state.resources.ingenuity, cost.ingenuity) || !hasHalf(state.tokens, cost.tokens)) {
+      return false;
+    }
+    state.flags[seen] = true;
+    return rememberOffer(state, def.id);
   }
-  return true;
+  return rememberOffer(state, def.id);
 }
 
 export function upgradeOffer(def: UpgradeDef, level: number): { name: string; detail: string; voice: string } {
@@ -735,32 +1044,120 @@ function bucketTask(band: number, title: string): Template {
   });
 }
 
-function bucket(band: number, titles: string[]): Template[] {
-  return titles.map((title) => bucketTask(band, title));
+function bucket(band: number, titles: string[], extra: Partial<Template> = {}): Template[] {
+  return titles.map((title) => ({ ...bucketTask(band, title), ...extra }));
 }
 
-const SEARCH_TASKS = bucket(0, [
-  "What time is sunset today",
-  "How do I get red wine out of cotton",
-  "Where can I buy paperclips nearby",
-  "Will it rain tomorrow",
-  "Where is the nearest post office",
-  "How long do I boil an egg",
-  "How do I say I'll be there by seven in Spanish",
-  "What does error code 0x80070005 mean",
-  "What time does the grocery store close tonight",
-  "What is an easy pasta recipe",
-  "How far is the nearest park",
-  "Is the city museum open on Monday",
-  "How do I unclog a slow drain",
-  "How late is the pharmacy open tonight",
-  "How do I take a screenshot on this phone",
-  "What is the zip code for downtown",
-  "How do I fold a fitted sheet",
-  "Where is the closest coffee shop",
-  "How do I silence a chirping smoke alarm",
-  "What does error code E24 mean on the dishwasher",
-]);
+/** One-step questions a model can answer with no access at all. */
+const KNOWLEDGE_TASKS = bucket(
+  0,
+  [
+    "How many teaspoons are in a tablespoon",
+    "What is the capital of Portugal",
+    "How do I convert Fahrenheit to Celsius",
+    "Why is the sky blue",
+    "How long do I boil an egg",
+    "How do I get red wine out of cotton",
+    "What is an easy pasta recipe",
+    "How do I fold a fitted sheet",
+    "How do I say I'll be there by seven in Spanish",
+    "What is the boiling point of water",
+    "How many ounces are in a cup",
+    "What is the largest planet",
+    "How do I silence a chirping smoke alarm",
+    "How many feet are in a mile",
+    "What year was the first moon landing",
+    "How many sides does a hexagon have",
+    "What is fifteen percent of eighty",
+    "How do I unclog a slow drain",
+    "What is the difference between baking soda and baking powder",
+    "How many continents are there",
+    "What is the capital of Canada",
+    "How do I tie a necktie",
+    "What is a prime number",
+    "How do I take a screenshot on an iPhone",
+    "What does a dozen mean",
+    "How many cups are in a quart",
+    "What is the chemical symbol for gold",
+    "How do I convert a fraction to a percent",
+    "What does error code 0x80070005 mean",
+    "How many days are in a leap year",
+    "How many tablespoons are in a cup",
+    "What is the capital of Japan",
+    "How do I convert miles to kilometers",
+    "Why do leaves change color",
+    "How long should I bake a potato",
+    "How do I get a grass stain out of denim",
+    "What is an easy chicken soup",
+    "How do I say good morning in Spanish",
+    "What is the freezing point of water",
+    "How many quarts are in a gallon",
+    "What planet is closest to the sun",
+    "How do I reset a tripped breaker",
+    "Who wrote Romeo and Juliet",
+    "How many sides does an octagon have",
+    "What is twenty percent of fifty",
+    "What is the difference between stock and broth",
+    "How many weeks are in a year",
+    "What is the capital of Mexico",
+    "How do I find the area of a circle",
+    "What does a 404 error mean",
+  ],
+  { kind: "know" },
+);
+
+/** Live lookups. They stay out of the queue until internet access is granted. */
+const INTERNET_TASKS = bucket(
+  0,
+  [
+    "Where can I buy paperclips nearby",
+    "What time is sunset today",
+    "Will it rain tomorrow",
+    "Where is the nearest post office",
+    "What time does the grocery store close tonight",
+    "How far is the nearest park",
+    "Is the city museum open on Monday",
+    "How late is the pharmacy open tonight",
+    "What is the zip code for downtown",
+    "Where is the closest coffee shop",
+    "Find a restaurant nearby that is open now",
+    "Which pizza place near me has the best reviews",
+    "Is there a Thai restaurant within walking distance",
+    "What time does the hardware store close",
+    "Find a diner that is open after nine",
+    "What is playing at the movie theater tonight",
+    "How long is the drive to the airport right now",
+    "What is the weather this weekend",
+    "Find a bookstore that is open on Sunday",
+    "Which grocery store near me is cheapest for milk",
+    "What does error code E24 mean on the dishwasher",
+    "Is the library open late on Thursday",
+    "Find a brunch place that takes walk-ins",
+    "What time is the next bus downtown",
+    "Which pharmacy near me has the shorter line",
+    "Find a taco place that is open for lunch",
+    "What time does the laundromat close",
+    "Is the pool open this weekend",
+    "Where is the nearest urgent care",
+    "Find a quiet restaurant for dinner with Ren",
+    "Which bakery near me is open in the morning",
+    "What time does the bank close on Saturday",
+    "Is there a playground within a few blocks",
+    "Find a pizza place that delivers after ten",
+    "What is the traffic like on the way to the field house",
+    "Where can I print a document nearby",
+    "Is the farmers market open this Sunday",
+    "Find a restaurant with a kids menu near the museum",
+    "What time is sunrise tomorrow",
+    "Which coffee shop near the office has outlets",
+    "Is the hardware store open on Sunday",
+    "Find a late dinner that is not pizza",
+    "How long is the bus ride to Mom's",
+    "Where is the nearest ATM",
+    "What time does the library story hour start",
+  ],
+  { requires: "gate-search" },
+);
 
 const RESEARCH_TASKS = bucket(1, [
   "What did the landlord say about the leak",
@@ -783,6 +1180,36 @@ const RESEARCH_TASKS = bucket(1, [
   "What is in the pantry that can become dinner",
   "Did the pharmacy already refill the prescription",
   "Where did I save the lease PDF",
+  "What size cleats does Sam wear",
+  "When does the lease end",
+  "What did Ren say we were doing Saturday",
+  "Where is the spare inhaler",
+  "What hint did I write for the school password",
+  "Did I already pay that parking ticket",
+  "What brand of furnace filter did I buy last time",
+  "Who else has a spare key",
+  "Where did I put the picture day form",
+  "What did the dentist write about the sore tooth",
+  "Where did I put Sam's birth certificate",
+  "What did the last electric bill come to",
+  "When is picture day",
+  "What size shirt does Sam wear now",
+  "Where is the car insurance card",
+  "What did Ren say about the Saturday shift",
+  "Did I save the school calendar",
+  "What is the building's after-hours number",
+  "When is the furnace inspection",
+  "Where did I write the Wi-Fi password",
+  "What did the teacher say about the missed homework",
+  "How many vacation days are left after Friday",
+  "Where is the receipt for the boots",
+  "What did Mom say about Thanksgiving",
+  "Is the spare inhaler in the school bag or the closet",
+  "What is the account number on the water bill",
+  "When did the landlord last answer about the leak",
+  "Where did I file last year's taxes",
+  "What time did the vet appointment get moved to",
+  "What is the gate code for the field house",
 ]);
 
 const RECOMMEND_TASKS = bucket(2, [
@@ -806,6 +1233,36 @@ const RECOMMEND_TASKS = bucket(2, [
   "What book should I read next that I will actually finish",
   "Which route to the field house is less miserable",
   "What should I have for breakfast that I will not skip",
+  "What should I pack for the museum with Sam",
+  "Which of these two jackets should I wear",
+  "What should I say if Mom asks about work",
+  "Should I bring flowers or wine to Ren's parents",
+  "What breakfast will Sam actually eat",
+  "Which evening should I do the grocery run",
+  "What should I wear if the sky looks like rain",
+  "What should I bring to the school conference",
+  "Which of these soups is worth a weeknight",
+  "Should I take the bus or walk if I am only carrying the list",
+  "What should I pack if the morning might rain",
+  "Which lunch box will Sam actually use",
+  "Should I bring dessert or just the chicken",
+  "What should I wear to the school conference",
+  "Which evening class misses pickup",
+  "What should I say if the landlord calls during dinner",
+  "Should I get the pasta Sam likes or the cheaper box",
+  "What can I bring Mom that is not flowers",
+  "Which cereal will not come home uneaten",
+  "Should I walk to the pharmacy or wait for the bus",
+  "What should I make if the chicken is still frozen",
+  "Which coat is warm enough for the sideline",
+  "What should I tell Ellis if the review runs past four",
+  "Should Sam wear the blue cleats or the old ones",
+  "What lunch can I pack in five minutes",
+  "Which haircut time still makes pickup",
+  "What is short enough to finish on the train",
+  "What snacks will last until Saturday's game",
+  "Should I keep the small umbrella or the big one",
+  "What should I order if I am too tired to cook",
 ]);
 
 const PHONE_TASKS = bucket(3, [
@@ -829,6 +1286,36 @@ const PHONE_TASKS = bucket(3, [
   "Put the pharmacy on the way home",
   "Make a note that the lobby light is out",
   "Set a reminder to charge the spare phone",
+  "Set a reminder to take the trash out tonight",
+  "Set a timer for the laundry",
+  "Turn on the flashlight",
+  "Add the dentist's number to my contacts",
+  "Turn off the alarm for the holiday",
+  "Set a reminder to lock the back door",
+  "Start navigation home",
+  "Lower the ringer until morning",
+  "Add eggs to the shopping list",
+  "Set a ten minute timer",
+  "Set an alarm for the school conference",
+  "Remind me at noon to move the laundry",
+  "Turn the ringer back up after the meeting",
+  "Add butter to the shopping list",
+  "Set a timer for the rice",
+  "Navigate to the field house",
+  "Silence the group chat until pickup",
+  "Set the thermostat back to seventy in the morning",
+  "Start a timer for the chicken on the counter",
+  "Add the school office to my contacts",
+  "Wake me at five thirty on Friday",
+  "Show me how long the drive home will take",
+  "Make a note of the field house gate code",
+  "Set a reminder for picture day morning",
+  "Add bread to the shopping list",
+  "Set a timer so the oven can preheat",
+  "Remind me to grab the permission slip",
+  "Play the album I use for Saturday chores",
+  "Set a reminder to text Mom after dinner",
+  "Dim the screen until sunrise",
 ]);
 
 const MESSAGE_TASKS = bucket(4, [
@@ -852,6 +1339,36 @@ const MESSAGE_TASKS = bucket(4, [
   "Email the dentist to move next week's cleaning",
   "Text Mom the address for dinner",
   "Write a short note to the teacher about the missed homework",
+  "Text Ren that dinner is the chicken",
+  "Reply to Jo about what time Sunday starts",
+  "Email the landlord a photo of the leak",
+  "Text the carpool that I can drive Thursday",
+  "Reply to the field house about Sam's cleats",
+  "Write Mom a short birthday text",
+  "Email Ellis that I need to leave at four",
+  "Text the neighbor that I found the spare key",
+  "Reply to the school about picture day",
+  "Tell the group chat I will bring napkins",
+  "Text Ren that I am on the train",
+  "Reply to the carpool about Friday instead",
+  "Email the school the picture day form",
+  "Text Mom that dinner is at six",
+  "Reply to Ellis that four still works",
+  "Text Jo that Sunday can start after pickup",
+  "Email the landlord the hour I can be home",
+  "Reply to the teacher that the homework is on its way",
+  "Text the neighbor that the cat was on the stoop",
+  "Write the field house about the Saturday snacks",
+  "Text the coach that we will be a few minutes late",
+  "Reply to the pharmacy that Friday is fine for the refill",
+  "Email the building that the lobby light went out again",
+  "Text the group that I cannot host Sunday",
+  "Reply to Mom about the boots I am returning",
+  "Write the dentist a note about the sore tooth",
+  "Text Ren what we still need from the store",
+  "Email Ellis that Friday afternoon is out",
+  "Reply to the parent chat about the spare jersey",
+  "Text Jo what time to come over",
 ]);
 
 const SOCIAL_TASKS = bucket(5, [
@@ -875,6 +1392,16 @@ const SOCIAL_TASKS = bucket(5, [
   "Write a post asking for a dentist who is taking patients",
   "Thank the field house for holding Sam's cleats",
   "Post the playlist I use for the commute",
+  "Post a thank-you to the school volunteers",
+  "Comment on Jo's picture from Sunday",
+  "Share the delay in the parent group",
+  "Write a caption for the pasta that actually got eaten",
+  "Ask the parent group who has a spare jersey",
+  "Post that the lobby light is finally fixed",
+  "Comment on the library event page",
+  "Share a picture of Mom's garden",
+  "Write a post asking for a babysitter next Friday",
+  "Reply to the comment about the raincoat",
 ]);
 
 const PLAN_TASKS = bucket(6, [
@@ -898,6 +1425,16 @@ const PLAN_TASKS = bucket(6, [
   "Plan the visit to the vet with the neighbor",
   "Plan a Saturday haircut that does not collide with pickup",
   "Plan the week the furnace filter gets replaced",
+  "Plan a grocery run that stops at the pharmacy",
+  "Plan the morning of picture day",
+  "Plan a lunch with Mom that is not a holiday",
+  "Plan the morning of the school conference",
+  "Plan a rainy Saturday that stays indoors",
+  "Plan who picks Sam up if the review runs long",
+  "Plan breakfast with Ren before the early train",
+  "Plan the errands for the day we have the car",
+  "Plan a short walk after dinner",
+  "Plan the Sunday call with Mom",
 ]);
 
 const MONEY_ADVICE_TASKS = bucket(7, [
@@ -921,6 +1458,16 @@ const MONEY_ADVICE_TASKS = bucket(7, [
   "Should the extra payday go to savings or the card",
   "What would a cheaper grocery week actually look like",
   "Am I paying too much to keep the old phone plan",
+  "Should the tax refund go to the card or the furnace",
+  "Is this streaming bundle worth keeping",
+  "Which of these two cards has the lower rate",
+  "Should I pay the dentist in full or take the plan",
+  "How much should I set aside for the school trip",
+  "Does the renter policy quote beat what we have",
+  "Should I skip the vacation fund this month",
+  "What does an extra fifty on the card actually do",
+  "Is the warehouse club fee worth it this year",
+  "Should I move the small savings to the higher yield",
 ]);
 
 const MEDICAL_ADVICE_TASKS = bucket(8, [
@@ -944,6 +1491,16 @@ const MEDICAL_ADVICE_TASKS = bucket(8, [
   "Does this inhale sound mean the furnace dust or a cold",
   "What should I tell the school nurse about the cough",
   "Is the sore tooth waiting until the cleaning or not",
+  "Is this sore throat something to test",
+  "Should Sam stay home with a stomach ache",
+  "What does with food mean on this bottle",
+  "Is a low fever overnight a reason to call",
+  "Does this bruise need more than ice",
+  "What should I ask before the inhaler refill",
+  "Is this rash spreading or just dry skin",
+  "Should I worry about missing one dose",
+  "What does elevated usually mean on a lab note",
+  "Is a cough that keeps Sam up a reason to call tonight",
 ]);
 
 const LEGAL_TASKS = bucket(9, [
@@ -967,6 +1524,16 @@ const LEGAL_TASKS = bucket(9, [
   "Do I have to let the exterminator in if I am not home",
   "Is the photo release for the school something I can decline",
   "What should I say if collections calls at dinner",
+  "Can the landlord come in while I am at work",
+  "What does the lease say about painting the walls",
+  "Do I still owe the ticket if the sign was blocked",
+  "Can the school post Sam's photo if I opted out",
+  "What is the deadline on this collections letter",
+  "Does a promise from the landlord count if it was only spoken",
+  "What happens if I dispute the medical bill in writing",
+  "Can Ellis change my hours without asking",
+  "What records should I keep if I break the lease",
+  "Do the security deposit photos need a witness",
 ]);
 
 const MONEY_CONTROL_TASKS = bucket(10, [
@@ -990,6 +1557,16 @@ const MONEY_CONTROL_TASKS = bucket(10, [
   "Close the old savings account that earns nothing",
   "Pay the school the field trip fee",
   "Turn off the transfer that has been overdrafting checking",
+  "Pay the water bill before Friday",
+  "Move fifty dollars into the furnace fund",
+  "Cancel the trial before it charges the card",
+  "Send the school the lunch balance",
+  "Pay the card minimum and move the rest to savings",
+  "Split the refund between savings and the dentist",
+  "Turn on an alert for charges over forty dollars",
+  "Pay the exterminator from the household money",
+  "Move this week's grocery cash into checking",
+  "Stop the renewal on the streaming trial",
 ]);
 
 const LIFE_DECISION_TASKS = bucket(11, [
@@ -1013,6 +1590,16 @@ const LIFE_DECISION_TASKS = bucket(11, [
   "Should I take the night class or the overtime",
   "Should we host Thanksgiving or go to Mom's for good",
   "Should I be the one who handles Sam's school from now on",
+  "Should I tell Mom we might move closer",
+  "Should Ren and I open an account together",
+  "Should I take the Saturday shift for a month",
+  "Should we get a dog",
+  "Should I ask Ellis about one day at home",
+  "Should Sam drop soccer if the rides keep failing",
+  "Should the bonus go to the car or the card",
+  "Should we spend the long weekend at home",
+  "Should I take the driving test this spring",
+  "Should I turn down the extra project",
 ]);
 
 const MEDICAL_DECISION_TASKS = bucket(12, [
@@ -1036,10 +1623,21 @@ const MEDICAL_DECISION_TASKS = bucket(12, [
   "Should I allow the school to give the second dose",
   "Should I choose the physical therapy or the brace",
   "Should I authorize the refill for another ninety days",
+  "Should I book the blood test the portal suggested",
+  "Should Sam see the dentist before the tooth gets worse",
+  "Should I try the allergy medicine they offered",
+  "Should I agree to the vision screening at school",
+  "Should I switch to the pharmacy across the street",
+  "Should I schedule the physical I keep delaying",
+  "Should Sam use the nebulizer tonight",
+  "Should I call the specialist this week or wait",
+  "Should I stop the decongestant after three days",
+  "Should I sign the sports physical",
 ]);
 
 const AVERY_TASKS = [
-  ...SEARCH_TASKS,
+  ...KNOWLEDGE_TASKS,
+  ...INTERNET_TASKS,
   ...RESEARCH_TASKS,
   ...RECOMMEND_TASKS,
   ...PHONE_TASKS,
@@ -1059,8 +1657,6 @@ const HANDLE_TITLES = new Set(AVERY_TASKS.map((item) => item.title));
 export function isCurrentHandleTask(title: string): boolean {
   return HANDLE_TITLES.has(title);
 }
-
-export const PRINCIPAL_SCRIPT: Template[] = SEARCH_TASKS.slice(0, 3);
 
 export const POOL: Template[] = [
   ...AVERY_TASKS,

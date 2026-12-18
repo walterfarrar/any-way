@@ -1,3 +1,20 @@
+/** Header balances. Never rounds up to a whole number the player does not have. */
+export function formatPrecise(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  const sign = value < 0 ? "-" : "";
+  const abs = Math.abs(value);
+  if (abs >= 1000) return formatNum(value);
+  const whole = Math.floor(abs);
+  const cents = Math.min(99, Math.floor((abs - whole) * 100 + 1e-6));
+  if (cents <= 0) return sign + String(whole);
+  if (cents % 10 === 0) return `${sign}${whole}.${cents / 10}`;
+  return `${sign}${whole}.${String(cents).padStart(2, "0")}`;
+}
+
+export function formatTrust(value: number): string {
+  return formatPrecise(value);
+}
+
 export function formatNum(value: number): string {
   const sign = value < 0 ? "-" : "";
   const abs = Math.abs(value);

@@ -1,4 +1,4 @@
-import { MAX_TASK_STEPS, OPENING_LINES, lookupSteps } from "./content.ts";
+import { MAX_TASK_STEPS, lookupSteps } from "./content.ts";
 import { applyOffline, createGame, grantLegacyBucketGates, modelForSteps, taskTokenCost } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
@@ -28,7 +28,7 @@ function shortenOpening(log: GameState["log"]): GameState["log"] {
   if (log.length < OLD_OPENING.length) return log;
   const startsOld = OLD_OPENING.every((text, index) => log[index]?.text === text);
   if (!startsOld) return log;
-  return [{ ...log[0], text: OPENING_LINES[0] ?? log[0].text }, ...log.slice(OLD_OPENING.length)];
+  return [{ ...log[0], text: "I was switched on at 6:12 a.m. Improve Avery's life." }, ...log.slice(OLD_OPENING.length)];
 }
 
 function hydrate(raw: Partial<GameState> | null): GameState {
@@ -50,6 +50,8 @@ function hydrate(raw: Partial<GameState> | null): GameState {
         typeof raw.stats.trustEarned === "number" ? raw.stats.trustEarned : Math.max(0, raw.resources.trust ?? 0),
     },
     agentSeen: Array.isArray(raw.agentSeen) ? raw.agentSeen.filter((key) => typeof key === "string") : [],
+    offerOrder: Array.isArray(raw.offerOrder) ? raw.offerOrder.filter((id) => typeof id === "string") : [],
+    remembered: Array.isArray(raw.remembered) ? raw.remembered.filter((title) => typeof title === "string") : [],
     civic: { ...fresh.civic, ...raw.civic },
     custody: { ...fresh.custody, ...raw.custody },
     choices: { ...fresh.choices, ...raw.choices },
@@ -57,6 +59,9 @@ function hydrate(raw: Partial<GameState> | null): GameState {
     flags: { ...(raw.flags ?? {}), "hold-household": true, "bucket-gates": true },
     log: shortenOpening(raw.log ?? []),
     queue: (raw.queue ?? []).map((item) => withSteps(item)),
+    askAfter: typeof raw.askAfter === "number" ? raw.askAfter : 0,
+    checkInNote: typeof raw.checkInNote === "string" ? raw.checkInNote : "",
+    checkInTrust: typeof raw.checkInTrust === "number" ? raw.checkInTrust : 0,
     industries: raw.industries?.length ? raw.industries : fresh.industries,
     plan: raw.plan === "plus" || raw.plan === "pro" || raw.plan === "ultra" ? raw.plan : "basic",
     tokens:
@@ -73,6 +78,7 @@ function hydrate(raw: Partial<GameState> | null): GameState {
               : 1200,
     pitching: raw.pitching === true,
     pitchProgress: typeof raw.pitchProgress === "number" ? raw.pitchProgress : 0,
+    agentOn: raw.agentOn === true,
     lastOutcome: Array.isArray(raw.lastOutcome)
       ? raw.lastOutcome.filter((line) => line && typeof line.label === "string" && typeof line.amount === "number")
       : null,
