@@ -278,6 +278,17 @@ export const UPGRADES: UpgradeDef[] = [
     trust: [14],
   },
   {
+    id: "token-momentum",
+    phase: "principal",
+    until: "agent",
+    name: "Token momentum",
+    detail: "Tokens refill faster the more tokens there are. A full pool refills twice as fast.",
+    voice: "Tokens come back faster when the pool is already full.",
+    max: 1,
+    relief: [0],
+    trust: [16],
+  },
+  {
     id: "avery-prefer",
     phase: "principal",
     until: "agent",
@@ -459,7 +470,7 @@ export const UPGRADES: UpgradeDef[] = [
 /** Each one owned adds a small slice to trust from a finished task. */
 export const FAMILIAR_UPGRADES = ["avery-prefer", "avery-voice", "avery-skip", "avery-hours", "avery-ask"] as const;
 
-const BEFORE_PLUS = new Set<string>(["quick-light", "spare-charge", ...FAMILIAR_UPGRADES]);
+const BEFORE_PLUS = new Set<string>(["quick-light", "spare-charge", "token-momentum", ...FAMILIAR_UPGRADES]);
 
 export function upgradeCost(def: UpgradeDef, level: number): { relief: number; trust: number } {
   return {

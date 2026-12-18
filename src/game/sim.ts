@@ -12,6 +12,7 @@ const BUY_IDS = [
   "avery-skip",
   "spare-charge",
   "avery-hours",
+  "token-momentum",
   "avery-ask",
   "scale-agent",
   "read-back",

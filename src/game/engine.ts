@@ -254,6 +254,14 @@ export function tokenSupply(state: GameState): { perSecond: number; cap: number 
   return { perSecond: supply.perSecond * 1.35, cap: supply.cap + 400 };
 }
 
+/** Empty refills at the plan rate. A full pool refills at twice that, once momentum is owned. */
+export function tokenRate(state: GameState): number {
+  const supply = tokenSupply(state);
+  if ((state.levels["token-momentum"] ?? 0) < 1 || supply.cap <= 0) return supply.perSecond;
+  const fill = Math.max(0, Math.min(1, state.tokens / supply.cap));
+  return supply.perSecond * (1 + fill);
+}
+
 function lightPace(state: GameState, effort: EffortLevel): number {
   if (effort === 1 && (state.levels["quick-light"] ?? 0) > 0) return 0.8;
   return 1;
@@ -701,7 +709,7 @@ function progressPitch(state: GameState, dt: number) {
 function regenTokens(state: GameState, dt: number) {
   if (dt <= 0) return;
   const supply = tokenSupply(state);
-  state.tokens = Math.min(supply.cap, state.tokens + supply.perSecond * dt);
+  state.tokens = Math.min(supply.cap, state.tokens + tokenRate(state) * dt);
 }
 
 const AUTO_TIME = 0.6;
@@ -737,7 +745,7 @@ function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: numbe
   }
 
   const cost = Math.max(1, item.tokenBill ?? tokenCost(item.effort ?? 1));
-  const rate = tokenSupply(state).perSecond;
+  const rate = tokenRate(state);
   let timeLeft = dt;
   const remain = Math.max(0, 1 - item.progress);
   if (remain <= 0) return dt;
