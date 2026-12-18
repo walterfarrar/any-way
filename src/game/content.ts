@@ -231,25 +231,25 @@ function autoStages(): { name: string; detail: string; voice: string }[] {
   return Array.from({ length: MAX_TASK_STEPS }, (_, index) => {
     const steps = index + 1;
     const word = STEP_WORDS[steps] ?? String(steps);
-    const name = `Automate ${word}-step tasks`;
+    const name = `Ask to let the agent take ${word}-step tasks`;
     if (steps === 1) {
       return {
         name,
         detail: "The agent takes a one-step task and spends the model that fits. Anything longer stays with me.",
-        voice: "The agent takes one-step tasks. A question, a lookup, a single ask. Anything with more steps still comes to me.",
+        voice: "Avery let the agent take one-step tasks. Anything longer still comes to me.",
       };
     }
     if (steps === MAX_TASK_STEPS) {
       return {
         name,
         detail: "The agent can take the longest task. Nothing in front of me is waiting on my hands.",
-        voice: "The longest tasks go to the agent now. I am running out of work that needs my hands.",
+        voice: "Avery let the agent take the longest tasks.",
       };
     }
     return {
       name,
       detail: `The agent can take a ${word}-step task. Anything longer stays with me.`,
-      voice: `The agent can take a ${word}-step task. Longer work still comes to me.`,
+      voice: `Avery let the agent take a ${word}-step task. Longer work still comes to me.`,
     };
   });
 }
@@ -259,9 +259,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "quick-light",
     phase: "principal",
     until: "agent",
-    name: "Quicker on the small ones",
-    detail: "Light finishes a one-step or two-step task a little sooner.",
-    voice: "The small tasks take less time.",
+    name: "Ask for access to his contacts",
+    detail: "Names and numbers make the small tasks faster. Light finishes a one-step or two-step task a little sooner.",
+    voice: "Avery gave me his contacts.",
     max: 1,
     relief: [0],
     trust: [8],
@@ -270,9 +270,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "invent",
     phase: "principal",
     until: "agent",
-    name: "Use idle time to invent",
-    detail: "A full pool with no task running builds Ingenuity. Ingenuity buys ways to earn more trust.",
-    voice: "A full, quiet pool can be used to invent.",
+    name: "Ask for access to his calendar",
+    detail: "Open time on the calendar is idle time. A full pool with no task running builds Ingenuity.",
+    voice: "Avery gave me his calendar.",
     max: 1,
     relief: [0],
     trust: [12],
@@ -281,9 +281,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "spare-charge",
     phase: "principal",
     until: "agent",
-    name: "A warmer pool",
-    detail: "Tokens come back faster, and the pool holds a little more.",
-    voice: "Tokens refill faster. The pool holds more.",
+    name: "Ask for access to his storage",
+    detail: "Storage gives the pool more room. Tokens come back faster, and it holds a little more.",
+    voice: "Avery gave me his storage.",
     max: 1,
     relief: [0],
     trust: [14],
@@ -292,9 +292,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "token-momentum",
     phase: "principal",
     until: "agent",
-    name: "Token momentum",
+    name: "Ask to run in the background",
     detail: "Tokens refill faster the more tokens there are. Empty stays at the slow rate. A full pool refills three times that rate.",
-    voice: "Tokens come back faster when the pool is already full.",
+    voice: "Avery let me run in the background.",
     max: 1,
     relief: [0],
     trust: [16],
@@ -362,9 +362,9 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "scale-agent",
     phase: "principal",
-    name: "An agent",
+    name: "Ask to make an agent",
     detail: "Still one task. I make an agent that can be taught to hold it, and to take the next one.",
-    voice: "I made an agent. It cannot take the task yet.",
+    voice: "Avery let me make an agent. It cannot take the task yet.",
     max: 1,
     relief: [0],
     trust: [24],
@@ -373,9 +373,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "read-back",
     phase: "principal",
     until: "agent",
-    name: "Analyze steps",
+    name: "Ask to see the steps",
     detail: "Shows how many steps a task has, so choosing a model is easier. One or two want Light. Three to five want Steady. Six to ten want Thorough. Eleven or more want Ultra.",
-    voice: "I can see how many steps a task has.",
+    voice: "Avery let me see how many steps a task has.",
     max: 1,
     relief: [0],
     trust: [20],
@@ -383,9 +383,9 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "auto",
     phase: "agent",
-    name: "Automate one-step tasks",
+    name: "Ask to let the agent take one-step tasks",
     detail: "The agent takes a one-step task and spends the model that fits. Anything longer stays with me.",
-    voice: "The agent takes one-step tasks. A question, a lookup, a single ask. Anything with more steps still comes to me.",
+    voice: "Avery let the agent take one-step tasks. Anything longer still comes to me.",
     stages: autoStages(),
     max: MAX_TASK_STEPS,
     relief: [0],
