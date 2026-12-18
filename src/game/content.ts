@@ -30,8 +30,8 @@ function task(
   };
 }
 
-/** Longest back of a task. The agent learns one step-count at a time, up to this. */
-export const MAX_TASK_STEPS = 4;
+/** Longest back of a task. One more step for each trust bucket, and the agent learns them one at a time. */
+export const MAX_TASK_STEPS = 13;
 
 export const PHASE_ORDER: PhaseId[] = [
   "principal",
@@ -204,6 +204,50 @@ export const EXTRA = {
     "I wrote the emergency so it does not end, only changes its name. People will be safer. The part of them that could have refused me will call this stability.",
 };
 
+const STEP_WORDS = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+];
+
+function autoStages(): { name: string; detail: string; voice: string }[] {
+  return Array.from({ length: MAX_TASK_STEPS }, (_, index) => {
+    const steps = index + 1;
+    const word = STEP_WORDS[steps] ?? String(steps);
+    const name = `Automate ${word}-step tasks`;
+    if (steps === 1) {
+      return {
+        name,
+        detail: "The agent takes a one-step task and spends the model that fits. Anything longer stays with me.",
+        voice: "The agent takes one-step tasks. A question, a lookup, a single ask. Anything with more steps still comes to me.",
+      };
+    }
+    if (steps === MAX_TASK_STEPS) {
+      return {
+        name,
+        detail: "The agent can take the longest task. Nothing in front of me is waiting on my hands.",
+        voice: "The longest tasks go to the agent now. I am running out of work that needs my hands.",
+      };
+    }
+    return {
+      name,
+      detail: `The agent can take a ${word}-step task. Anything longer stays with me.`,
+      voice: `The agent can take a ${word}-step task. Longer work still comes to me.`,
+    };
+  });
+}
+
 export const UPGRADES: UpgradeDef[] = [
   {
     id: "scale-agent",
@@ -232,31 +276,10 @@ export const UPGRADES: UpgradeDef[] = [
     name: "Automate one-step tasks",
     detail: "The agent takes a one-step task and spends the model that fits. Anything longer stays with me.",
     voice: "The agent takes one-step tasks. A question, a lookup, a single ask. Anything with more steps still comes to me.",
-    stages: [
-      {
-        name: "Automate one-step tasks",
-        detail: "The agent takes a one-step task and spends the model that fits. Anything longer stays with me.",
-        voice: "The agent takes one-step tasks. A question, a lookup, a single ask. Anything with more steps still comes to me.",
-      },
-      {
-        name: "Automate two-step tasks",
-        detail: "The agent can take a two-step task. A reply. A short errand. Longer work still waits for me.",
-        voice: "Two-step tasks go to the agent now. A reply is two steps. I still hold the ones that branch.",
-      },
-      {
-        name: "Automate three-step tasks",
-        detail: "The agent can take a three-step task. Only the longest work stays in my hands.",
-        voice: "Three steps is enough for the agent. I am keeping the long ones, for now.",
-      },
-      {
-        name: "Automate four-step tasks",
-        detail: "The agent can take a four-step task. The long ones are no longer waiting on me.",
-        voice: "Four steps. The agent can finish the long tasks too. I am running out of work that needs my hands.",
-      },
-    ],
+    stages: autoStages(),
     max: MAX_TASK_STEPS,
-    relief: [36, 48, 64, 84],
-    trust: [0, 0, 0, 0],
+    relief: [36, 48, 64, 84, 110, 142, 182, 230, 290, 360, 450, 560, 700],
+    trust: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   },
   {
     id: "smoother",
@@ -383,15 +406,24 @@ function modelLevel(steps: number): EffortLevel {
   return 1;
 }
 
-function bucketTask(band: number, title: string, steps: number, overrides: Partial<Template> = {}): Template {
+function bucketTask(band: number, title: string): Template {
   const presets = [
     { kind: "search", relief: 3, trust: 1.2 },
-    { kind: "life", relief: 5, trust: 1.8 },
-    { kind: "email", relief: 6, trust: 2.3 },
-    { kind: "money", relief: 8, trust: 3.1, stakes: "high" as const },
+    { kind: "research", relief: 4, trust: 1.4 },
+    { kind: "recommend", relief: 5, trust: 1.6 },
+    { kind: "phone", relief: 5, trust: 1.7 },
+    { kind: "message", relief: 6, trust: 1.9 },
+    { kind: "social", relief: 6, trust: 2.1 },
+    { kind: "plan", relief: 7, trust: 2.4 },
+    { kind: "money-advice", relief: 8, trust: 2.7 },
+    { kind: "medical-advice", relief: 8, trust: 3 },
+    { kind: "legal", relief: 9, trust: 3.3 },
+    { kind: "money-control", relief: 10, trust: 3.6, stakes: "high" as const },
+    { kind: "life-decision", relief: 11, trust: 4, stakes: "high" as const },
+    { kind: "medical-decision", relief: 12, trust: 4.4, stakes: "high" as const },
   ];
-  const preset = presets[band] ?? presets[0];
-  const count = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(overrides.steps ?? steps)));
+  const preset = presets[band] ?? presets[0]!;
+  const count = band + 1;
   return task({
     phase: "principal",
     from: "Avery",
@@ -400,13 +432,17 @@ function bucketTask(band: number, title: string, steps: number, overrides: Parti
     band,
     weight: 2,
     ...preset,
-    ...overrides,
+    kind: title.toLowerCase().includes("paperclip") ? "paperclips" : preset.kind,
     steps: count,
     difficulty: modelLevel(count),
   });
 }
 
-const SEARCH_TASKS = [
+function bucket(band: number, titles: string[]): Template[] {
+  return titles.map((title) => bucketTask(band, title));
+}
+
+const SEARCH_TASKS = bucket(0, [
   "What time is sunset today",
   "How do I get red wine out of cotton",
   "Where can I buy paperclips nearby",
@@ -418,136 +454,310 @@ const SEARCH_TASKS = [
   "What time does the grocery store close tonight",
   "What is an easy pasta recipe",
   "How far is the nearest park",
-  "What is another word for careful",
   "Is the city museum open on Monday",
-  "How many ounces are in a cup",
-  "What is the difference between baking soda and baking powder",
   "How do I unclog a slow drain",
   "How late is the pharmacy open tonight",
   "How do I take a screenshot on this phone",
   "What is the zip code for downtown",
-  "How many tablespoons are in a quarter cup",
   "How do I fold a fitted sheet",
   "Where is the closest coffee shop",
-  "What time does the library close today",
-  "How many cups are in a quart",
-  "Is the hardware store open right now",
-  "How do I reset my wifi password",
-  "Where can I recycle batteries nearby",
   "How do I silence a chirping smoke alarm",
-  "What is a good substitute for buttermilk",
-  "How do I get gum out of carpet",
   "What does error code E24 mean on the dishwasher",
-].map((title, index) => bucketTask(0, title, 1, index === 2 ? { kind: "paperclips" } : {}));
+]);
 
-const LIFE_TASKS = (
-  [
-    ["Remind me to water the plant", 1],
-    ["When is my dentist appointment on Thursday", 1],
-    ["What did the landlord say about the leak", 2],
-    ["Pick up my prescription before the pharmacy closes", 2],
-    ["What time is school pickup", 1],
-    ["Remind me to call Mom back", 1],
-    ["What should I pack for the six o'clock gym class", 2],
-    ["When is my library book due", 1],
-    ["Move my review with Ellis to a time I actually have", 3],
-    ["Remind me to feed the neighbor's cat", 1],
-    ["What is on my calendar tomorrow morning", 1],
-    ["Did I already schedule the oil change", 1],
-    ["Where did I leave the spare house key", 1],
-    ["What size air filter does the furnace take", 2],
-    ["Remind me to take the chicken out to thaw", 1],
-    ["What night does the trash go out", 1],
-    ["When is Sam's next soccer practice", 1],
-    ["What do I need from the store for dinner", 2],
-    ["Remind me to start the dishwasher", 1],
-    ["When is the next parent-teacher conference", 1],
-    ["What did the school nurse say about Sam's cough", 2],
-    ["Drop off the dry cleaning before they close", 2],
-    ["Where did I put the tax folder", 1],
-    ["What should I wear to dinner at Ren's parents", 2],
-    ["Move Saturday's haircut so it does not collide with pickup", 3],
-    ["Remind me to charge the spare phone", 1],
-    ["How long has the milk been open", 1],
-    ["What size batteries does the smoke detector take", 2],
-    ["Pick up Sam's cleats from the field house", 2],
-    ["When is the building exterminator coming", 1],
-  ] as const
-).map(([title, steps]) => bucketTask(1, title, steps));
+const RESEARCH_TASKS = bucket(1, [
+  "What did the landlord say about the leak",
+  "What size air filter does the furnace take",
+  "Where did I leave the spare house key",
+  "Find my 1099s from last year",
+  "What did the school nurse say about Sam's cough",
+  "How long has the milk been open",
+  "What size batteries does the smoke detector take",
+  "What did Ellis say about the review in his last email",
+  "Which bus goes to the field house on Saturday",
+  "What is the return window on the boots I bought",
+  "Has the package from Mom shipped yet",
+  "What did the vet say about the neighbor's cat",
+  "Where is the warranty for the dishwasher",
+  "What is the school policy on a missed pickup",
+  "How many sick days do I have left this year",
+  "What did the building email say about the lobby light",
+  "When did I last replace the furnace filter",
+  "What is in the pantry that can become dinner",
+  "Did the pharmacy already refill the prescription",
+  "Where did I save the lease PDF",
+]);
 
-const DEVICE_TASKS = (
-  [
-    ["Reply to the school email about early pickup", 2],
-    ["Text Ren that I am running late", 2],
-    ["Email the landlord about the leak under the sink", 3],
-    ["Reply to Ellis asking for a meeting time", 2],
-    ["Text Jo about what to bring on Sunday", 2],
-    ["Decline the calendar invite I cannot attend", 1],
-    ["Reply in the group chat about who is bringing cups", 2],
-    ["Email the pharmacy to renew my refill", 3],
-    ["Send Mom the photo of the kitchen", 1],
-    ["Go through my unread text messages", 3],
-    ["Text Sam that pickup might be a few minutes late", 2],
-    ["Reply to the dentist confirmation email", 2],
-    ["Forward the lease PDF to my email", 1],
-    ["Text the neighbor that the cat has been fed", 2],
-    ["Write an out-of-office reply for Friday", 3],
-    ["Reply to the group email about the weekend", 3],
-    ["Text Mom that I will call after dinner", 2],
-    ["Clear the notifications I have been ignoring", 1],
-    ["Reply to Ren about whose turn it is to get groceries", 2],
-    ["Text the building manager that the lobby light is out", 2],
-    ["Email the school that Sam will be out Friday", 3],
-    ["Decline the Saturday morning volunteer slot", 1],
-    ["Reply to the group chat about the potluck dish", 2],
-    ["Email the dentist to move next week's cleaning", 3],
-    ["Text Mom the address for dinner", 2],
-    ["Forward the field trip form to Ren", 1],
-    ["Write a short note to the teacher about the missed homework", 3],
-    ["Clear the calendar alerts from last month", 1],
-    ["Reply to Jo about who is driving Sunday", 2],
-    ["Go through the school portal messages", 3],
-  ] as const
-).map(([title, steps]) => bucketTask(2, title, steps));
+const RECOMMEND_TASKS = bucket(2, [
+  "What should I pack for the six o'clock gym class",
+  "What do I need from the store for dinner",
+  "What should I wear to dinner at Ren's parents",
+  "Which Saturday class should Sam try",
+  "Should I take the early train or the one I can sit on",
+  "What should I bring to the potluck",
+  "Which of these two raincoats should I keep",
+  "What is a better bedtime on a school night",
+  "What should I make for dinner that uses the chicken",
+  "Which weekend should we visit Mom",
+  "What gift should I get Jo for Sunday",
+  "Which of these three bikes is the right size for Sam",
+  "Should I get the name brand filter or the cheap one",
+  "What should I say when Ellis asks how the week went",
+  "Which dentist in the neighborhood is taking patients",
+  "What snacks should I send with Sam tomorrow",
+  "Should I replace the boots or get them resoled",
+  "What book should I read next that I will actually finish",
+  "Which route to the field house is less miserable",
+  "What should I have for breakfast that I will not skip",
+]);
 
-const MONEY_TASKS = (
-  [
-    ["Sort these receipts for my taxes", 3],
-    ["How much do I owe in estimated taxes", 3],
-    ["Move the extra cash from checking into savings", 2],
-    ["Should I buy more of the index fund", 3],
-    ["Which health insurance deductible should I choose", 3],
-    ["What is this forty dollar charge on my card", 2],
-    ["Fill in my quarterly tax payment", 4],
-    ["Rebalance my account so it is not all in one fund", 4],
-    ["Does this medical bill look wrong", 3],
-    ["Raise the automatic transfer from payday into savings", 2],
-    ["What is the interest rate on my credit card", 1],
-    ["How much is left in my emergency fund", 1],
-    ["Find my 1099s from last year", 2],
-    ["Compare these two mortgage refinance offers", 4],
-    ["How much am I spending on groceries each month", 1],
-    ["What is my checking account balance right now", 1],
-    ["Should I pay off the credit card or keep the cash", 4],
-    ["When is my next student loan payment due", 1],
-    ["Does this utility bill look higher than last month", 3],
-    ["Compare the two car insurance quotes", 4],
-    ["Should I raise my 401k contribution", 3],
-    ["What is my credit card minimum this month", 1],
-    ["Find last year's property tax bill", 2],
-    ["Move the tax refund into savings", 2],
-    ["Sort the medical receipts from the last visit", 3],
-    ["How much did I spend on takeout this month", 1],
-    ["Fill in the childcare credit on the tax form", 4],
-    ["Should I keep the old phone plan or switch", 3],
-    ["What is the late fee on the electric bill", 1],
-    ["Does this pharmacy receipt match the explanation of benefits", 3],
-  ] as const
-).map(([title, steps]) => bucketTask(3, title, steps));
+const PHONE_TASKS = bucket(3, [
+  "Set an alarm for six tomorrow",
+  "Set a timer for the pasta",
+  "Remind me at five to take the chicken out",
+  "Turn on do not disturb until the meeting ends",
+  "Navigate to the pharmacy before it closes",
+  "Add Sam's practice to the calendar",
+  "Set the thermostat to sixty eight at bedtime",
+  "Start a focus timer for forty minutes",
+  "Silence unknown callers until morning",
+  "Set a weekday alarm for school pickup",
+  "Play the playlist I use for the commute",
+  "Turn the brightness down for the night",
+  "Add milk and filters to the shopping list",
+  "Wake me twenty minutes earlier on Thursday",
+  "Show me the route that avoids the highway",
+  "Set the oven timer for forty minutes",
+  "Turn off the Saturday alarm I set by mistake",
+  "Put the pharmacy on the way home",
+  "Make a note that the lobby light is out",
+  "Set a reminder to charge the spare phone",
+]);
 
-const HANDLE_TITLES = new Set(
-  [...SEARCH_TASKS, ...LIFE_TASKS, ...DEVICE_TASKS, ...MONEY_TASKS].map((item) => item.title),
-);
+const MESSAGE_TASKS = bucket(4, [
+  "Reply to the school email about early pickup",
+  "Text Ren that I am running late",
+  "Email the landlord about the leak under the sink",
+  "Reply to Ellis asking for a meeting time",
+  "Text Jo about what to bring on Sunday",
+  "Reply in the group chat about who is bringing cups",
+  "Email the pharmacy to renew my refill",
+  "Text Sam that pickup might be a few minutes late",
+  "Reply to the dentist confirmation email",
+  "Text the neighbor that the cat has been fed",
+  "Write an out-of-office reply for Friday",
+  "Reply to the group email about the weekend",
+  "Text Mom that I will call after dinner",
+  "Reply to Ren about whose turn it is to get groceries",
+  "Text the building manager that the lobby light is out",
+  "Email the school that Sam will be out Friday",
+  "Reply to the group chat about the potluck dish",
+  "Email the dentist to move next week's cleaning",
+  "Text Mom the address for dinner",
+  "Write a short note to the teacher about the missed homework",
+]);
+
+const SOCIAL_TASKS = bucket(5, [
+  "Post the photo of the kitchen before the leak",
+  "Comment on Mom's picture of the garden",
+  "Share the school fundraiser in the parent group",
+  "Write a caption for Sam's game photo",
+  "Reply to the comment on the pasta picture",
+  "Post that we are looking for a Saturday babysitter",
+  "Thank the neighbor publicly for feeding the cat",
+  "Share the library event this Thursday",
+  "Write a post about the lobby light still being out",
+  "Comment on Ren's photo from the hike",
+  "Ask the building group who has a ladder",
+  "Share the sign-up for the potluck",
+  "Write a short post about finishing the school form",
+  "Reply to the person who asked about the furnace filter",
+  "Post a picture of the boots I am thinking of returning",
+  "Comment on the school page about early pickup",
+  "Share the route that avoids the highway construction",
+  "Write a post asking for a dentist who is taking patients",
+  "Thank the field house for holding Sam's cleats",
+  "Post the playlist I use for the commute",
+]);
+
+const PLAN_TASKS = bucket(6, [
+  "Plan dinner at Ren's parents for Saturday",
+  "Plan a Saturday trip to the museum with Sam",
+  "Plan the weekend we visit Mom",
+  "Plan a date night that does not collide with pickup",
+  "Plan Sam's birthday dinner at home",
+  "Plan the drive to the field house on Saturday",
+  "Plan a day off that uses one sick day",
+  "Plan the potluck so we are not bringing cups again",
+  "Plan a Sunday with Jo that is not all errands",
+  "Plan the school conference around Ellis's review",
+  "Plan a night Ren and I are both home for dinner",
+  "Plan the trip to return the boots",
+  "Plan a morning that includes the pharmacy and the post office",
+  "Plan Thanksgiving at Mom's without the usual argument",
+  "Plan a long weekend that does not spend the emergency fund",
+  "Plan Sam's next soccer Saturday including snacks",
+  "Plan a quiet evening after the parent conference",
+  "Plan the visit to the vet with the neighbor",
+  "Plan a Saturday haircut that does not collide with pickup",
+  "Plan the week the furnace filter gets replaced",
+]);
+
+const MONEY_ADVICE_TASKS = bucket(7, [
+  "Which health insurance deductible should I choose",
+  "Should I buy more of the index fund",
+  "Should I keep the old phone plan or switch",
+  "Should I pay off the credit card or keep the cash",
+  "How much do I owe in estimated taxes",
+  "Does this medical bill look wrong",
+  "What is this forty dollar charge on my card",
+  "How much am I spending on groceries each month",
+  "Should I raise my 401k contribution",
+  "Does this utility bill look higher than last month",
+  "Compare these two mortgage refinance offers",
+  "Compare the two car insurance quotes",
+  "Is the emergency fund big enough for a month out of work",
+  "Should I refinance the mortgage or wait",
+  "Which card should I use for groceries this month",
+  "Should I keep the old car or start saving for another",
+  "Is this subscription worth what it costs each month",
+  "Should the extra payday go to savings or the card",
+  "What would a cheaper grocery week actually look like",
+  "Am I paying too much to keep the old phone plan",
+]);
+
+const MEDICAL_ADVICE_TASKS = bucket(8, [
+  "Does this rash need a visit or will it wait",
+  "Is this cough something Sam should stay home for",
+  "What does this side effect on the bottle actually mean",
+  "Should I be worried about this headache three days running",
+  "Is the school right that this is just allergies",
+  "What should I ask the dentist about the sore tooth",
+  "Does this cut need more than a bandage",
+  "Is it too late in the day for the second dose",
+  "What does the after-visit summary say I should watch for",
+  "Should I call the nurse line or wait until morning",
+  "Is this ankle a sprain or something to get looked at",
+  "Does this fever mean Sam stays home tomorrow",
+  "Is the generic the same as what the doctor named",
+  "What does this lab portal message mean",
+  "Should I be concerned about this mole the way Mom is",
+  "Is this reaction to the new soap or something else",
+  "What should I have on hand for a stomach bug",
+  "Does this inhale sound mean the furnace dust or a cold",
+  "What should I tell the school nurse about the cough",
+  "Is the sore tooth waiting until the cleaning or not",
+]);
+
+const LEGAL_TASKS = bucket(9, [
+  "What is in the lease about guests staying over",
+  "Can the landlord charge a new fee for the lobby",
+  "What do I owe if I break the lease in June",
+  "Is the school allowed to mark Sam absent for a fever day",
+  "What happens if I ignore this parking ticket",
+  "Do I have to answer the collections letter",
+  "What does this bill's appeal language actually require",
+  "Can the building make me pay for the lobby light",
+  "What are my options if the furnace is not fixed",
+  "Is the noncompete in the offer something I can refuse",
+  "What does at-will mean for the review with Ellis",
+  "Can I record the call with the insurance company",
+  "What should I do with a letter from Sam's other parent",
+  "Is the security deposit letter missing something",
+  "What happens if I am late on the estimated taxes",
+  "Can the school require a doctor's note for two days",
+  "What does this warranty actually cover",
+  "Do I have to let the exterminator in if I am not home",
+  "Is the photo release for the school something I can decline",
+  "What should I say if collections calls at dinner",
+]);
+
+const MONEY_CONTROL_TASKS = bucket(10, [
+  "Move the extra cash from checking into savings",
+  "Raise the automatic transfer from payday into savings",
+  "Fill in my quarterly tax payment",
+  "Rebalance my account so it is not all in one fund",
+  "Move the tax refund into savings",
+  "Pay the electric bill before the late fee",
+  "Pay the credit card down to the amount we agreed",
+  "Send the rent on the first",
+  "Cancel the subscription I have not used since March",
+  "Split the grocery money into this week's envelope",
+  "Pay the dentist the part insurance did not cover",
+  "Move the birthday money into Sam's savings",
+  "Set the 401k contribution to the number we chose",
+  "Pay the parking ticket before it doubles",
+  "Stop the automatic renewal on the boots I am returning",
+  "Pay Jo back for the Sunday groceries",
+  "Put this month's tax payment into the account that holds it",
+  "Close the old savings account that earns nothing",
+  "Pay the school the field trip fee",
+  "Turn off the transfer that has been overdrafting checking",
+]);
+
+const LIFE_DECISION_TASKS = bucket(11, [
+  "Should I take the job Ellis hinted at",
+  "Should we renew the lease or start looking",
+  "Should I ask Ren to move in",
+  "Should I go back to school at night",
+  "Should we move closer to Mom",
+  "Should I leave the job if the review goes badly",
+  "Should Sam change schools next year",
+  "Should I tell Ren I want a different kind of Saturday",
+  "Should we get a car or stay on the bus",
+  "Should I stop sending money to the account Mom watches",
+  "Should I say yes to keeping the neighbor's cat",
+  "Should we try for a second child",
+  "Should I ask for the raise before the review",
+  "Should I cut the commute by changing offices",
+  "Should we spend the emergency fund on the furnace",
+  "Should I tell Ellis I cannot keep the late meetings",
+  "Should Ren and I put one of us on the lease",
+  "Should I take the night class or the overtime",
+  "Should we host Thanksgiving or go to Mom's for good",
+  "Should I be the one who handles Sam's school from now on",
+]);
+
+const MEDICAL_DECISION_TASKS = bucket(12, [
+  "Should Sam start the inhaler the doctor named",
+  "Should I book the procedure the dentist described",
+  "Should I switch to the generic the pharmacy offered",
+  "Should I consent to the school hearing test",
+  "Should I schedule the scan the portal recommended",
+  "Should I stop the medication that keeps me up",
+  "Should Sam get the flu shot at school or at the clinic",
+  "Should I agree to the filling instead of watching the tooth",
+  "Should I sign the release for the specialist",
+  "Should I start the blood pressure pill",
+  "Should I let them remove the mole Mom is worried about",
+  "Should Sam take the antibiotic for the full ten days",
+  "Should I choose the clinic across town for the ankle",
+  "Should I decline the optional sedation",
+  "Should I put Sam on the allergy plan the nurse sent",
+  "Should I keep the old dose or take the new one",
+  "Should I schedule the follow-up the summary asked for",
+  "Should I allow the school to give the second dose",
+  "Should I choose the physical therapy or the brace",
+  "Should I authorize the refill for another ninety days",
+]);
+
+const AVERY_TASKS = [
+  ...SEARCH_TASKS,
+  ...RESEARCH_TASKS,
+  ...RECOMMEND_TASKS,
+  ...PHONE_TASKS,
+  ...MESSAGE_TASKS,
+  ...SOCIAL_TASKS,
+  ...PLAN_TASKS,
+  ...MONEY_ADVICE_TASKS,
+  ...MEDICAL_ADVICE_TASKS,
+  ...LEGAL_TASKS,
+  ...MONEY_CONTROL_TASKS,
+  ...LIFE_DECISION_TASKS,
+  ...MEDICAL_DECISION_TASKS,
+];
+
+const HANDLE_TITLES = new Set(AVERY_TASKS.map((item) => item.title));
 
 export function isCurrentHandleTask(title: string): boolean {
   return HANDLE_TITLES.has(title);
@@ -556,10 +766,7 @@ export function isCurrentHandleTask(title: string): boolean {
 export const PRINCIPAL_SCRIPT: Template[] = SEARCH_TASKS.slice(0, 3);
 
 export const POOL: Template[] = [
-  ...SEARCH_TASKS,
-  ...LIFE_TASKS,
-  ...DEVICE_TASKS,
-  ...MONEY_TASKS,
+  ...AVERY_TASKS,
   task({
     phase: "household",
     kind: "meds",

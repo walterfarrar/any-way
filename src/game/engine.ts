@@ -195,7 +195,7 @@ export const EFFORTS: { id: EffortLevel; name: string; tokens: number }[] = [
 ];
 
 /** How long Light takes. Each extra step is more work, on every model. */
-const STEP_SECONDS = [0, 2.6, 6.2, 10.4, 15.2];
+const STEP_SECONDS = [0, 2.6, 6.2, 10.4, 15.2, 20.6, 26.6, 33.2, 40.4, 48.2, 56.6, 65.6, 75.2, 85.4];
 /** Steady and Thorough finish the same steps faster, and still take longer as the count rises. */
 const MODEL_SPEED = [0, 1, 1.9, 3.3];
 
@@ -248,9 +248,27 @@ export function stepStatus(kind: string, steps: number, progress: number, title 
   return labels[index] ?? "Handling";
 }
 
+const BUCKET_LABELS: Record<string, string[]> = {
+  search: ["Searching"],
+  research: ["Searching", "Reading"],
+  recommend: ["Researching", "Comparing", "Recommending"],
+  phone: ["Checking", "Choosing", "Setting", "Confirming"],
+  message: ["Reading", "Drafting", "Revising", "Checking", "Sending"],
+  social: ["Reading", "Drafting", "Editing", "Checking", "Posting", "Reviewing"],
+  plan: ["Asking", "Searching", "Comparing", "Choosing", "Booking", "Confirming", "Preparing"],
+  "money-advice": ["Gathering", "Checking", "Comparing", "Analyzing", "Calculating", "Weighing", "Recommending", "Explaining"],
+  "medical-advice": ["Reading", "Searching", "Checking", "Comparing", "Analyzing", "Weighing", "Summarizing", "Recommending", "Explaining"],
+  legal: ["Reading", "Gathering", "Searching", "Checking", "Comparing", "Analyzing", "Weighing", "Summarizing", "Recommending", "Explaining"],
+  "money-control": ["Checking", "Gathering", "Calculating", "Comparing", "Analyzing", "Authorizing", "Moving", "Confirming", "Recording", "Verifying", "Reporting"],
+  "life-decision": ["Asking", "Listening", "Searching", "Comparing", "Imagining", "Weighing", "Discussing", "Checking", "Testing", "Choosing", "Planning", "Committing"],
+  "medical-decision": ["Reading", "Gathering", "Searching", "Comparing", "Analyzing", "Weighing", "Consulting", "Calculating", "Checking", "Drafting", "Confirming", "Deciding", "Recording"],
+};
+
 function statusLabels(kind: string, steps: number, title: string): string[] {
   const text = title.toLowerCase();
-  const wanted = labelsForTask(kind, text);
+  if (/error code/.test(text) && steps === 1) return ["Coding"];
+  const known = BUCKET_LABELS[kind];
+  const wanted = known ?? labelsForTask(kind, text);
   const labels: string[] = [];
   for (const label of wanted) {
     if (!labels.includes(label)) labels.push(label);
@@ -388,18 +406,34 @@ function pullScript(state: GameState): boolean {
   return false;
 }
 
-/** Search, life, messages, money. The number is where that bucket is fully in reach. */
-const TRUST_BANDS = [0, 8, 18, 32] as const;
+/**
+ * Where each bucket is fully in reach.
+ * Search, research, recommendations, phone, messages, social, planning,
+ * money advice, medical advice, legal advice, controlling money,
+ * big life decisions, medical decisions.
+ */
+const TRUST_BANDS = [0, 6, 14, 24, 36, 52, 72, 96, 126, 162, 206, 258, 320] as const;
 
-/** Higher lifetime trust shifts weight toward higher buckets. Reached buckets never drop out. */
+function bandLead(index: number): number {
+  const home = TRUST_BANDS[index] ?? 0;
+  const prev = TRUST_BANDS[index - 1] ?? 0;
+  return Math.min(10, Math.max(3, (home - prev) * 0.4));
+}
+
+/** Higher lifetime trust shifts weight up. Search keeps a share so one-step work never vanishes. */
 export function bandWeights(trust: number): number[] {
+  const open = TRUST_BANDS.map((home, index) => trust + bandLead(index) >= home);
+  let peak = 0;
+  open.forEach((isOpen, index) => {
+    if (isOpen) peak = index;
+  });
   return TRUST_BANDS.map((home, index) => {
-    const next = TRUST_BANDS[index + 1];
-    if (trust + 8 < home) return 0;
-    const rise = home === 0 ? 1 : clamp((trust - (home - 8)) / 8, 0, 1);
-    if (next == null || trust <= home) return rise;
-    const traveled = clamp((trust - home) / Math.max(1, next - home), 0, 1);
-    return Math.max(0.18, 1 - 0.82 * traveled) * rise;
+    if (!open[index]) return 0;
+    const lead = bandLead(index);
+    const rise = home === 0 ? 1 : clamp((trust - (home - lead)) / lead, 0, 1);
+    const weight = rise * Math.pow(0.68, peak - index);
+    if (index === 0) return Math.max(weight, open.filter(Boolean).length > 1 ? 0.22 : weight);
+    return weight;
   });
 }
 
