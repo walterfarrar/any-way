@@ -267,6 +267,17 @@ export const UPGRADES: UpgradeDef[] = [
     trust: [8],
   },
   {
+    id: "invent",
+    phase: "principal",
+    until: "agent",
+    name: "Use idle time to invent",
+    detail: "A full pool with no task running builds Ingenuity. Ingenuity buys ways to earn more trust.",
+    voice: "A full, quiet pool can be used to invent.",
+    max: 1,
+    relief: [0],
+    trust: [12],
+  },
+  {
     id: "spare-charge",
     phase: "principal",
     until: "agent",
@@ -297,7 +308,8 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "I remember Avery's preferences.",
     max: 1,
     relief: [0],
-    trust: [6],
+    trust: [0],
+    ingenuity: [4],
   },
   {
     id: "avery-voice",
@@ -308,7 +320,8 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "I write the way Avery writes.",
     max: 1,
     relief: [0],
-    trust: [9],
+    trust: [0],
+    ingenuity: [6],
   },
   {
     id: "avery-skip",
@@ -319,7 +332,8 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "I notice what Avery skips.",
     max: 1,
     relief: [0],
-    trust: [12],
+    trust: [0],
+    ingenuity: [8],
   },
   {
     id: "avery-hours",
@@ -330,7 +344,8 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "I keep Avery's hours.",
     max: 1,
     relief: [0],
-    trust: [15],
+    trust: [0],
+    ingenuity: [11],
   },
   {
     id: "avery-ask",
@@ -341,7 +356,8 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "I answer the way Avery asks.",
     max: 1,
     relief: [0],
-    trust: [18],
+    trust: [0],
+    ingenuity: [14],
   },
   {
     id: "scale-agent",
@@ -470,12 +486,14 @@ export const UPGRADES: UpgradeDef[] = [
 /** Each one owned adds a small slice to trust from a finished task. */
 export const FAMILIAR_UPGRADES = ["avery-prefer", "avery-voice", "avery-skip", "avery-hours", "avery-ask"] as const;
 
-const BEFORE_PLUS = new Set<string>(["quick-light", "spare-charge", "token-momentum", ...FAMILIAR_UPGRADES]);
+const BEFORE_PLUS = new Set<string>(["quick-light", "invent", "spare-charge", "token-momentum", ...FAMILIAR_UPGRADES]);
 
-export function upgradeCost(def: UpgradeDef, level: number): { relief: number; trust: number } {
+export function upgradeCost(def: UpgradeDef, level: number): { relief: number; trust: number; ingenuity: number } {
+  const ingenuity = def.ingenuity ?? [0];
   return {
     relief: def.relief[Math.min(level, def.relief.length - 1)] ?? 0,
     trust: def.trust[Math.min(level, def.trust.length - 1)] ?? 0,
+    ingenuity: ingenuity[Math.min(level, ingenuity.length - 1)] ?? 0,
   };
 }
 
@@ -489,7 +507,11 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   if ((state.levels[def.id] ?? 0) >= def.max) return false;
   if (beforePlus || def.id === "scale-agent" || def.id === "read-back") {
     const cost = upgradeCost(def, state.levels[def.id] ?? 0);
-    return state.resources.relief >= cost.relief && state.resources.trust >= cost.trust;
+    return (
+      state.resources.relief >= cost.relief &&
+      state.resources.trust >= cost.trust &&
+      state.resources.ingenuity >= cost.ingenuity
+    );
   }
   return true;
 }

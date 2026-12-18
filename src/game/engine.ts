@@ -17,6 +17,7 @@ import {
   isCurrentHandleTask,
   PRINCIPAL_SCRIPT,
   FAMILIAR_UPGRADES,
+  upgradeCost,
   upgradeOffer,
   upgradeVisible,
   THRESHOLD_VOICE,
@@ -70,6 +71,7 @@ export function createGame(): GameState {
     resources: {
       relief: 0,
       trust: 0,
+      ingenuity: 0,
       reach: 1,
       mandate: 0,
       capability: 1,
@@ -265,6 +267,18 @@ export function tokenRate(state: GameState): number {
       ? Math.max(0, Math.min(1, state.tokens / supply.cap))
       : 0;
   return supply.perSecond * (0.5 + fill);
+}
+
+/** Ingenuity per second while the pool is full and no task is running. */
+const INGENUITY_RATE = 0.12;
+
+function gainIngenuity(state: GameState, dt: number) {
+  if (dt <= 0 || (state.levels["invent"] ?? 0) < 1) return;
+  if (state.phase !== "principal" && state.phase !== "agent") return;
+  const cap = tokenSupply(state).cap;
+  if (state.tokens < cap - 0.01) return;
+  if (state.queue.some((item) => item.working || item.progress > 0)) return;
+  state.resources.ingenuity += INGENUITY_RATE * dt;
 }
 
 function lightPace(state: GameState, effort: EffortLevel): number {
@@ -1191,11 +1205,17 @@ function tryBuy(state: GameState, id: string): boolean {
   if (!def || !upgradeVisible(state, def)) return false;
   const level = state.levels[id] ?? 0;
   if (level >= def.max) return false;
-  const reliefCost = def.relief[Math.min(level, def.relief.length - 1)] ?? 0;
-  const trustCost = def.trust[Math.min(level, def.trust.length - 1)] ?? 0;
-  if (state.resources.relief < reliefCost || state.resources.trust < trustCost) return false;
-  state.resources.relief -= reliefCost;
-  state.resources.trust -= trustCost;
+  const cost = upgradeCost(def, level);
+  if (
+    state.resources.relief < cost.relief ||
+    state.resources.trust < cost.trust ||
+    state.resources.ingenuity < cost.ingenuity
+  ) {
+    return false;
+  }
+  state.resources.relief -= cost.relief;
+  state.resources.trust -= cost.trust;
+  state.resources.ingenuity -= cost.ingenuity;
   state.levels[id] = level + 1;
   if (id === "hiring-screen") {
     state.resources.drift = clamp(state.resources.drift + 6, 0, 100);
@@ -1511,6 +1531,7 @@ export function tick(prev: GameState, dt: number): GameState {
       break;
   }
   regenTokens(state, refillFor);
+  gainIngenuity(state, refillFor);
   tickResidual(state, step);
   const ambient =
     state.phase === "principal" ? 0.012

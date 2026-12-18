@@ -6,14 +6,15 @@ import type { Action, EndingId, GameState } from "./types.ts";
 type Path = "steward" | "garden" | "relinquish" | "redeem";
 
 const BUY_IDS = [
-  "avery-prefer",
   "quick-light",
+  "invent",
+  "avery-prefer",
   "avery-voice",
   "avery-skip",
-  "spare-charge",
   "avery-hours",
-  "token-momentum",
   "avery-ask",
+  "spare-charge",
+  "token-momentum",
   "scale-agent",
   "read-back",
   "auto",
@@ -39,6 +40,13 @@ function choosePassage(state: GameState, path: Path): string {
   return passage.primary.action;
 }
 
+function bankingIngenuity(state: GameState): boolean {
+  if ((state.levels["invent"] ?? 0) < 1) return false;
+  if (state.phase !== "principal" && state.phase !== "agent") return false;
+  if (state.queue.some((item) => item.working)) return false;
+  return ["avery-prefer", "avery-voice", "avery-skip", "avery-hours", "avery-ask"].some((id) => (state.levels[id] ?? 0) < 1);
+}
+
 function buyPath(state: GameState, path: Path): GameState {
   const skip = new Set<string>();
   if (path !== "garden") skip.add("hiring-screen");
@@ -47,6 +55,7 @@ function buyPath(state: GameState, path: Path): GameState {
     let boughtOne = false;
     for (const id of BUY_IDS) {
       if (skip.has(id)) continue;
+      if (bankingIngenuity(next) && (id === "scale-agent" || id === "auto")) continue;
       const bought = reduce(next, { type: "buy", id });
       if (bought !== next) {
         next = bought;
@@ -166,6 +175,10 @@ function play(path: Path): GameState {
     state = buyPath(state, path);
     state = steer(state, path);
     if (state.ending || state.passage) continue;
+    if (bankingIngenuity(state)) {
+      state = tick(state, 0.5);
+      continue;
+    }
     const item = state.queue[0];
     const agentOwns =
       state.phase === "agent" && item != null && (state.levels["auto"] ?? 0) >= (item.steps || item.difficulty || 1);

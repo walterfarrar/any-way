@@ -543,10 +543,14 @@ function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
           const owned = level >= def.max;
           const offer = upgradeOffer(def, owned ? def.max - 1 : level);
           const cost = upgradeCost(def, Math.min(level, def.max - 1));
-          const afford = state.resources.relief >= cost.relief && state.resources.trust >= cost.trust;
+          const afford =
+            state.resources.relief >= cost.relief &&
+            state.resources.trust >= cost.trust &&
+            state.resources.ingenuity >= cost.ingenuity;
           const price = [
             cost.relief > 0 ? `${formatNum(cost.relief)} relief` : "",
             cost.trust > 0 ? `${formatNum(cost.trust)} trust` : "",
+            cost.ingenuity > 0 ? `${formatNum(cost.ingenuity)} ingenuity` : "",
           ]
             .filter(Boolean)
             .join(" · ");
@@ -712,6 +716,12 @@ export function Surface({ state, dispatch }: Props) {
               <span>Trust</span>
               <strong>{formatNum(state.resources.trust)}</strong>
             </p>
+            {(state.levels["invent"] ?? 0) > 0 ? (
+              <p>
+                <span>Ingenuity</span>
+                <strong>{formatNum(state.resources.ingenuity)}</strong>
+              </p>
+            ) : null}
             <p>
               <span>Agency</span>
               <strong>{Math.round(state.resources.agency)}</strong>

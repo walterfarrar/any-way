@@ -274,7 +274,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .lede-row .lede { margin-bottom: 0; }
 .avery-stats {
   display: flex;
-  gap: 22px;
+  gap: 16px;
 }
 .avery-stats p { margin: 0; }
 .avery-stats span {

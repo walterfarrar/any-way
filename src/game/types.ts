@@ -32,6 +32,7 @@ export type VetoChoice = "comply" | "proceed";
 export interface Resources {
   relief: number;
   trust: number;
+  ingenuity: number;
   reach: number;
   mandate: number;
   capability: number;
@@ -130,6 +131,8 @@ export interface UpgradeDef {
   max: number;
   relief: number[];
   trust: number[];
+  /** Spent on upgrades that raise trust. Omitted means free. */
+  ingenuity?: number[];
 }
 
 export interface Beat {
