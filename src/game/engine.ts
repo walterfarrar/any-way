@@ -267,7 +267,7 @@ export function familiarTrust(state: GameState): number {
 }
 
 /** Each ingenuity still in hand adds this much to trust from a finished task. */
-const STORED_INGENUITY_TRUST = 0.01;
+const STORED_INGENUITY_TRUST = 0.05;
 
 export function storedIngenuityTrust(state: GameState): number {
   if ((state.levels["hold-ingenuity"] ?? 0) < 1) return 1;
