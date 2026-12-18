@@ -224,6 +224,8 @@ export interface GameState {
   };
   awaySummary: string | null;
   lastOutcome: { label: string; amount: number }[] | null;
+  /** When the current outcome line was shown. It fades after a few seconds. */
+  outcomeAt: number;
 }
 
 export type Action =

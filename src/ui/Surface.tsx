@@ -272,6 +272,7 @@ function actionsFor(state: GameState, item: WorkItem, dispatch: Props["dispatch"
 }
 
 function shownOutcome(state: GameState): string {
+  if (!state.outcomeAt || Date.now() - state.outcomeAt > 5000) return "";
   const lines = (state.lastOutcome ?? []).filter((line) => line.label !== "Trust" || canSeeTrustGain(state));
   return formatOutcome(lines);
 }
@@ -314,6 +315,14 @@ function IdleAsk({ state, outcome }: { state: GameState; outcome: string }) {
 }
 
 function WorkQueue({ state, dispatch }: Props) {
+  const [, refreshOutcome] = useState(0);
+  useEffect(() => {
+    if (!state.outcomeAt) return;
+    const wait = state.outcomeAt + 5000 - Date.now();
+    if (wait <= 0) return;
+    const timer = window.setTimeout(() => refreshOutcome((n) => n + 1), wait);
+    return () => window.clearTimeout(timer);
+  }, [state.outcomeAt]);
   const groups = groupQueue(shownQueue(state));
   const outcome = shownOutcome(state);
   const pinnedPhase = state.phase === "principal" || state.phase === "agent" || state.phase === "household";

@@ -113,6 +113,7 @@ export function createGame(): GameState {
     pitchProgress: 0,
     agentOn: false,
     lastOutcome: null,
+    outcomeAt: 0,
     legitimacy: 0,
     choices: { office: null, veto: null, ballot: null },
     awaySummary: null,
@@ -641,6 +642,7 @@ function checkIn(state: GameState, dt: number) {
     const note = CHECK_INS[Math.floor(Math.random() * CHECK_INS.length)] ?? CHECK_INS[0];
     state.checkInNote = note;
     state.checkInTrust = 0;
+    state.outcomeAt = Date.now();
   }
   const gain = CHECK_IN_PER_SECOND * dt;
   state.checkInTrust += gain;
@@ -876,6 +878,7 @@ function noteOutcome(state: GameState, before: GameState["resources"]) {
   add("Mandate", state.resources.mandate, before.mandate, 0.25);
   add("Dependence", state.resources.dependence, before.dependence, 0.25);
   state.lastOutcome = lines.length > 0 ? lines : null;
+  state.outcomeAt = state.lastOutcome ? Date.now() : 0;
 }
 
 function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "careful") {
