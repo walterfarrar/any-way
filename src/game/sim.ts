@@ -1,5 +1,5 @@
 import { PLANS } from "./content.ts";
-import { createGame, modelForTask, reduce, SCALE, standardsReady, tick, tokenCost } from "./engine.ts";
+import { createGame, modelForTask, reduce, runTokenCost, SCALE, standardsReady, tick } from "./engine.ts";
 import type { EffortLevel } from "./types.ts";
 import type { Action, EndingId, GameState } from "./types.ts";
 
@@ -21,6 +21,7 @@ const BUY_IDS = [
   "gate-medical",
   "quick-light",
   "invent",
+  "token-cost",
   "avery-prefer",
   "avery-voice",
   "avery-skip",
@@ -57,7 +58,9 @@ function bankingIngenuity(state: GameState): boolean {
   if ((state.levels["invent"] ?? 0) < 1) return false;
   if (state.phase !== "principal" && state.phase !== "agent") return false;
   if (state.queue.some((item) => item.working)) return false;
-  return ["avery-prefer", "avery-voice", "avery-skip", "avery-hours", "avery-ask"].some((id) => (state.levels[id] ?? 0) < 1);
+  return ["token-cost", "avery-prefer", "avery-voice", "avery-skip", "avery-hours", "avery-ask"].some(
+    (id) => (state.levels[id] ?? 0) < 1,
+  );
 }
 
 function buyPath(state: GameState, path: Path): GameState {
@@ -208,7 +211,7 @@ function play(path: Path): GameState {
         const wanted = modelForTask(state.plan, item.steps || 1);
         let effort = 0;
         for (let level = wanted; level >= 1; level -= 1) {
-          if (state.tokens >= tokenCost(level as EffortLevel)) {
+          if (state.tokens >= runTokenCost(state, item.steps || 1, level as EffortLevel)) {
             effort = level;
             break;
           }

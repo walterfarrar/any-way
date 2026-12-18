@@ -208,13 +208,25 @@ const STEP_SECONDS = [0, 2.6, 6.2, 10.4, 15.2, 20.6, 26.6, 33.2, 40.4, 48.2, 56.
 /** Heavier models finish the same steps faster, and still take longer as the count rises. */
 const MODEL_SPEED = [0, 1, 1.9, 3.3, 5.2];
 
+/** Tokens a task spends before the model premium. One step is a lookup. Thirteen is a decision. */
+const STEP_TOKENS = [0, 260, 400, 540, 700, 880, 1080, 1300, 1540, 1800, 2100, 2420, 2760, 3120];
+/** Heavier models spend more tokens on the same task. */
+const MODEL_TOKEN = [0, 1, 1.3, 1.55, 1.85];
+
 export function tokenCost(effort: EffortLevel): number {
   return EFFORTS.find((item) => item.id === effort)?.tokens ?? 6;
 }
 
+export function taskTokenCost(steps: number, effort: EffortLevel, discount = 1): number {
+  const count = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(steps)));
+  const base = STEP_TOKENS[count] ?? STEP_TOKENS[1];
+  const model = MODEL_TOKEN[Math.min(MODEL_TOKEN.length - 1, Math.max(1, effort))] ?? 1;
+  return Math.max(10, Math.round((base * model * discount) / 10) * 10);
+}
+
 /** The agent spends less than a manual run, and waits until it has this much. */
-export function autoTokenCost(effort: EffortLevel): number {
-  return Math.max(1, Math.round(tokenCost(effort) * 0.55));
+export function autoTokenCost(steps: number, effort: EffortLevel, discount = 1): number {
+  return Math.max(10, Math.round(taskTokenCost(steps, effort, discount) * 0.55 / 10) * 10);
 }
 
 export function taskSeconds(effort: EffortLevel, steps: number): number {
@@ -287,12 +299,36 @@ function lightPace(state: GameState, effort: EffortLevel): number {
   return 1;
 }
 
-/** Access to a bucket makes that kind of task a little faster. */
+function bucketGateForSteps(steps: number) {
+  const band = Math.min(BUCKET_GATES.length - 1, Math.max(0, Math.round(steps) - 1));
+  return BUCKET_GATES[band];
+}
+
+function gateOwned(state: GameState, steps: number) {
+  const gate = bucketGateForSteps(steps);
+  return gate != null && (state.levels[gate.id] ?? 0) > 0;
+}
+
+/** Access that says it is faster makes that kind of task a little faster. */
 function bucketPace(state: GameState, item: WorkItem): number {
-  const band = Math.min(BUCKET_GATES.length - 1, Math.max(0, (item.steps || 1) - 1));
-  const gate = BUCKET_GATES[band];
-  if (!gate || (state.levels[gate.id] ?? 0) < 1) return 1;
+  const gate = bucketGateForSteps(item.steps || 1);
+  if (!gate?.faster || !gateOwned(state, item.steps || 1)) return 1;
   return 0.8;
+}
+
+function tokenDiscount(state: GameState, steps: number): number {
+  const gate = bucketGateForSteps(steps);
+  if (!gate?.cheaper || !gateOwned(state, steps)) return 1;
+  return 0.8;
+}
+
+export function runTokenCost(state: GameState, steps: number, effort: EffortLevel, auto = false): number {
+  const discount = tokenDiscount(state, steps);
+  return auto ? autoTokenCost(steps, effort, discount) : taskTokenCost(steps, effort, discount);
+}
+
+export function canSeeTokenCost(state: GameState): boolean {
+  return (state.levels["token-cost"] ?? 0) > 0;
 }
 
 export function canSeeSteps(state: GameState): boolean {
@@ -763,7 +799,7 @@ const SCRAMBLE = 2;
 
 function chargeTokens(state: GameState, item: WorkItem) {
   if ((state.phase !== "principal" && state.phase !== "agent") || !item.effort) return;
-  const cost = item.tokenBill ?? tokenCost(item.effort);
+  const cost = item.tokenBill ?? taskTokenCost(item.steps || 1, item.effort);
   const paid = item.tokenSpent ?? 0;
   const due = item.progress >= 1 ? cost : cost * Math.max(0, item.progress);
   const pay = Math.min(state.tokens, Math.max(0, due - paid));
@@ -789,7 +825,7 @@ function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: numbe
     return Math.max(0, dt - used);
   }
 
-  const cost = Math.max(1, item.tokenBill ?? tokenCost(item.effort ?? 1));
+  const cost = Math.max(1, item.tokenBill ?? taskTokenCost(item.steps || 1, item.effort ?? 1));
   let timeLeft = dt;
   const remain = Math.max(0, 1 - item.progress);
   if (remain <= 0) return dt;
@@ -861,7 +897,7 @@ function progressAutos(state: GameState, dt: number): number {
     if (state.phase === "agent") {
       if (!item.effort) {
         const choice = modelForTask(state.plan, item.steps || 1);
-        const bill = autoTokenCost(choice);
+        const bill = runTokenCost(state, item.steps || 1, choice, true);
         if (state.tokens < bill) continue;
         item.effort = choice;
         item.tokenBill = bill;
@@ -870,7 +906,7 @@ function progressAutos(state: GameState, dt: number): number {
         item.progress = 0;
       }
       if (item.effort && item.tokenBill == null) {
-        item.tokenBill = autoTokenCost(item.effort);
+        item.tokenBill = runTokenCost(state, item.steps || 1, item.effort, true);
       }
       spending = true;
       free = Math.min(
@@ -1380,6 +1416,7 @@ export function reduce(prev: GameState, action: Action): GameState {
         const effort = action.effort ?? 1;
         if (!effortUnlocked(state.plan, effort)) return prev;
         item.effort = effort;
+        item.tokenBill = runTokenCost(state, item.steps || 1, effort);
         item.tokenSpent = 0;
         item.working = true;
         item.progress = 0;

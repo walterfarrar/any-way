@@ -18,7 +18,8 @@ import {
   SCALE,
   canAuto,
   canSeeSteps,
-  autoTokenCost,
+  canSeeTokenCost,
+  runTokenCost,
   effortUnlocked,
   goals,
   tokenSupply,
@@ -107,7 +108,7 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
     <div className={open.length > 3 ? "effort-row is-four" : "effort-row"}>
       {open.map((effort) => {
         const chosen = item.working && item.effort === effort.id;
-        const cost = autoRuns ? autoTokenCost(effort.id) : effort.tokens;
+        const cost = runTokenCost(state, item.steps || 1, effort.id, autoRuns);
         return (
         <button
           key={effort.id}
@@ -118,7 +119,7 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
           onClick={() => dispatch({ type: "resolve", id: item.id, effort: effort.id })}
         >
           <strong>{open.length === 1 ? "Perform Task" : effort.name}</strong>
-          <span>{cost} Tokens</span>
+          {canSeeTokenCost(state) ? <span>{cost} Tokens</span> : null}
         </button>
         );
       })}

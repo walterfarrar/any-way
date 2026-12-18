@@ -1,5 +1,5 @@
 import { MAX_TASK_STEPS, OPENING_LINES, lookupSteps } from "./content.ts";
-import { applyOffline, createGame, grantLegacyBucketGates, modelForSteps, tokenCost } from "./engine.ts";
+import { applyOffline, createGame, grantLegacyBucketGates, modelForSteps, taskTokenCost } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
 function withSteps(item: WorkItem): WorkItem {
@@ -11,7 +11,7 @@ function withSteps(item: WorkItem): WorkItem {
     typeof item.tokenSpent === "number"
       ? item.tokenSpent
       : item.working && item.effort
-        ? tokenCost(item.effort)
+        ? taskTokenCost(steps, item.effort)
         : 0;
   return { ...item, steps, difficulty, tokenSpent: spent };
 }

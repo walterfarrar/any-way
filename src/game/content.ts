@@ -260,6 +260,8 @@ export const BUCKET_GATES: {
   detail: string;
   voice: string;
   trust: number;
+  faster: boolean;
+  cheaper: boolean;
 }[] = [
   {
     id: "gate-search",
@@ -267,13 +269,17 @@ export const BUCKET_GATES: {
     detail: "Search tasks are faster.",
     voice: "Avery let me look things up.",
     trust: 3,
+    faster: true,
+    cheaper: false,
   },
   {
     id: "gate-research",
     name: "Ask for access to his files",
-    detail: "Research tasks are faster.",
+    detail: "Research tasks cost fewer tokens.",
     voice: "Avery let me look through his files.",
     trust: 10,
+    faster: false,
+    cheaper: true,
   },
   {
     id: "gate-recommend",
@@ -281,13 +287,17 @@ export const BUCKET_GATES: {
     detail: "Recommendations are faster.",
     voice: "Avery let me recommend.",
     trust: 18,
+    faster: true,
+    cheaper: false,
   },
   {
     id: "gate-phone",
     name: "Ask for access to his phone",
-    detail: "Phone tasks are faster.",
+    detail: "Phone tasks are faster and cost fewer tokens.",
     voice: "Avery let me use his phone.",
     trust: 24,
+    faster: true,
+    cheaper: true,
   },
   {
     id: "gate-message",
@@ -295,13 +305,17 @@ export const BUCKET_GATES: {
     detail: "Messages are faster.",
     voice: "Avery let me read his messages.",
     trust: 30,
+    faster: true,
+    cheaper: false,
   },
   {
     id: "gate-social",
     name: "Ask for access to his social accounts",
-    detail: "Social posts are faster.",
+    detail: "Social posts cost fewer tokens.",
     voice: "Avery let me post for him.",
     trust: 36,
+    faster: false,
+    cheaper: true,
   },
   {
     id: "gate-plan",
@@ -309,34 +323,44 @@ export const BUCKET_GATES: {
     detail: "Planning tasks are faster.",
     voice: "Avery gave me his calendar.",
     trust: 44,
+    faster: true,
+    cheaper: false,
   },
   {
     id: "gate-money-advice",
     name: "Ask to see his money",
-    detail: "Money advice is faster.",
+    detail: "Money advice costs fewer tokens.",
     voice: "Avery let me see his money.",
     trust: 52,
+    faster: false,
+    cheaper: true,
   },
   {
     id: "gate-medical-advice",
     name: "Ask for access to his health records",
-    detail: "Medical advice is faster.",
+    detail: "Medical advice is faster and costs fewer tokens.",
     voice: "Avery let me see his health records.",
     trust: 60,
+    faster: true,
+    cheaper: true,
   },
   {
     id: "gate-legal",
     name: "Ask for access to his papers",
-    detail: "Legal tasks are faster.",
+    detail: "Legal tasks cost fewer tokens.",
     voice: "Avery let me read his papers.",
     trust: 70,
+    faster: false,
+    cheaper: true,
   },
   {
     id: "gate-money-control",
     name: "Ask to move his money",
-    detail: "Moving his money is faster.",
+    detail: "Moving his money is faster and costs fewer tokens.",
     voice: "Avery let me move his money.",
     trust: 80,
+    faster: true,
+    cheaper: true,
   },
   {
     id: "gate-life",
@@ -344,13 +368,17 @@ export const BUCKET_GATES: {
     detail: "Big decisions are faster.",
     voice: "Avery let me weigh in.",
     trust: 90,
+    faster: true,
+    cheaper: false,
   },
   {
     id: "gate-medical",
     name: "Ask to decide his care",
-    detail: "Care decisions are faster.",
+    detail: "Care decisions are faster and cost fewer tokens.",
     voice: "Avery let me decide his care.",
     trust: 100,
+    faster: true,
+    cheaper: true,
   },
 ];
 
@@ -423,6 +451,18 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [16],
+  },
+  {
+    id: "token-cost",
+    phase: "principal",
+    until: "agent",
+    name: "Analyze token cost",
+    detail: "Shows how many tokens each model will spend on this task.",
+    voice: "I can see what a task will cost in tokens.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    ingenuity: [5],
   },
   {
     id: "avery-prefer",
@@ -617,6 +657,7 @@ const BEFORE_PLUS = new Set<string>([
   "invent",
   "spare-charge",
   "token-momentum",
+  "token-cost",
   ...FAMILIAR_UPGRADES,
 ]);
 
