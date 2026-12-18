@@ -1,12 +1,12 @@
 import { MAX_TASK_STEPS, lookupSteps } from "./content.ts";
-import { applyOffline, createGame, tokenCost } from "./engine.ts";
-import type { EffortLevel, GameState, WorkItem } from "./types.ts";
+import { applyOffline, createGame, modelForSteps, tokenCost } from "./engine.ts";
+import type { GameState, WorkItem } from "./types.ts";
 
 function withSteps(item: WorkItem): WorkItem {
   const fromTitle = lookupSteps(item.title);
   const raw = fromTitle ?? (typeof item.steps === "number" ? item.steps : item.difficulty || 1);
   const steps = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(raw)));
-  const difficulty = Math.min(3, steps) as EffortLevel;
+  const difficulty = modelForSteps(steps);
   const spent =
     typeof item.tokenSpent === "number"
       ? item.tokenSpent

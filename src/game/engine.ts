@@ -151,8 +151,11 @@ function metricMods(metric: MetricId) {
 }
 
 export function modelForSteps(steps: number): EffortLevel {
-  const count = Math.min(3, Math.max(1, Math.round(steps)));
-  return count as EffortLevel;
+  const count = Math.max(1, Math.round(steps));
+  if (count >= 11) return 4;
+  if (count >= 6) return 3;
+  if (count >= 3) return 2;
+  return 1;
 }
 
 export function stepsFor(template: Template): number {
@@ -192,12 +195,13 @@ export const EFFORTS: { id: EffortLevel; name: string; tokens: number }[] = [
   { id: 1, name: "Light", tokens: 300 },
   { id: 2, name: "Steady", tokens: 600 },
   { id: 3, name: "Thorough", tokens: 1100 },
+  { id: 4, name: "Ultra", tokens: 2000 },
 ];
 
 /** How long Light takes. Each extra step is more work, on every model. */
 const STEP_SECONDS = [0, 2.6, 6.2, 10.4, 15.2, 20.6, 26.6, 33.2, 40.4, 48.2, 56.6, 65.6, 75.2, 85.4];
-/** Steady and Thorough finish the same steps faster, and still take longer as the count rises. */
-const MODEL_SPEED = [0, 1, 1.9, 3.3];
+/** Heavier models finish the same steps faster, and still take longer as the count rises. */
+const MODEL_SPEED = [0, 1, 1.9, 3.3, 5.2];
 
 export function tokenCost(effort: EffortLevel): number {
   return EFFORTS.find((item) => item.id === effort)?.tokens ?? 6;
@@ -210,7 +214,7 @@ export function autoTokenCost(effort: EffortLevel): number {
 
 export function taskSeconds(effort: EffortLevel, steps: number): number {
   const count = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(steps)));
-  const speed = MODEL_SPEED[Math.min(3, Math.max(1, effort))] ?? 1;
+  const speed = MODEL_SPEED[Math.min(MODEL_SPEED.length - 1, Math.max(1, effort))] ?? 1;
   const needed = modelForSteps(count);
   const strain = effort < needed ? 1 + 0.5 * (needed - effort) : 1;
   return Math.max(1.05, ((STEP_SECONDS[count] ?? STEP_SECONDS[1]) / speed) * strain);
@@ -325,7 +329,7 @@ export function modelForTask(plan: PlanId, steps: number): EffortLevel {
 }
 
 export function maxEffort(plan: PlanId): EffortLevel {
-  if (plan === "pro") return 3;
+  if (plan === "pro") return 4;
   if (plan === "plus") return 2;
   return 1;
 }
@@ -336,9 +340,7 @@ export function effortUnlocked(plan: PlanId, effort: EffortLevel): boolean {
 
 export function affordableEffort(tokens: number, difficulty: number, plan: PlanId, discount = 1): EffortLevel | null {
   const preferred = Math.min(maxEffort(plan), Math.max(1, Math.round(difficulty))) as EffortLevel;
-  const options = [preferred, (preferred - 1) as EffortLevel, (preferred - 2) as EffortLevel].filter(
-    (effort) => effort >= 1,
-  );
+  const options = [4, 3, 2, 1].filter((effort) => effort <= preferred) as EffortLevel[];
   for (const effort of options) {
     if (tokens >= Math.max(1, Math.round(tokenCost(effort) * discount))) return effort;
   }

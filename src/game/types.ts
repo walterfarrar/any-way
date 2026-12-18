@@ -19,7 +19,7 @@ export type HouseholdPolicy = "ask" | "rotate" | "busiest" | "avery";
 
 export type PlanId = "basic" | "plus" | "pro";
 
-export type EffortLevel = 1 | 2 | 3;
+export type EffortLevel = 1 | 2 | 3 | 4;
 
 export type Stake = "low" | "high";
 

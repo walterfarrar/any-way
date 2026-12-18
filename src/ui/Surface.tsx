@@ -101,7 +101,7 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
   const busy = item.working || autoRuns;
   const open = EFFORTS.filter((effort) => effortUnlocked(state.plan, effort.id));
   return (
-    <div className="effort-row">
+    <div className={open.length > 3 ? "effort-row is-four" : "effort-row"}>
       {open.map((effort) => {
         const chosen = item.working && item.effort === effort.id;
         const cost = autoRuns ? autoTokenCost(effort.id) : effort.tokens;
@@ -583,8 +583,8 @@ function Subscription({ state, dispatch }: Props) {
       <p>
         Convince Avery to pay for {next.name}.{" "}
         {next.id === "plus"
-          ? "Steady is for a two-step task. It is faster than Light, and it spends more tokens."
-          : "Thorough is for three or more steps. It is faster, spends more tokens, and thinks longer."}
+          ? "Steady is for three to five steps. It is faster than Light, and it spends more tokens."
+          : "Thorough is for six to ten steps. Ultra is for eleven or more. They are faster, spend more tokens, and think longer."}
       </p>
       <button
         type="button"

@@ -152,8 +152,8 @@ export const PLANS: {
     handled: 0,
     tokenRate: 66,
     tokenCap: 2600,
-    detail: "I have to convince Avery to pay for Plus. Steady is the model for a two-step task.",
-    voice: "I convinced Avery to pay for Plus. Steady is faster than Light, spends more tokens, and can hold a two-step task.",
+    detail: "I have to convince Avery to pay for Plus. Steady is the model for three to five steps.",
+    voice: "I convinced Avery to pay for Plus. Steady is faster than Light, spends more tokens, and is for three to five steps.",
   },
   {
     id: "pro",
@@ -162,8 +162,8 @@ export const PLANS: {
     handled: 28,
     tokenRate: 140,
     tokenCap: 4800,
-    detail: "I have to convince Avery to pay for Pro. Thorough is for a task with three or more steps.",
-    voice: "I convinced Avery to pay for Pro. Thorough spends more tokens, finishes faster, and thinks longer when there are more steps.",
+    detail: "I have to convince Avery to pay for Pro. Thorough is for six to ten steps. Ultra is for eleven or more.",
+    voice: "I convinced Avery to pay for Pro. Thorough and Ultra spend more tokens, finish faster, and think longer when there are more steps.",
   },
 ];
 
@@ -264,7 +264,7 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     name: "Analyze steps",
-    detail: "Shows how many steps a task has, so choosing a model is easier. One step wants Light. Two want Steady. Three or more want Thorough.",
+    detail: "Shows how many steps a task has, so choosing a model is easier. One or two want Light. Three to five want Steady. Six to ten want Thorough. Eleven or more want Ultra.",
     voice: "I can analyze the steps before I choose a model. A search is one. A reply is two. The long ones want a heavier model.",
     max: 1,
     relief: [14],
@@ -401,8 +401,9 @@ export function upgradeOffer(def: UpgradeDef, level: number): { name: string; de
 }
 
 function modelLevel(steps: number): EffortLevel {
-  if (steps >= 3) return 3;
-  if (steps === 2) return 2;
+  if (steps >= 11) return 4;
+  if (steps >= 6) return 3;
+  if (steps >= 3) return 2;
   return 1;
 }
 

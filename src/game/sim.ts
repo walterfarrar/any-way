@@ -1,5 +1,6 @@
 import { PLANS } from "./content.ts";
-import { createGame, reduce, SCALE, standardsReady, tick } from "./engine.ts";
+import { createGame, modelForTask, reduce, SCALE, standardsReady, tick, tokenCost } from "./engine.ts";
+import type { EffortLevel } from "./types.ts";
 import type { Action, EndingId, GameState } from "./types.ts";
 
 type Path = "steward" | "garden" | "relinquish" | "redeem";
@@ -162,8 +163,17 @@ function play(path: Path): GameState {
         item.pairId == null &&
         !item.working
       ) {
-        const effort = state.plan === "pro" && state.tokens >= 1100 ? 3 : state.plan !== "basic" && state.tokens >= 600 ? 2 : state.tokens >= 300 ? 1 : 0;
-        if (effort === 1 || effort === 2 || effort === 3) state = act(state, { type: "resolve", id: item.id, effort });
+        const wanted = modelForTask(state.plan, item.steps || 1);
+        let effort = 0;
+        for (let level = wanted; level >= 1; level -= 1) {
+          if (state.tokens >= tokenCost(level as EffortLevel)) {
+            effort = level;
+            break;
+          }
+        }
+        if (effort === 1 || effort === 2 || effort === 3 || effort === 4) {
+          state = act(state, { type: "resolve", id: item.id, effort });
+        }
       } else {
         state = act(state, { type: "resolve", id: item.id });
       }
