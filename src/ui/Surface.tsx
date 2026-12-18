@@ -147,6 +147,8 @@ function Task({
   outcome?: string;
 }) {
   const progress = Math.min(100, item.progress * 100);
+  const steps = Math.max(1, Math.round(item.steps || 1));
+  const stepWidth = item.progress >= 1 ? 100 : ((Math.max(0, item.progress) * steps) % 1) * 100;
   const pool = tokens ?? 0;
   const tokenWidth = tokenCap && tokenCap > 0 ? Math.max(0, Math.min(100, (pool / tokenCap) * 100)) : 0;
   return (
@@ -161,10 +163,22 @@ function Task({
           <p className="outcome">{outcome || "\u00a0"}</p>
           <div className="handle-meta">
             <span>{left ?? `Relief +${formatNum(item.relief)}`}</span>
-            <span>{right ?? note}</span>
+            <span>{item.working ? "" : (right ?? note)}</span>
           </div>
-          <div className="mini" role="meter" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
-            <span style={{ width: `${progress}%` }} />
+          <div className="bars-stack">
+            <div className="handle-meta">
+              <span>Step</span>
+              <strong className="step-name">{item.working ? (right ?? "") : ""}</strong>
+            </div>
+            <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
+              <span style={{ width: `${stepWidth}%` }} />
+            </div>
+            <div className="handle-meta">
+              <span>Task</span>
+            </div>
+            <div className="mini" role="meter" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+              <span style={{ width: `${progress}%` }} />
+            </div>
           </div>
           {tokenCap != null ? (
             <>
