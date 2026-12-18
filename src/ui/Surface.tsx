@@ -118,7 +118,7 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
           onClick={() => dispatch({ type: "resolve", id: item.id, effort: effort.id })}
         >
           <strong>{open.length === 1 ? "Perform Task" : effort.name}</strong>
-          <span>{cost} tok</span>
+          <span>{cost} Tokens</span>
         </button>
         );
       })}

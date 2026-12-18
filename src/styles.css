@@ -365,8 +365,8 @@ h1, h2, h3, h4, p { margin: 0; }
   opacity: 1;
   cursor: default;
 }
-.effort-row strong { font-size: 0.82rem; }
-.effort-row span { font-size: 0.68rem; color: var(--muted); }
+.effort-row strong { font-size: 0.98rem; }
+.effort-row span { font-size: 0.84rem; color: var(--muted); }
 .effort-row .btn.primary span { color: inherit; opacity: 0.85; }
 .mini.pool span { background: var(--ink); opacity: 0.45; }
 .card.is-handle .task-copy {
