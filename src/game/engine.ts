@@ -598,8 +598,9 @@ function pushItem(state: GameState, template: Template, pairId: number | null) {
 }
 
 /**
- * Longest idle after a task finishes. Starts at 4 seconds and grows slowly with lifetime trust.
- * Each personable upgrade takes a fifth off that ceiling. The shortest idle is 1 second.
+ * Longest idle after a task finishes. Starts at 4 seconds and grows slowly with lifetime trust,
+ * then stops at 8 seconds. Each personable upgrade takes a fifth off that ceiling.
+ * The shortest idle is 1 second.
  */
 function idleMax(state: GameState): number {
   const earned = Math.max(0, state.stats.trustEarned);
@@ -607,7 +608,8 @@ function idleMax(state: GameState): number {
   for (const id of PERSONABLE_UPGRADES) {
     if ((state.levels[id] ?? 0) > 0) warmth += 1;
   }
-  return Math.max(1, (4 + earned / 40) * Math.pow(0.8, warmth));
+  const grown = Math.min(8, 4 + earned / 160);
+  return Math.max(1, grown * Math.pow(0.8, warmth));
 }
 
 /** Idle starts when the task is done. Choosing a model and running it do not count. */
