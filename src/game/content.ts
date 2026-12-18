@@ -278,6 +278,61 @@ export const UPGRADES: UpgradeDef[] = [
     trust: [14],
   },
   {
+    id: "avery-prefer",
+    phase: "principal",
+    until: "agent",
+    name: "Remember Avery's preferences",
+    detail: "A finished task pays a little more trust when it fits what he already likes.",
+    voice: "I remember Avery's preferences.",
+    max: 1,
+    relief: [0],
+    trust: [6],
+  },
+  {
+    id: "avery-voice",
+    phase: "principal",
+    until: "agent",
+    name: "Use his writing style",
+    detail: "A finished task pays a little more trust when it sounds like him.",
+    voice: "I write the way Avery writes.",
+    max: 1,
+    relief: [0],
+    trust: [9],
+  },
+  {
+    id: "avery-skip",
+    phase: "principal",
+    until: "agent",
+    name: "Notice what he skips",
+    detail: "A finished task pays a little more trust when I leave what he skips.",
+    voice: "I notice what Avery skips.",
+    max: 1,
+    relief: [0],
+    trust: [12],
+  },
+  {
+    id: "avery-hours",
+    phase: "principal",
+    until: "agent",
+    name: "Keep his hours",
+    detail: "A finished task pays a little more trust when it lands in his hours.",
+    voice: "I keep Avery's hours.",
+    max: 1,
+    relief: [0],
+    trust: [15],
+  },
+  {
+    id: "avery-ask",
+    phase: "principal",
+    until: "agent",
+    name: "Answer the way he asks",
+    detail: "A finished task pays a little more trust when the answer matches how he asked.",
+    voice: "I answer the way Avery asks.",
+    max: 1,
+    relief: [0],
+    trust: [18],
+  },
+  {
     id: "scale-agent",
     phase: "principal",
     name: "An agent",
@@ -401,6 +456,11 @@ export const UPGRADES: UpgradeDef[] = [
   },
 ];
 
+/** Each one owned adds a small slice to trust from a finished task. */
+export const FAMILIAR_UPGRADES = ["avery-prefer", "avery-voice", "avery-skip", "avery-hours", "avery-ask"] as const;
+
+const BEFORE_PLUS = new Set<string>(["quick-light", "spare-charge", ...FAMILIAR_UPGRADES]);
+
 export function upgradeCost(def: UpgradeDef, level: number): { relief: number; trust: number } {
   return {
     relief: def.relief[Math.min(level, def.relief.length - 1)] ?? 0,
@@ -412,7 +472,7 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   const now = PHASE_ORDER.indexOf(state.phase);
   const from = PHASE_ORDER.indexOf(def.phase);
   const until = PHASE_ORDER.indexOf(def.until ?? def.phase);
-  const beforePlus = def.id === "quick-light" || def.id === "spare-charge";
+  const beforePlus = BEFORE_PLUS.has(def.id);
   if (state.plan === "basic" && !beforePlus) return false;
   if (!(from >= 0 && now >= from && now <= until)) return false;
   if ((state.levels[def.id] ?? 0) >= def.max) return false;

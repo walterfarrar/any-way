@@ -16,6 +16,7 @@ import {
   MAX_TASK_STEPS,
   isCurrentHandleTask,
   PRINCIPAL_SCRIPT,
+  FAMILIAR_UPGRADES,
   upgradeOffer,
   upgradeVisible,
   THRESHOLD_VOICE,
@@ -229,6 +230,17 @@ export function trustMultiplier(effort: number, difficulty: number): number {
 
 export function trustFor(base: number, effort: EffortLevel, difficulty: number): number {
   return base * trustMultiplier(effort, difficulty);
+}
+
+/** Each familiar upgrade adds this much to trust from a finished task. */
+const FAMILIAR_TRUST = 0.06;
+
+export function familiarTrust(state: GameState): number {
+  let owned = 0;
+  for (const id of FAMILIAR_UPGRADES) {
+    if ((state.levels[id] ?? 0) > 0) owned += 1;
+  }
+  return 1 + owned * FAMILIAR_TRUST;
 }
 
 export function planSupply(plan: PlanId): { perSecond: number; cap: number } {
@@ -598,7 +610,7 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
   const reliefMult = (1 + 0.22 * (state.levels["recall"] ?? 0)) * (careful ? 0.5 : 1) * (auto ? 0.9 : 1);
   state.resources.relief += item.relief * reliefMult;
   const trustGain = item.effort ? trustFor(item.trust, item.effort, item.difficulty || modelForSteps(item.steps || 1)) : item.trust;
-  addTrust(state, trustGain);
+  addTrust(state, trustGain * familiarTrust(state));
   let agency = item.agency + (careful ? 0.9 : 0);
   if (auto && state.phase === "office") agency -= 0.2;
   if (state.phase === "civic" && auto && state.civic.threshold === "strict") agency -= 0.55;
@@ -644,7 +656,7 @@ function askPair(state: GameState, pairId: number): boolean {
   const before = { ...state.resources };
   state.queue = state.queue.filter((entry) => entry.pairId !== pairId);
   state.resources.relief += 2.6;
-  addTrust(state, 2);
+  addTrust(state, 2 * familiarTrust(state));
   state.resources.agency = clamp(state.resources.agency + 0.85, 0, 100);
   state.resources.drift = clamp(state.resources.drift + 0.04, 0, 100);
   state.resources.reach += 0.3;

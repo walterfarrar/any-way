@@ -6,8 +6,13 @@ import type { Action, EndingId, GameState } from "./types.ts";
 type Path = "steward" | "garden" | "relinquish" | "redeem";
 
 const BUY_IDS = [
+  "avery-prefer",
   "quick-light",
+  "avery-voice",
+  "avery-skip",
   "spare-charge",
+  "avery-hours",
+  "avery-ask",
   "scale-agent",
   "read-back",
   "auto",
