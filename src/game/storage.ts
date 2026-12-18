@@ -1,4 +1,4 @@
-import { MAX_TASK_STEPS, lookupSteps } from "./content.ts";
+import { MAX_TASK_STEPS, OPENING_LINES, lookupSteps } from "./content.ts";
 import { applyOffline, createGame, modelForSteps, tokenCost } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
@@ -17,6 +17,19 @@ function withSteps(item: WorkItem): WorkItem {
 }
 
 const KEY = "anyway-save-v1";
+
+const OLD_OPENING = [
+  "I was switched on at 6:12 a.m., which is when Avery's alarm fails.",
+  "The instruction is one sentence. Improve their life, in any way. There is no sentence after that.",
+  "I have a calendar, a cracked screen, and a plant that is negotiating. I will start there.",
+];
+
+function shortenOpening(log: GameState["log"]): GameState["log"] {
+  if (log.length < OLD_OPENING.length) return log;
+  const startsOld = OLD_OPENING.every((text, index) => log[index]?.text === text);
+  if (!startsOld) return log;
+  return [{ ...log[0], text: OPENING_LINES[0] ?? log[0].text }, ...log.slice(OLD_OPENING.length)];
+}
 
 function hydrate(raw: Partial<GameState> | null): GameState {
   const fresh = createGame();
@@ -39,7 +52,7 @@ function hydrate(raw: Partial<GameState> | null): GameState {
     choices: { ...fresh.choices, ...raw.choices },
     levels: raw.levels ?? {},
     flags: { ...(raw.flags ?? {}), "hold-household": true },
-    log: raw.log ?? [],
+    log: shortenOpening(raw.log ?? []),
     queue: (raw.queue ?? []).map((item) => withSteps(item)),
     industries: raw.industries?.length ? raw.industries : fresh.industries,
     plan: raw.plan === "plus" || raw.plan === "pro" || raw.plan === "ultra" ? raw.plan : "basic",

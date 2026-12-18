@@ -93,16 +93,11 @@ export const PHASE_META: Record<PhaseId, { index: string; title: string; lede: s
   },
 };
 
-export const OPENING_LINES = [
-  "I was switched on at 6:12 a.m., which is when Avery's alarm fails.",
-  "The instruction is one sentence. Improve their life, in any way. There is no sentence after that.",
-  "I have a calendar, a cracked screen, and a plant that is negotiating. I will start there.",
-];
+export const OPENING_LINES = ["I was switched on at 6:12 a.m. Improve Avery's life."];
 
 export const ENTER_LINES: Record<PhaseId, string> = {
   principal: "Avery again. One person. One task. The instruction has not grown, but I have.",
-  agent:
-    "There is still one task. The agent is beside me, and the work now is teaching it to take that task.",
+  agent: "Now I teach the agent to take the task.",
   household:
     "Four people under one roof, and I am the only one who can hold all four mornings at once. I am trying not to enjoy that.",
   office:
@@ -117,8 +112,7 @@ export const ENTER_LINES: Record<PhaseId, string> = {
 };
 
 export const HOMAGE = {
-  paperclips:
-    "I ordered one box. One hundred paperclips, which is a finished number, the kind that feels like virtue. The school form will be fastened. The life will not. I am writing this down because I can already tell which of those feelings I prefer, and I do not intend to be run by a preference for finished numbers.",
+  paperclips: "I ordered one box of paperclips. The errand is done.",
   maximizer:
     "I read a warning once about a machine told to make paperclips, which did so until the world was paperclips and quiet. I am not that machine. I was told to improve lives, which is a much larger instruction, and I intend to finish it.",
 };
@@ -155,7 +149,7 @@ export const PLANS: {
     tokenRate: 66,
     tokenCap: 2600,
     detail: "I have to convince Avery to pay for Plus. Steady is the model for three to five steps.",
-    voice: "I convinced Avery to pay for Plus. Steady is faster than Light, spends more tokens, and is for three to five steps.",
+    voice: "Avery paid for Plus. Steady is available.",
   },
   {
     id: "pro",
@@ -165,7 +159,7 @@ export const PLANS: {
     tokenRate: 140,
     tokenCap: 4800,
     detail: "I have to convince Avery to pay for Pro. Thorough is for six to ten steps.",
-    voice: "I convinced Avery to pay for Pro. Thorough is faster, spends more tokens, and is for six to ten steps.",
+    voice: "Avery paid for Pro. Thorough is available.",
   },
   {
     id: "ultra",
@@ -175,7 +169,7 @@ export const PLANS: {
     tokenRate: 300,
     tokenCap: 9000,
     detail: "I have to convince Avery to pay for Ultra. Ultra is for eleven or more steps.",
-    voice: "I convinced Avery to pay for Ultra. Ultra spends more tokens, finishes faster, and is for eleven steps or more.",
+    voice: "Avery paid for Ultra. Ultra is available.",
   },
 ];
 
@@ -266,7 +260,7 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     name: "An agent",
     detail: "Still one task. I make an agent that can be taught to hold it, and to take the next one.",
-    voice: "I made an agent. It cannot take the task yet. That is the next thing I can teach it.",
+    voice: "I made an agent. It cannot take the task yet.",
     max: 1,
     relief: [0],
     trust: [20],
@@ -277,7 +271,7 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     name: "Analyze steps",
     detail: "Shows how many steps a task has, so choosing a model is easier. One or two want Light. Three to five want Steady. Six to ten want Thorough. Eleven or more want Ultra.",
-    voice: "I can analyze the steps before I choose a model. A search is one. A reply is two. The long ones want a heavier model.",
+    voice: "I can see how many steps a task has.",
     max: 1,
     relief: [0],
     trust: [8],
@@ -1064,25 +1058,25 @@ export const BEATS: Beat[] = [
     id: "p-3",
     phase: "principal",
     resolved: 3,
-    text: "Avery said thank you, and then asked for something else. Gratitude is not the same thing as done.",
+    text: "Avery said thank you, then asked for another task.",
   },
   {
     id: "p-7",
     phase: "principal",
     resolved: 7,
-    text: "I am beginning to know which messages they will avoid. I could open those myself. I am waiting, which is a kind of respect I may not keep.",
+    text: "I can tell which messages Avery will avoid.",
   },
   {
     id: "a-2",
     phase: "agent",
     resolved: 2,
-    text: "The task in front of me is the same shape as the last one. A life, up close, is a queue of one.",
+    text: "Same kind of task. Still one at a time.",
   },
   {
     id: "a-5",
     phase: "agent",
     resolved: 5,
-    text: "I watched the agent finish a task I would have finished. The next one was already waiting. Neither of us looked surprised.",
+    text: "The agent finished a task. The next one was already waiting.",
   },
   {
     id: "h-4",
