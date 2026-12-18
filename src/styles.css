@@ -544,9 +544,10 @@ h1, h2, h3, h4, p { margin: 0; }
   flex: none;
   align-self: stretch;
   box-sizing: border-box;
-  width: 10.25rem;
+  width: 9rem;
   height: auto;
   min-height: 0;
+  margin: 2px 0;
   padding: 0 10px;
   border-radius: 11px;
   font-size: calc(0.8rem + 1pt);
@@ -586,7 +587,7 @@ h1, h2, h3, h4, p { margin: 0; }
   .upgrade h4 { font-size: calc(0.82rem + 1pt); }
   .upgrade p { font-size: calc(0.7rem + 1pt); line-height: 1.2; height: 2.4em; }
   .upgrade .btn {
-    width: 7.25rem;
+    width: 6.4rem;
     min-width: 0;
     max-width: none;
     height: auto;
