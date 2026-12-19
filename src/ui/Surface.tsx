@@ -302,10 +302,6 @@ function IdleAsk({ state, outcome, agent }: { state: GameState; outcome: string;
       </div>
       <div className="handle-foot">
         <OutcomeLine text={outcome} at={state.outcomeAt} reserve />
-        <div className="handle-meta">
-          <span />
-          <span />
-        </div>
         <div className="meter-pair is-one">
           <div className="mini" role="meter" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0}>
             <span style={{ width: "0%" }} />
@@ -679,8 +675,20 @@ function Custody({ state, dispatch }: Props) {
   );
 }
 
+function offeredUpgrades(state: GameState, kind: "agent" | "work") {
+  return UPGRADES.filter((item) => upgradeVisible(state, item) && (kind === "agent" ? item.phase === "agent" : item.phase !== "agent"))
+    .sort((a, b) => {
+      const aLevel = state.levels[a.id] ?? 0;
+      const bLevel = state.levels[b.id] ?? 0;
+      const aCost = upgradeCost(a, Math.min(aLevel, a.max - 1));
+      const bCost = upgradeCost(b, Math.min(bLevel, b.max - 1));
+      return priceAmount(aCost) - priceAmount(bCost);
+    })
+    .slice(0, 1);
+}
+
 function agentOfferKeys(state: GameState): string[] {
-  return UPGRADES.filter((def) => def.phase === "agent" && upgradeVisible(state, def)).map((def) => {
+  return offeredUpgrades(state, "agent").map((def) => {
     const level = state.levels[def.id] ?? 0;
     return `${def.id}:${level}`;
   });
@@ -694,15 +702,7 @@ function priceAmount(cost: { relief: number; trust: number; ingenuity: number; t
 }
 
 function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
-  const upgrades = UPGRADES.filter((item) => upgradeVisible(state, item) && (kind === "agent" ? item.phase === "agent" : item.phase !== "agent")).sort(
-    (a, b) => {
-      const aLevel = state.levels[a.id] ?? 0;
-      const bLevel = state.levels[b.id] ?? 0;
-      const aCost = upgradeCost(a, Math.min(aLevel, a.max - 1));
-      const bCost = upgradeCost(b, Math.min(bLevel, b.max - 1));
-      return priceAmount(aCost) - priceAmount(bCost);
-    },
-  );
+  const upgrades = offeredUpgrades(state, kind);
   if (upgrades.length === 0) return null;
   return (
     <section className="dock">
