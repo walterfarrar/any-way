@@ -56,7 +56,7 @@ export function RisingAmount({
   children: ReactNode;
 }) {
   const rising = useRising(value);
-  return <strong className={rising ? `is-rising is-${tone}` : undefined}>{children}</strong>;
+  return <strong className={`currency is-${tone}${rising ? " is-rising" : ""}`}>{children}</strong>;
 }
 
 function tokenAmountClass(pool: number, cap: number): string {
@@ -84,7 +84,6 @@ function groupQueue(queue: WorkItem[]) {
 }
 
 function shownQueue(state: GameState): WorkItem[] {
-  if (state.phase === "principal" || state.phase === "agent") return state.queue;
   if (state.phase === "household") {
     const first = state.queue[0];
     if (!first) return [];
@@ -96,11 +95,6 @@ function shownQueue(state: GameState): WorkItem[] {
 
 function emptyCopy(state: GameState): string {
   switch (state.phase) {
-    case "principal":
-    case "agent":
-      return (state.levels["gate-search"] ?? 0) < 1
-        ? "The next question is on its way."
-        : "The next task is on its way.";
     case "household":
       return state.policy
         ? "The rule has the room. Another collision will come."
@@ -148,100 +142,50 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
   );
 }
 
-function Task({
-  item,
-  children,
-  pinned = false,
-  note = "",
-  left,
-  right,
-  bare = false,
-  tokens,
-  tokenCap,
-  outcome = "",
-  outcomeAt = 0,
-  throttled = false,
-  agent,
-}: {
+function ProgressMeter({ item, label }: { item?: WorkItem; label: string }) {
+  const progress = Math.min(100, (item?.progress ?? 0) * 100);
+  const steps = item?.steps || 1;
+  const stepWidth = progress >= 100 ? 100 : (Math.max(0, progress) * steps) % 100;
+  return (
+    <div className={steps > 1 ? "meter-pair" : "meter-pair is-one"}>
+      {steps > 1 ? (
+        <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
+          <span style={{ width: `${stepWidth}%` }} />
+        </div>
+      ) : null}
+      <div className="mini" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
+        <span style={{ width: `${progress}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function Task({ item, children, pinned = false, note }: {
   item: WorkItem;
   children: ReactNode;
   pinned?: boolean;
   note?: string;
-  left?: string;
-  right?: string;
-  bare?: boolean;
-  tokens?: number;
-  tokenCap?: number;
-  outcome?: string;
-  outcomeAt?: number;
-  throttled?: boolean;
-  agent?: ReactNode;
 }) {
-  const progress = Math.min(100, item.progress * 100);
-  const steps = Math.max(1, Math.round(item.steps || 1));
-  const stepWidth = item.progress >= 1 ? 100 : ((Math.max(0, item.progress) * steps) % 1) * 100;
-  const pool = tokens ?? 0;
-  const tokenWidth = tokenCap && tokenCap > 0 ? Math.max(0, Math.min(100, (pool / tokenCap) * 100)) : 0;
   return (
-    <article
-      className={[pinned ? "card is-handle" : "card", throttled ? "is-throttled" : "", agent ? "has-agent" : ""].filter(Boolean).join(" ")}
-      data-stakes={item.stakes}
-      data-person={item.person ?? undefined}
-    >
+    <article className={pinned ? "card is-handle" : "card"} data-stakes={item.stakes} data-person={item.person}>
       <div className="task-copy">
-        {bare ? null : <p className="from">{item.person ?? item.from}</p>}
+        <p className="from">{item.person ?? item.from}</p>
         <h3>{item.title}</h3>
-        {bare ? null : <p className="detail">{item.detail}</p>}
+        <p className="detail">{item.detail}</p>
       </div>
       {pinned ? (
         <div className="handle-foot">
-          <OutcomeLine text={outcome} at={outcomeAt} reserve />
-          <div className="handle-meta">
-            <span>{left ?? ""}</span>
-            <span>{right ?? note}</span>
+          <div className="task-progress">
+            <ProgressMeter item={item} label="Task progress" />
+            {note && <span>{note}</span>}
           </div>
-          <div className={steps > 1 ? "meter-pair" : "meter-pair is-one"}>
-            {steps > 1 ? (
-              <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
-                <span style={{ width: `${stepWidth}%` }} />
-              </div>
-            ) : null}
-            <div
-              className="mini"
-              role="meter"
-              aria-label={throttled ? "Task progress, throttled based on token usage" : "Task progress"}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(progress)}
-            >
-              <span style={{ width: `${progress}%` }} />
-            </div>
-          </div>
-          {tokenCap != null ? (
-            <>
-              <div className="handle-meta">
-                <span className={throttled ? "throttle-note" : undefined}>
-                  {throttled ? "Throttled based on token usage" : "Tokens"}
-                </span>
-                <span className={tokenAmountClass(pool, tokenCap)}>
-                  {Math.floor(pool)}/{tokenCap}
-                </span>
-              </div>
-              <div className="mini pool" role="meter" aria-label="Tokens" aria-valuemin={0} aria-valuemax={tokenCap} aria-valuenow={Math.floor(pool)}>
-                <span style={{ width: `${tokenWidth}%` }} />
-              </div>
-            </>
-          ) : null}
           <div className="card-actions">{children}</div>
-          {agent}
         </div>
       ) : (
         <>
-          <OutcomeLine text={outcome} at={outcomeAt} />
-          {left ? <p className="meta">{left}</p> : null}
           {item.progress > 0 && (
             <div className="mini" aria-hidden="true">
-              <span style={{ width: `${progress}%` }} />
+              <span style={{ width: `${Math.min(100, item.progress * 100)}%` }} />
             </div>
           )}
           <div className="card-actions">{children}</div>
@@ -290,56 +234,67 @@ function actionsFor(state: GameState, item: WorkItem, dispatch: Props["dispatch"
   );
 }
 
-function shownOutcome(state: GameState): string {
-  if (!state.outcomeAt || Date.now() - state.outcomeAt > 5000) return "";
-  const lines = (state.lastOutcome ?? []).filter((line) => line.label !== "Trust" || canSeeTrustGain(state));
-  return formatOutcome(lines);
-}
+function TaskOutcome({ state, floating = false }: { state: GameState; floating?: boolean }) {
+  const { outcomeAt, lastOutcome } = state;
+  const duration = floating ? 2400 : 5000;
+  const [expiredThrough, setExpiredThrough] = useState(() => Date.now() - duration);
+  useEffect(() => {
+    if (outcomeAt <= expiredThrough) return;
+    const remaining = Math.max(0, outcomeAt + duration - Date.now());
+    const timer = window.setTimeout(() => setExpiredThrough(outcomeAt), remaining);
+    return () => window.clearTimeout(timer);
+  }, [outcomeAt, duration, expiredThrough]);
 
-function OutcomeLine({ text, at, reserve = false }: { text: string; at: number; reserve?: boolean }) {
-  if (!text && !reserve) return null;
+  if (outcomeAt <= expiredThrough) return null;
+  const lines = lastOutcome?.filter((line) => line.label !== "Trust" || canSeeTrustGain(state));
+  if (!lines?.length) return null;
+  const text = floating
+    ? lines.map(({ label, amount }) => `${amount > 0 ? "+" : ""}${formatNum(amount)} ${label}`).join(" · ")
+    : formatOutcome(lines);
   return (
-    <p key={text ? at : "empty"} className={text ? "outcome is-fading" : "outcome"}>
-      {text || "\u00a0"}
+    <p key={outcomeAt} className={floating ? "outcome is-floating" : "outcome is-fading"} role="status">
+      {text}
     </p>
   );
 }
 
-function IdleAsk({ state, outcome, agent }: { state: GameState; outcome: string; agent?: ReactNode }) {
+function AveryTask({ state, dispatch }: Props) {
+  const agentReady = state.phase === "agent" && (state.levels.auto ?? 0) >= 1;
+  const item = state.queue.find((entry) => !canAuto(state, entry));
+  const automated = agentReady ? state.queue.find((entry) => canAuto(state, entry)) : undefined;
   const cap = tokenSupply(state).cap;
-  const pool = state.tokens;
-  const tokenWidth = cap > 0 ? Math.max(0, Math.min(100, (pool / cap) * 100)) : 0;
+  const tokenWidth = Math.max(0, Math.min(100, (state.tokens / cap) * 100));
+  const throttled = item && isTokenThrottled(state, item);
+  const previews = Number(canSeeTokenCost(state)) + Number(canSeeTrustAhead(state));
   return (
-    <article className={agent ? "card is-handle is-idle has-agent" : "card is-handle is-idle"}>
-      <div className="task-copy">
-        <h3>User is idle</h3>
-      </div>
-      <div className="handle-foot">
-        <OutcomeLine text={outcome} at={state.outcomeAt} reserve />
-        <div className="handle-meta">
-          <span />
-          <span />
+    <div className="task-window" data-previews={previews}>
+      <TaskOutcome state={state} floating />
+      <article className={`card is-handle${item ? "" : " is-idle"}${throttled ? " is-throttled" : ""}`} data-stakes={item?.stakes}>
+        <div className="task-copy">
+          <h3>{item?.title ?? "User is idle"}</h3>
         </div>
-        <div className="meter-pair is-one">
-          <div className="mini" role="meter" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0}>
-            <span style={{ width: "0%" }} />
+        <div className="handle-foot">
+          <div className="task-progress">
+            {item && canSeeSteps(state) ? <span>{stepLabel(item.steps || 1)}</span> : null}
+            <ProgressMeter item={item} label={throttled ? "Task progress, throttled based on token usage" : "Task progress"} />
+            {item?.working ? <span className="step-status">{stepStatus(item.kind, item.steps || 1, item.progress, item.title)}</span> : null}
           </div>
+          <div className="handle-meta">
+            <span className={throttled ? "throttle-note" : undefined}>
+              {throttled ? "Token limited" : "Tokens"}
+            </span>
+            <span className={tokenAmountClass(state.tokens, cap)}>{Math.floor(state.tokens)}/{cap}</span>
+          </div>
+          <div className="mini pool" role="meter" aria-label="Tokens" aria-valuemin={0} aria-valuemax={cap} aria-valuenow={Math.floor(state.tokens)}>
+            <span style={{ width: `${tokenWidth}%` }} />
+          </div>
+          <div className="card-actions">
+            {item ? effortButtons(state, item, dispatch) : state.checkInNote ? <p className="idle-note">{state.checkInNote}</p> : null}
+          </div>
+          {agentReady ? <AgentBar state={state} item={automated} /> : null}
         </div>
-        <div className="handle-meta">
-          <span>Tokens</span>
-          <span className={tokenAmountClass(pool, cap)}>
-            {Math.floor(pool)}/{cap}
-          </span>
-        </div>
-        <div className="mini pool" role="meter" aria-label="Tokens" aria-valuemin={0} aria-valuemax={cap} aria-valuenow={Math.floor(pool)}>
-          <span style={{ width: `${tokenWidth}%` }} />
-        </div>
-        <div className="card-actions">
-          {state.checkInNote ? <p className="idle-note">{state.checkInNote}</p> : null}
-        </div>
-        {agent}
-      </div>
-    </article>
+      </article>
+    </div>
   );
 }
 
@@ -350,117 +305,24 @@ function agentBarLabel(state: GameState, item: WorkItem | undefined): string {
 }
 
 function AgentBar({ state, item }: { state: GameState; item: WorkItem | undefined }) {
-  const progress = item ? Math.min(100, item.progress * 100) : 0;
-  const steps = item ? Math.max(1, Math.round(item.steps || 1)) : 1;
-  const stepWidth = !item || item.progress >= 1 ? (item ? 100 : 0) : ((Math.max(0, item.progress) * steps) % 1) * 100;
-  const throttled = item ? isTokenThrottled(state, item) : false;
+  const throttled = item && isTokenThrottled(state, item);
   return (
     <div className={throttled ? "agent-bar is-throttled" : "agent-bar"}>
       <p className="agent-steps">{agentBarLabel(state, item)}</p>
-      <div className={steps > 1 ? "meter-pair" : "meter-pair is-one"}>
-        {steps > 1 ? (
-          <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
-            <span style={{ width: `${stepWidth}%` }} />
-          </div>
-        ) : null}
-        <div
-          className="mini"
-          role="meter"
-          aria-label={throttled ? "Task progress, throttled based on token usage" : "Agent task progress"}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress)}
-        >
-          <span style={{ width: `${progress}%` }} />
-        </div>
-      </div>
+      <ProgressMeter item={item} label={throttled ? "Task progress, throttled based on token usage" : "Agent task progress"} />
     </div>
   );
 }
 
 function WorkQueue({ state, dispatch }: Props) {
-  const [, refreshOutcome] = useState(0);
-  useEffect(() => {
-    if (!state.outcomeAt) return;
-    const wait = state.outcomeAt + 5000 - Date.now();
-    if (wait <= 0) return;
-    const timer = window.setTimeout(() => refreshOutcome((n) => n + 1), wait);
-    return () => window.clearTimeout(timer);
-  }, [state.outcomeAt]);
+  if (state.phase === "principal" || state.phase === "agent") {
+    return <AveryTask state={state} dispatch={dispatch} />;
+  }
   const groups = groupQueue(shownQueue(state));
-  const outcome = shownOutcome(state);
-  const pinnedPhase = state.phase === "principal" || state.phase === "agent" || state.phase === "household";
-  const singleHandle = pinnedPhase && groups.length === 1 && groups[0]?.type === "one";
-  const agentReady = state.phase === "agent" && (state.levels["auto"] ?? 0) >= 1;
-  const agentLane = agentReady && state.agentOn;
-  if (agentLane) {
-    const manual = state.queue.find((item) => !canAuto(state, item));
-    const automated = state.queue.find((item) => canAuto(state, item));
-    const cap = tokenSupply(state).cap;
-    const sees = canSeeSteps(state);
-    const agent = <AgentBar state={state} item={automated} />;
-    return (
-      <div className="stack">
-        {manual ? (
-          <Task
-            item={manual}
-            pinned
-            bare
-            tokens={state.tokens}
-            tokenCap={cap}
-            throttled={isTokenThrottled(state, manual)}
-            left={sees ? stepLabel(manual.steps || 1) : ""}
-            right={manual.working ? stepStatus(manual.kind, manual.steps || 1, manual.progress, manual.title) : undefined}
-            outcome={outcome}
-            outcomeAt={state.outcomeAt}
-            agent={agent}
-          >
-            {effortButtons(state, manual, dispatch)}
-          </Task>
-        ) : (
-          <IdleAsk state={state} outcome={outcome} agent={agent} />
-        )}
-      </div>
-    );
-  }
-  if (agentReady) {
-    const item = state.queue[0];
-    const cap = tokenSupply(state).cap;
-    const sees = canSeeSteps(state);
-    const agent = <AgentBar state={state} item={undefined} />;
-    if (!item) return <IdleAsk state={state} outcome={outcome} agent={agent} />;
-    return (
-      <div className="stack">
-        <Task
-          item={item}
-          pinned
-          bare
-          tokens={state.tokens}
-          tokenCap={cap}
-          throttled={isTokenThrottled(state, item)}
-          left={sees ? stepLabel(item.steps || 1) : ""}
-          right={item.working ? stepStatus(item.kind, item.steps || 1, item.progress, item.title) : undefined}
-          outcome={outcome}
-          outcomeAt={state.outcomeAt}
-          agent={agent}
-        >
-          {effortButtons(state, item, dispatch)}
-        </Task>
-      </div>
-    );
-  }
-  if (groups.length === 0) {
-    if (state.phase === "principal" || state.phase === "agent") return <IdleAsk state={state} outcome={outcome} />;
-    return (
-      <>
-        <OutcomeLine text={outcome} at={state.outcomeAt} />
-        <p className="empty">{emptyCopy(state)}</p>
-      </>
-    );
-  }
   return (
     <div className="stack">
-      {!singleHandle ? <OutcomeLine text={outcome} at={state.outcomeAt} /> : null}
+      <TaskOutcome state={state} />
+      {groups.length === 0 ? <p className="empty">{emptyCopy(state)}</p> : null}
       {groups.map((group) => {
         if (group.type === "pair") {
           return (
@@ -480,33 +342,10 @@ function WorkQueue({ state, dispatch }: Props) {
           );
         }
         const item = group.item;
-        const pinned = state.phase === "principal" || state.phase === "agent" || state.phase === "household";
-        const spend = state.phase === "principal" || state.phase === "agent";
-        const sees = canSeeSteps(state);
-        const cap = tokenSupply(state).cap;
-        const throttled = spend && isTokenThrottled(state, item);
+        const pinned = state.phase === "household";
         return (
-          <Task
-            key={item.id}
-            item={item}
-            pinned={pinned}
-            note={canAuto(state, item) ? "The agent has this." : ""}
-            bare={spend}
-            tokens={spend ? state.tokens : undefined}
-            tokenCap={spend ? cap : undefined}
-            throttled={throttled}
-            left={spend ? (sees ? stepLabel(item.steps || 1) : "") : undefined}
-            right={
-              spend && item.working
-                ? stepStatus(item.kind, item.steps || 1, item.progress, item.title)
-                : pinned && !spend && sees
-                  ? stepLabel(item.steps || 1)
-                  : undefined
-            }
-            outcome={singleHandle ? outcome : ""}
-            outcomeAt={singleHandle ? state.outcomeAt : 0}
-          >
-            {spend ? effortButtons(state, item, dispatch) : actionsFor(state, item, dispatch)}
+          <Task key={item.id} item={item} pinned={pinned} note={pinned && canSeeSteps(state) ? stepLabel(item.steps || 1) : undefined}>
+            {actionsFor(state, item, dispatch)}
           </Task>
         );
       })}
