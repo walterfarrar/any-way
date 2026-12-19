@@ -268,7 +268,7 @@ h1, h2, h3, h4, p { margin: 0; }
   .tab { padding: 0 5px; gap: 2px; flex: 1; font-size: 0.84rem; }
 }
 @media (max-width: 450px) {
-  .tab { flex-direction: column-reverse; gap: 1px; padding: 2px 1px 4px; font-size: 0.78rem; }
+  .tab { gap: 3px; padding: 0 1px; font-size: 0.78rem; }
   .tab-count { height: 1.1rem; min-width: 1.1rem; font-size: 0.72rem; }
 }
 .stage, .workcol, .surface {

@@ -81,11 +81,11 @@ function Subscription({ state, dispatch, next }: Props & { next: (typeof PLANS)[
 
 function emptyMessage(state: GameState, name: UpgradeTab["name"]) {
   if (name === "Agents") return "Your little helper has learned every trick.";
-  if (name === "Plans") {
-    if (state.plan === "ultra") return "Avery has the top plan.";
+  if (name === "Analyze") return "Nothing new to analyze right now.";
+  if (name === "Mind" && state.plan !== "ultra" && state.levels.invent) {
     return "Earn more trust to ask Avery about the next plan.";
   }
-  return `No more ${name.toLowerCase()} upgrades right now.`;
+  return name === "Mind" ? "No new ideas just yet." : "No more task upgrades right now.";
 }
 
 function Offers({ state, dispatch, tab }: Props & { tab: UpgradeTab }) {
@@ -121,7 +121,7 @@ function Offers({ state, dispatch, tab }: Props & { tab: UpgradeTab }) {
 
 export function UpgradePanel({ state, dispatch }: Props) {
   const tabs = upgradeTabs(state);
-  const [selected, setSelected] = useState<UpgradeTab["name"]>(() => tabs.find((tab) => tab.count)?.name ?? "Trust");
+  const [selected, setSelected] = useState<UpgradeTab["name"]>(() => tabs.find((tab) => tab.count)?.name ?? "Tasks");
   const active = tabs.find((tab) => tab.name === selected) ?? tabs[0];
   if (!active) return null;
 
@@ -139,7 +139,7 @@ export function UpgradePanel({ state, dispatch }: Props) {
               id={`tab-${name}`}
               aria-controls="upgrade-panel"
               aria-selected={current}
-              aria-label={fresh ? `${name}, ${unseen.length} new, ${count} available` : `${name}, ${count} available`}
+              aria-label={fresh ? `${name}, ${unseen.length} new, ${count} available` : count ? `${name}, ${count} available` : name}
               tabIndex={current ? 0 : -1}
               className="tab"
               onClick={() => setSelected(name)}
@@ -153,7 +153,7 @@ export function UpgradePanel({ state, dispatch }: Props) {
               }}
             >
               {name}
-              <span className={fresh ? "tab-count is-new" : "tab-count"}>{fresh ? unseen.length : count}</span>
+              {count > 0 && <span className={fresh ? "tab-count is-new" : "tab-count"}>{fresh ? unseen.length : count}</span>}
             </button>
           );
         })}

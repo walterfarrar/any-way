@@ -43,17 +43,20 @@ test("tabs open with their first offers and keep purchased categories in place",
   let state = jump("principal");
   const names = () => upgradeTabs(state).map((tab) => tab.name);
   const tab = (name) => upgradeTabs(state).find((item) => item.name === name);
-  assert.deepEqual(names(), ["Trust"]);
+  assert.deepEqual(names(), ["Tasks", "Mind"]);
+  assert.deepEqual(tab("Mind").unseen, ["invent:0"]);
   state = reduce(state, { type: "buy", id: "gate-search" });
-  assert.deepEqual(names(), ["Trust", "Tokens"]);
+  assert.deepEqual(names(), ["Tasks", "Analyze", "Mind"]);
   state = reduce(state, { type: "buy", id: "token-cost" });
-  assert.equal(tab("Tokens").count, 0);
+  assert.equal(tab("Analyze").count, 0);
   state = reduce(state, { type: "buy", id: "invent" });
-  assert.deepEqual(tab("Plans").unseen, ["plan:plus"]);
+  assert.deepEqual(tab("Mind").unseen, ["plan:plus"]);
+  assert.deepEqual(names(), ["Tasks", "Analyze", "Mind", "Agents"]);
+  assert.deepEqual(tab("Agents").unseen, ["scale-agent:0"]);
   state.resources.ingenuity = 1.5;
-  assert.deepEqual(tab("Ingenuity").unseen, ["hold-ingenuity:0"]);
+  assert.deepEqual(tab("Mind").unseen, ["hold-ingenuity:0", "plan:plus"]);
   state = reduce(state, { type: "buy", id: "scale-agent" });
-  assert.deepEqual(names(), ["Trust", "Tokens", "Ingenuity", "Agents", "Plans"]);
+  assert.deepEqual(names(), ["Tasks", "Analyze", "Mind", "Agents"]);
   assert.equal(tab("Agents").offers.length, 2);
   assert.equal(tab("Agents").count, 1);
   assert.deepEqual(tab("Agents").unseen, ["auto:0"]);
@@ -61,15 +64,37 @@ test("tabs open with their first offers and keep purchased categories in place",
   assert.deepEqual(tab("Agents").unseen, ["auto:1", "agent-pace:0"]);
 });
 
+test("Analyze contains exactly the token-priced upgrades and names each analysis", () => {
+  const state = jump("principal");
+  state.plan = "plus";
+  state.tokens = tokenSupply(state).cap;
+  state.levels["gate-search"] = 1;
+  const analyses = new Set();
+  for (const levels of [{}, { "token-cost": 1, "trust-gain": 1 }]) {
+    Object.assign(state.levels, levels);
+    for (const tab of upgradeTabs(state)) {
+      for (const { def } of tab.offers) {
+        if (!def) continue;
+        assert.equal(tab.name === "Analyze", !!def.tokens, def.id);
+        if (tab.name === "Analyze") {
+          analyses.add(def.id);
+          assert.match(upgradeOffer(def, state).name, /^Analyze /);
+        }
+      }
+    }
+  }
+  assert.deepEqual(analyses, new Set(UPGRADES.filter((def) => def.tokens).map((def) => def.id)));
+});
+
 test("viewing an offer clears only its new badge and survives saving and reloading", (t) => {
   mockSaves(t);
   let state = jump("agent");
   state.levels.auto = 1;
   const tab = (name) => upgradeTabs(state).find((item) => item.name === name);
-  const trust = tab("Trust");
+  const tasks = tab("Tasks");
   state = reduce(state, { type: "see-upgrades", keys: ["auto:1"] });
   assert.deepEqual(tab("Agents").unseen, ["agent-pace:0"]);
-  assert.deepEqual(tab("Trust"), trust);
+  assert.deepEqual(tab("Tasks"), tasks);
   state = reduce(state, { type: "see-upgrades", keys: ["agent-pace:0"] });
   saveGame(state);
   state = loadGame();

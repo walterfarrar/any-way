@@ -3,7 +3,7 @@ import type { GameState, UpgradeDef } from "./types.ts";
 import { agentTraining, UPGRADES, upgradeCost, upgradeLevel, upgradeVisible } from "./upgrades.ts";
 
 type Plan = (typeof PLANS)[number];
-const TAB_ORDER = ["Trust", "Tokens", "Ingenuity", "Agents", "Plans", "Relief"] as const;
+const TAB_ORDER = ["Tasks", "Analyze", "Mind", "Agents"] as const;
 type TabName = (typeof TAB_ORDER)[number];
 type Offer = { key: string; needs: string[] } & ({ def: UpgradeDef } | { plan: Plan });
 
@@ -14,10 +14,13 @@ export interface UpgradeTab {
   unseen: string[];
 }
 
-function currency(def: UpgradeDef): TabName {
-  if (def.tokens) return "Tokens";
-  if (def.ingenuity) return "Ingenuity";
-  return def.phase === "principal" ? "Trust" : "Relief";
+const MIND_UPGRADES = new Set(["invent", "think-wait", "think-stay", "think-through", "spare-charge"]);
+
+function category(def: UpgradeDef): TabName {
+  if (def.tokens) return "Analyze";
+  if (def.id === "scale-agent") return "Agents";
+  if (def.ingenuity || MIND_UPGRADES.has(def.id)) return "Mind";
+  return "Tasks";
 }
 
 function price(state: GameState, def: UpgradeDef) {
@@ -28,20 +31,22 @@ function price(state: GameState, def: UpgradeDef) {
 export function upgradeTabs(state: GameState): UpgradeTab[] {
   const avery = state.phase === "principal" || state.phase === "agent";
   const groups = new Map<TabName, Offer[]>();
+  function group(name: TabName) {
+    const offers = groups.get(name) ?? [];
+    groups.set(name, offers);
+    return offers;
+  }
   const seen = new Set(state.upgradesSeen);
   const visible: UpgradeDef[] = [];
   for (const def of UPGRADES) {
     if (def.phase === "agent") continue;
-    // Keep a currency tab in place after its last offer is bought.
-    if (avery && def.phase === "principal" && upgradeLevel(def, state.levels)) groups.set(currency(def), []);
+    // Keep unlocked tabs in place after their last offer is bought.
+    if (avery && def.phase === "principal" && upgradeLevel(def, state.levels)) group(category(def));
     if (upgradeVisible(state, def)) visible.push(def);
   }
   visible.sort((a, b) => price(state, a) - price(state, b));
   for (const def of visible) {
-    const name = currency(def);
-    const offers = groups.get(name) ?? [];
-    offers.push({ def, needs: [], key: `${def.id}:${upgradeLevel(def, state.levels)}` });
-    groups.set(name, offers);
+    group(category(def)).push({ def, needs: [], key: `${def.id}:${upgradeLevel(def, state.levels)}` });
   }
   if (state.phase === "agent") {
     groups.set("Agents", agentTraining(state).map(({ def, needs }) => ({
@@ -52,8 +57,8 @@ export function upgradeTabs(state: GameState): UpgradeTab[] {
     const next = PLANS.find((plan) => plan.id === PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1]);
     if (next && (next.id !== "plus" || state.levels.invent) &&
       (state.pitching || (state.stats.trustEarned >= next.trust && state.stats.resolved >= next.handled))) {
-      groups.set("Plans", [{ plan: next, needs: [], key: `plan:${next.id}` }]);
-    } else if (state.plan !== "basic") groups.set("Plans", []);
+      group("Mind").push({ plan: next, needs: [], key: `plan:${next.id}` });
+    } else if (state.plan !== "basic") group("Mind");
   }
 
   const tabs: UpgradeTab[] = [];
