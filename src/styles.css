@@ -210,7 +210,7 @@ h1, h2, h3, h4, p { margin: 0; }
   width: min(28rem, 100%);
   display: grid;
   gap: 14px;
-  background: var(--elev);
+  background: #fffaf3;
   border: 1px solid var(--line);
   border-radius: 18px;
   padding: 18px 16px;
