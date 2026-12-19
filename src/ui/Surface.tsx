@@ -147,6 +147,7 @@ function Task({
   outcome = "",
   outcomeAt = 0,
   throttled = false,
+  agent,
 }: {
   item: WorkItem;
   children: ReactNode;
@@ -160,6 +161,7 @@ function Task({
   outcome?: string;
   outcomeAt?: number;
   throttled?: boolean;
+  agent?: ReactNode;
 }) {
   const progress = Math.min(100, item.progress * 100);
   const steps = Math.max(1, Math.round(item.steps || 1));
@@ -168,7 +170,7 @@ function Task({
   const tokenWidth = tokenCap && tokenCap > 0 ? Math.max(0, Math.min(100, (pool / tokenCap) * 100)) : 0;
   return (
     <article
-      className={[pinned ? "card is-handle" : "card", throttled ? "is-throttled" : ""].filter(Boolean).join(" ")}
+      className={[pinned ? "card is-handle" : "card", throttled ? "is-throttled" : "", agent ? "has-agent" : ""].filter(Boolean).join(" ")}
       data-stakes={item.stakes}
       data-person={item.person ?? undefined}
     >
@@ -217,6 +219,7 @@ function Task({
             </>
           ) : null}
           <div className="card-actions">{children}</div>
+          {agent}
         </div>
       ) : (
         <>
@@ -288,12 +291,12 @@ function OutcomeLine({ text, at, reserve = false }: { text: string; at: number; 
   );
 }
 
-function IdleAsk({ state, outcome }: { state: GameState; outcome: string }) {
+function IdleAsk({ state, outcome, agent }: { state: GameState; outcome: string; agent?: ReactNode }) {
   const cap = tokenSupply(state).cap;
   const pool = state.tokens;
   const tokenWidth = cap > 0 ? Math.max(0, Math.min(100, (pool / cap) * 100)) : 0;
   return (
-    <article className="card is-handle is-idle">
+    <article className={agent ? "card is-handle is-idle has-agent" : "card is-handle is-idle"}>
       <div className="task-copy">
         <h3>User is idle</h3>
       </div>
@@ -320,19 +323,20 @@ function IdleAsk({ state, outcome }: { state: GameState; outcome: string }) {
         <div className="card-actions">
           {state.checkInNote ? <p className="idle-note">{state.checkInNote}</p> : null}
         </div>
+        {agent}
       </div>
     </article>
   );
 }
 
-function AgentBar({ state, item }: { state: GameState; item: WorkItem }) {
-  const progress = Math.min(100, item.progress * 100);
-  const steps = Math.max(1, Math.round(item.steps || 1));
-  const stepWidth = item.progress >= 1 ? 100 : ((Math.max(0, item.progress) * steps) % 1) * 100;
-  const throttled = isTokenThrottled(state, item);
+function AgentBar({ state, item }: { state: GameState; item: WorkItem | undefined }) {
+  const progress = item ? Math.min(100, item.progress * 100) : 0;
+  const steps = item ? Math.max(1, Math.round(item.steps || 1)) : 1;
+  const stepWidth = !item || item.progress >= 1 ? (item ? 100 : 0) : ((Math.max(0, item.progress) * steps) % 1) * 100;
+  const throttled = item ? isTokenThrottled(state, item) : false;
   return (
-    <article className={throttled ? "card is-agent is-throttled" : "card is-agent"}>
-      <p className="agent-steps">{stepLabel(steps)}</p>
+    <div className={throttled ? "agent-bar is-throttled" : "agent-bar"}>
+      <p className="agent-steps">{item ? stepLabel(steps) : ""}</p>
       <div className={steps > 1 ? "meter-pair" : "meter-pair is-one"}>
         {steps > 1 ? (
           <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
@@ -350,7 +354,7 @@ function AgentBar({ state, item }: { state: GameState; item: WorkItem }) {
           <span style={{ width: `${progress}%` }} />
         </div>
       </div>
-    </article>
+    </div>
   );
 }
 
@@ -373,6 +377,7 @@ function WorkQueue({ state, dispatch }: Props) {
     const automated = state.queue.find((item) => canAuto(state, item));
     const cap = tokenSupply(state).cap;
     const sees = canSeeSteps(state);
+    const agent = <AgentBar state={state} item={automated} />;
     return (
       <div className="stack">
         {manual ? (
@@ -387,13 +392,13 @@ function WorkQueue({ state, dispatch }: Props) {
             right={manual.working ? stepStatus(manual.kind, manual.steps || 1, manual.progress, manual.title) : undefined}
             outcome={outcome}
             outcomeAt={state.outcomeAt}
+            agent={agent}
           >
             {effortButtons(state, manual, dispatch)}
           </Task>
         ) : (
-          <IdleAsk state={state} outcome={outcome} />
+          <IdleAsk state={state} outcome={outcome} agent={agent} />
         )}
-        {automated ? <AgentBar state={state} item={automated} /> : null}
       </div>
     );
   }
