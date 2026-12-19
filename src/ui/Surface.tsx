@@ -148,7 +148,7 @@ function ProgressMeter({ item, label }: { item?: WorkItem; label: string }) {
   const stepWidth = progress >= 100 ? 100 : (Math.max(0, progress) * steps) % 100;
   return (
     <div className="meter-pair">
-      {steps > 1 ? (
+      {steps > 1 && progress > 0 ? (
         <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
           <span style={{ width: `${stepWidth}%` }} />
         </div>
@@ -303,6 +303,7 @@ function AveryTask({ state, dispatch }: Props) {
 function agentBarLabel(state: GameState, item: WorkItem | undefined): string {
   if (!state.agentOn) return "Agent: off";
   if (!item) return "Agent: Idle";
+  if (!item.progress && !canSeeSteps(state)) return "Agent: Waiting";
   return `Agent: ${stepLabel(item.steps || 1)}`;
 }
 

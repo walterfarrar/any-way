@@ -587,14 +587,21 @@ h1, h2, h3, h4, p { margin: 0; }
   line-height: 1.2;
 }
 .task-progress .meter-pair { flex: 1; }
-/* Keep the task track fixed even when a separate step track is visible. */
+/* Step and total fills share one track so the empty meter gives no hints. */
 .meter-pair {
   display: grid;
-  grid-template-rows: 10px 3px;
-  gap: 2px;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  height: 10px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--line);
 }
-.meter-pair .mini { height: auto; }
-.meter-pair .step { grid-row: 2; }
+.meter-pair .mini {
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+}
 .handle-meta {
   display: flex;
   justify-content: space-between;
