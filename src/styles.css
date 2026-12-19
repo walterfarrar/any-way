@@ -452,18 +452,40 @@ h1, h2, h3, h4, p { margin: 0; }
   justify-content: center;
   line-height: 1.15;
 }
+.effort-row .btn.effort-1 {
+  background: #0f6f86;
+  color: #f3fcfd;
+  border-color: transparent;
+}
+.effort-row .btn.effort-2 {
+  background: #2b5ea8;
+  color: #f5f9ff;
+  border-color: transparent;
+}
+.effort-row .btn.effort-3 {
+  background: #c26a12;
+  color: #fff8f1;
+  border-color: transparent;
+}
+.effort-row .btn.effort-4 {
+  background: #1b3f73;
+  color: #f4f8fb;
+  border-color: transparent;
+}
 .effort-row .btn.is-auto {
   opacity: 1;
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
 }
 .effort-row .btn.is-auto:disabled {
   opacity: 1;
   cursor: default;
 }
+.effort-row .btn:disabled:not(.is-auto) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .effort-row strong { font-size: 0.98rem; }
-.effort-row span { font-size: 0.84rem; color: var(--muted); }
-.effort-row .btn.primary span { color: inherit; opacity: 0.85; }
+.effort-row span { font-size: 0.84rem; color: inherit; opacity: 0.88; }
 .mini.pool span { background: var(--ink); opacity: 0.45; }
 .card.is-throttled .throttle-note { color: var(--drift); }
 .card.is-throttled .mini.pool {

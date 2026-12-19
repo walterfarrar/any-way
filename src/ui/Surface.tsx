@@ -130,9 +130,9 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
         <button
           key={effort.id}
           type="button"
-          className={chosen ? "btn effort is-auto" : "btn effort"}
+          className={chosen ? `btn effort effort-${effort.id} is-auto` : `btn effort effort-${effort.id}`}
           aria-pressed={chosen}
-          disabled={busy}
+          disabled={busy || state.tokens < cost}
           onClick={() => dispatch({ type: "resolve", id: item.id, effort: effort.id })}
         >
           <strong>{open.length === 1 ? "Perform Task" : effort.name}</strong>

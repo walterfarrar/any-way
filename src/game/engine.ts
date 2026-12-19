@@ -1731,8 +1731,10 @@ function applyAction(prev: GameState, action: Action): GameState {
         if (item.working) return prev;
         const effort = action.effort ?? 1;
         if (!effortUnlocked(state.plan, effort)) return prev;
+        const bill = runTokenCost(state, item.steps || 1, effort, false, item.title);
+        if (state.tokens < bill) return prev;
         item.effort = effort;
-        item.tokenBill = runTokenCost(state, item.steps || 1, effort, false, item.title);
+        item.tokenBill = bill;
         item.tokenSpent = 0;
         item.working = true;
         item.progress = 0;

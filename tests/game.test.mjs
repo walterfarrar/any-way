@@ -4,7 +4,7 @@ import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER } from "../src/game/content.ts"
 import { UPGRADES, ingenuityCap, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
 import {
   EFFORTS, applyOffline, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate,
-  reduce, tick, tokenRate, tokenSupply,
+  reduce, runTokenCost, tick, tokenRate, tokenSupply,
 } from "../src/game/engine.ts";
 import { loadGame, saveGame } from "../src/game/storage.ts";
 
@@ -162,6 +162,17 @@ test("the combined follow-up applies both idle trust bonuses", () => {
   const upgraded = reduce(state, { type: "buy", id: "stay-note" });
   assert.ok(Math.abs(tick(state, 1).checkInTrust - 0.05) < 1e-8);
   assert.ok(Math.abs(tick(upgraded, 1).checkInTrust - 0.2) < 1e-8);
+});
+
+test("a task will not start without enough tokens", () => {
+  const state = reduce(createGame(), { type: "start" });
+  const item = state.queue[0];
+  const cost = runTokenCost(state, item.steps || 1, 1, false, item.title);
+  state.tokens = Math.max(0, cost - 1);
+  assert.strictEqual(reduce(state, { type: "resolve", id: item.id, effort: 1 }), state);
+  state.tokens = cost;
+  const started = reduce(state, { type: "resolve", id: item.id, effort: 1 });
+  assert.equal(started.queue[0].working, true);
 });
 
 test("a Basic player can buy Triage and leave Office", () => {
