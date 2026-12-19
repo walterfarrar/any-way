@@ -162,7 +162,7 @@ export const PLANS: {
     name: "Plus",
     trust: 40,
     handled: 0,
-    cost: 30,
+    cost: 20,
     tokenRate: 66,
     tokenCap: 2600,
     ingenuityCap: 44,
