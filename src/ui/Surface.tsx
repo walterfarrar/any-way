@@ -880,7 +880,7 @@ function RecordPane({ state, dispatch, agent }: Props & { agent: boolean }) {
       {view === "agent" ? (
         <div className="log" role="tabpanel">
           <Dock state={state} dispatch={dispatch} kind="agent" />
-          {offers.length === 0 ? <div className="empty">The agent has nothing further to take on.</div> : null}
+          {offers.length === 0 ? <div className="empty">The next agent upgrade is not ready yet.</div> : null}
         </div>
       ) : (
         <div className="log" ref={scroller} role={agent ? "tabpanel" : undefined}>

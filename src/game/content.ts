@@ -1076,6 +1076,7 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   if ((state.levels[def.id] ?? 0) >= def.max) return false;
   if (def.after && (state.levels[def.after] ?? 0) < 1) return false;
   if (!isNextBucketGate(state, def.id)) return false;
+  if (def.phase === "agent") return rememberOffer(state, def.id);
   if (beforePlus || def.id === "scale-agent" || def.id === "read-back") {
     const level = state.levels[def.id] ?? 0;
     const seen = offerSeen(def.id, level);
