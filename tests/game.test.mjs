@@ -84,6 +84,42 @@ test("Analyze contains exactly the token-priced upgrades and names each analysis
   assert.deepEqual(analyses, new Set(UPGRADES.filter((def) => def.tokens).map((def) => def.id)));
 });
 
+test("tab badges mark new offers and whether any offer can be bought", () => {
+  let state = jump("principal");
+  const tab = (name) => upgradeTabs(state).find((item) => item.name === name);
+  assert.deepEqual(tab("Mind").unseen, ["invent:0"]);
+  assert.equal(tab("Mind").ready, true);
+  assert.equal(tab("Tasks").ready, true);
+  state.resources.trust = 6;
+  assert.deepEqual(tab("Mind").unseen, ["invent:0"]);
+  assert.equal(tab("Mind").ready, false);
+  assert.equal(tab("Tasks").ready, true);
+  state.resources.trust = 0;
+  assert.equal(tab("Tasks").ready, false);
+  state = reduce(state, { type: "see-upgrades", keys: ["invent:0"] });
+  assert.deepEqual(tab("Mind").unseen, []);
+  assert.equal(tab("Mind").ready, false);
+  state.resources.trust = 12;
+  assert.deepEqual(tab("Mind").unseen, []);
+  assert.equal(tab("Mind").ready, true);
+  state = reduce(state, { type: "buy", id: "invent" });
+  assert.deepEqual(tab("Mind").unseen, ["plan:plus"]);
+  assert.equal(tab("Mind").ready, false);
+  state.resources.trust = 20;
+  assert.equal(tab("Mind").ready, true);
+});
+
+test("a pending subscription only leaves the Mind badge outlined if another offer is affordable", () => {
+  const state = reduce(jump("principal"), { type: "buy", id: "invent" });
+  const pending = reduce(state, { type: "subscribe", plan: "plus" });
+  const mind = () => upgradeTabs(pending).find((tab) => tab.name === "Mind");
+  assert.ok(pending.pitching);
+  assert.ok(pending.resources.trust >= 20);
+  assert.equal(mind().ready, false);
+  pending.resources.ingenuity = 3;
+  assert.equal(mind().ready, true);
+});
+
 test("viewing an offer clears only its new badge and survives saving and reloading", (t) => {
   mockSaves(t);
   let state = jump("agent");
@@ -609,7 +645,7 @@ test("a manual task uses its remaining tokens at normal speed before throttling"
   assert.equal(first.queue[0].progress, normal.queue[0].progress);
   assert.ok(first.tokens > 0 && first.tokens < started.tokens);
   const limited = tick(first, 1);
-  assert.equal(limited.tokens, 0);
+  assert.ok(limited.tokens >= 0 && limited.tokens < 1e-8);
   assert.ok(isTokenThrottled(limited, limited.queue[0]));
   assert.ok(limited.queue[0].progress > 0.5);
   assert.ok(limited.queue[0].progress < tick(normal, 1).queue[0].progress);

@@ -258,10 +258,16 @@ h1, h2, h3, h4, p { margin: 0; }
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.tab-count.is-new {
+.tab-count.is-new,
+.tab-count.is-ready {
   border-radius: 99px;
+}
+.tab-count.is-new {
   color: var(--accent-ink);
   background: var(--accent);
+}
+.tab-count.is-ready {
+  box-shadow: 0 0 0 2px #000;
 }
 @media (max-width: 600px) {
   .tabs { gap: 0; }

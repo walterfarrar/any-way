@@ -128,9 +128,15 @@ export function UpgradePanel({ state, dispatch }: Props) {
   return (
     <section className="dock" aria-label="Upgrades">
       <div className="tabs" role="tablist" aria-label="Upgrade types">
-        {tabs.map(({ name, count, unseen }, index) => {
+        {tabs.map(({ name, count, unseen, ready }, index) => {
           const current = active.name === name;
           const fresh = unseen.length > 0;
+          const badge = ["tab-count", fresh ? "is-new" : "", ready ? "is-ready" : ""].filter(Boolean).join(" ");
+          const label = fresh
+            ? `${name}, ${unseen.length} new, ${count} available`
+            : count
+              ? `${name}, ${count} available`
+              : name;
           return (
             <button
               key={name}
@@ -139,7 +145,7 @@ export function UpgradePanel({ state, dispatch }: Props) {
               id={`tab-${name}`}
               aria-controls="upgrade-panel"
               aria-selected={current}
-              aria-label={fresh ? `${name}, ${unseen.length} new, ${count} available` : count ? `${name}, ${count} available` : name}
+              aria-label={ready ? `${label}, ready to buy` : label}
               tabIndex={current ? 0 : -1}
               className="tab"
               onClick={() => setSelected(name)}
@@ -153,7 +159,7 @@ export function UpgradePanel({ state, dispatch }: Props) {
               }}
             >
               {name}
-              {count > 0 && <span className={fresh ? "tab-count is-new" : "tab-count"}>{fresh ? unseen.length : count}</span>}
+              {count > 0 && <span className={badge}>{fresh ? unseen.length : count}</span>}
             </button>
           );
         })}
