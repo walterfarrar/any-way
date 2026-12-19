@@ -1,4 +1,5 @@
-import { INGENUITY_UPGRADES, PLANS, UPGRADES, ingenuityCap, upgradeCost } from "./content.ts";
+import { PLANS } from "./content.ts";
+import { INGENUITY_UPGRADES, UPGRADES, ingenuityCap, upgradeCost } from "./upgrades.ts";
 import { createGame, modelForTask, reduce, runTokenCost, SCALE, standardsReady, tick } from "./engine.ts";
 import type { EffortLevel } from "./types.ts";
 import type { Action, EndingId, GameState } from "./types.ts";
@@ -231,8 +232,7 @@ function play(path: Path): GameState {
         (entry) =>
           !(state.phase === "agent" && state.agentOn && (state.levels["auto"] ?? 0) >= (entry.steps || entry.difficulty || 1)),
       ) ?? null;
-    const agentOwns = false;
-    if (item && !agentOwns) {
+    if (item) {
       if (item.pairId != null && path !== "garden") {
         state = act(state, { type: "ask-pair", pairId: item.pairId });
       } else if ((path === "steward" || path === "relinquish") && (state.phase === "office" || (state.phase === "civic" && item.stakes === "high"))) {
@@ -253,7 +253,7 @@ function play(path: Path): GameState {
         if (effort === 1 || effort === 2 || effort === 3 || effort === 4) {
           state = act(state, { type: "resolve", id: item.id, effort });
         }
-      } else {
+      } else if (!item.working) {
         state = act(state, { type: "resolve", id: item.id });
       }
     }

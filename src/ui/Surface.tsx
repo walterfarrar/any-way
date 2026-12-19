@@ -1,19 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  BALLOTS,
-  BLURBS,
-  METRICS,
-  PHASE_META,
-  PLAN_ORDER,
-  PLANS,
-  POLICIES,
-  ingenuityCap,
-  THRESHOLDS,
-  UPGRADES,
-  upgradeCost,
-  upgradeOffer,
-  upgradeVisible,
-} from "../game/content.ts";
+import { BALLOTS, BLURBS, METRICS, PHASE_META, PLAN_ORDER, PLANS, POLICIES, THRESHOLDS } from "../game/content.ts";
+import { ingenuityCap, UPGRADES, upgradeCost, upgradeOffer, upgradeVisible } from "../game/upgrades.ts";
 import {
   EFFORTS,
   SCALE,
@@ -680,7 +667,7 @@ function Custody({ state, dispatch }: Props) {
 }
 
 function offeredUpgrades(state: GameState, kind: "agent" | "work") {
-  const upgrades = UPGRADES.filter((item) => upgradeVisible(state, item) && (kind === "agent" ? item.phase === "agent" : item.phase !== "agent")).sort(
+  const upgrades = UPGRADES.filter((item) => (kind === "agent" ? item.phase === "agent" : item.phase !== "agent") && upgradeVisible(state, item)).sort(
     (a, b) => {
       const aLevel = state.levels[a.id] ?? 0;
       const bLevel = state.levels[b.id] ?? 0;
@@ -690,13 +677,6 @@ function offeredUpgrades(state: GameState, kind: "agent" | "work") {
     },
   );
   return kind === "agent" ? upgrades.slice(0, 1) : upgrades;
-}
-
-function agentOfferKeys(state: GameState): string[] {
-  return offeredUpgrades(state, "agent").map((def) => {
-    const level = state.levels[def.id] ?? 0;
-    return `${def.id}:${level}`;
-  });
 }
 
 function priceAmount(cost: { relief: number; trust: number; ingenuity: number; tokens: number }): number {
@@ -816,13 +796,12 @@ function RecordPane({ state, dispatch, agent }: Props & { agent: boolean }) {
   const lastId = state.log.at(-1)?.id ?? 0;
   const [tab, setTab] = useState<"record" | "agent">("record");
   const view = agent && tab === "agent" ? "agent" : "record";
-  const offers = agentOfferKeys(state);
-  const offerId = offers.join("|");
-  const unseen = offers.filter((key) => !state.agentSeen.includes(key));
+  const offer = agent ? offeredUpgrades(state, "agent")[0] : undefined;
+  const key = offer && `${offer.id}:${state.levels[offer.id] ?? 0}`;
+  const unseen = key && !state.agentSeen.includes(key) ? key : null;
   useEffect(() => {
-    if (view !== "agent" || unseen.length === 0) return;
-    dispatch({ type: "see-agent", keys: unseen });
-  }, [dispatch, offerId, unseen.length, view]);
+    if (view === "agent" && unseen) dispatch({ type: "see-agent", keys: [unseen] });
+  }, [dispatch, unseen, view]);
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -842,11 +821,11 @@ function RecordPane({ state, dispatch, agent }: Props & { agent: boolean }) {
               className={view === "agent" ? "tab on" : "tab"}
               role="tab"
               aria-selected={view === "agent"}
-              aria-label={unseen.length > 0 && view !== "agent" ? `Agents, ${unseen.length} new` : "Agents"}
+              aria-label={unseen && view !== "agent" ? `Agents, 1 new` : "Agents"}
               onClick={() => setTab("agent")}
             >
               Agents
-              {view !== "agent" && unseen.length > 0 ? <span className="tab-badge">{unseen.length}</span> : null}
+              {view !== "agent" && unseen ? <span className="tab-badge">1</span> : null}
             </button>
           </div>
         ) : (
@@ -881,7 +860,7 @@ function RecordPane({ state, dispatch, agent }: Props & { agent: boolean }) {
       {view === "agent" ? (
         <div className="log" role="tabpanel">
           <Dock state={state} dispatch={dispatch} kind="agent" />
-          {offers.length === 0 ? <div className="empty">The next agent upgrade is not ready yet.</div> : null}
+          {!offer ? <div className="empty">The next agent upgrade is not ready yet.</div> : null}
         </div>
       ) : (
         <div className="log" ref={scroller} role={agent ? "tabpanel" : undefined}>

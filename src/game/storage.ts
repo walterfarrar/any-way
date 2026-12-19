@@ -1,5 +1,5 @@
-import { MAX_TASK_STEPS, lookupSteps } from "./content.ts";
-import { applyOffline, createGame, grantLegacyBucketGates, modelForSteps, taskTokenCost } from "./engine.ts";
+import { MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
+import { applyOffline, createGame, grantLegacyBucketGates, planSupply, taskTokenCost } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
 function withSteps(item: WorkItem): WorkItem {
@@ -43,14 +43,8 @@ function hydrate(raw: Partial<GameState> | null): GameState {
     ...fresh,
     ...raw,
     resources: { ...fresh.resources, ...raw.resources },
-    stats: {
-      ...fresh.stats,
-      ...raw.stats,
-      trustEarned:
-        typeof raw.stats.trustEarned === "number" ? raw.stats.trustEarned : Math.max(0, raw.resources.trust ?? 0),
-    },
+    stats: { ...fresh.stats, ...raw.stats, trustEarned },
     agentSeen: Array.isArray(raw.agentSeen) ? raw.agentSeen.filter((key) => typeof key === "string") : [],
-    offerOrder: Array.isArray(raw.offerOrder) ? raw.offerOrder.filter((id) => typeof id === "string") : [],
     remembered: Array.isArray(raw.remembered) ? raw.remembered.filter((title) => typeof title === "string") : [],
     civic: { ...fresh.civic, ...raw.civic },
     custody: { ...fresh.custody, ...raw.custody },
@@ -64,18 +58,7 @@ function hydrate(raw: Partial<GameState> | null): GameState {
     checkInTrust: typeof raw.checkInTrust === "number" ? raw.checkInTrust : 0,
     industries: raw.industries?.length ? raw.industries : fresh.industries,
     plan: raw.plan === "plus" || raw.plan === "pro" || raw.plan === "ultra" ? raw.plan : "basic",
-    tokens:
-      typeof raw.tokens === "number"
-        ? raw.tokens < 200
-          ? raw.tokens * 100
-          : raw.tokens
-        : raw.plan === "ultra"
-          ? 9000
-          : raw.plan === "pro"
-            ? 4800
-            : raw.plan === "plus"
-              ? 2600
-              : 1200,
+    tokens: typeof raw.tokens === "number" ? raw.tokens : planSupply(raw.plan ?? "basic").cap,
     pitching: raw.pitching === true,
     pitchProgress: typeof raw.pitchProgress === "number" ? raw.pitchProgress : 0,
     agentOn: raw.agentOn === true,
@@ -101,8 +84,7 @@ export function loadGame(): GameState {
 
 export function saveGame(state: GameState) {
   try {
-    state.savedAt = Date.now();
-    localStorage.setItem(KEY, JSON.stringify(state));
+    localStorage.setItem(KEY, JSON.stringify({ ...state, savedAt: Date.now() }));
   } catch {
     // Private mode and full storage still leave the session playable.
   }

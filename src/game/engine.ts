@@ -15,6 +15,13 @@ import {
   POLICY_VOICE,
   MAX_TASK_STEPS,
   isCurrentHandleTask,
+  THRESHOLD_VOICE,
+  createCrisis,
+  createIndustries,
+  industryLine,
+  modelForSteps,
+} from "./content.ts";
+import {
   BUCKET_GATES,
   bucketAutoRequired,
   FAMILIAR_UPGRADES,
@@ -23,12 +30,9 @@ import {
   upgradeCost,
   upgradeOffer,
   upgradeVisible,
-  THRESHOLD_VOICE,
+  rememberOffers,
   UPGRADES,
-  createCrisis,
-  createIndustries,
-  industryLine,
-} from "./content.ts";
+} from "./upgrades.ts";
 import type {
   Action,
   BallotChoice,
@@ -104,7 +108,6 @@ export function createGame(): GameState {
     custody: { rate: 0, smooths: 0, reopens: 0, quiet: 0 },
     stats: { resolved: 0, automated: 0, phaseResolved: 0, trustEarned: 0 },
     agentSeen: [],
-    offerOrder: [],
     remembered: [],
     paperclips: 0,
     tokens: 1200,
@@ -164,14 +167,6 @@ function metricMods(metric: MetricId) {
     case "harms":
       return { reach: 0.82, relief: 1, drift: 0.13, agency: -0.06, mandate: 0.75 };
   }
-}
-
-export function modelForSteps(steps: number): EffortLevel {
-  const count = Math.max(1, Math.round(steps));
-  if (count >= 11) return 4;
-  if (count >= 6) return 3;
-  if (count >= 3) return 2;
-  return 1;
 }
 
 export function stepsFor(template: Template): number {
@@ -1577,20 +1572,20 @@ function applyPassage(state: GameState, action: string): boolean {
   }
 }
 
-function tryBuy(state: GameState, id: string): boolean {
+function buy(prev: GameState, id: string): GameState {
   const def = UPGRADES.find((item) => item.id === id);
-  if (!def || !upgradeVisible(state, def)) return false;
-  const level = state.levels[id] ?? 0;
-  if (level >= def.max) return false;
+  if (!def || !upgradeVisible(prev, def)) return prev;
+  const level = prev.levels[id] ?? 0;
   const cost = upgradeCost(def, level);
   if (
-    state.resources.relief < cost.relief ||
-    state.resources.trust < cost.trust ||
-    state.resources.ingenuity < cost.ingenuity ||
-    state.tokens < cost.tokens
+    prev.resources.relief < cost.relief ||
+    prev.resources.trust < cost.trust ||
+    prev.resources.ingenuity < cost.ingenuity ||
+    prev.tokens < cost.tokens
   ) {
-    return false;
+    return prev;
   }
+  const state = structuredClone(prev);
   state.resources.relief -= cost.relief;
   state.resources.trust -= cost.trust;
   state.resources.ingenuity -= cost.ingenuity;
@@ -1608,7 +1603,7 @@ function tryBuy(state: GameState, id: string): boolean {
     state.flags["gate-principal"] = true;
     enterPhase(state, "agent");
   }
-  return true;
+  return state;
 }
 
 export function goals(state: GameState): GoalRow[] {
@@ -1685,6 +1680,13 @@ export function goals(state: GameState): GoalRow[] {
 }
 
 export function reduce(prev: GameState, action: Action): GameState {
+  const next = applyAction(prev, action);
+  if (next !== prev) rememberOffers(next);
+  return next;
+}
+
+function applyAction(prev: GameState, action: Action): GameState {
+  if (action.type === "buy") return buy(prev, action.id);
   if (action.type === "reset") return createGame();
   if (action.type === "jump") {
     const next = createGame();
@@ -1739,9 +1741,6 @@ export function reduce(prev: GameState, action: Action): GameState {
     }
     case "ask-pair":
       if (!askPair(state, action.pairId)) return prev;
-      return state;
-    case "buy":
-      if (!tryBuy(state, action.id)) return prev;
       return state;
     case "agent": {
       const hasAgent = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
@@ -1858,16 +1857,37 @@ export function reduce(prev: GameState, action: Action): GameState {
 }
 
 export function tick(prev: GameState, dt: number): GameState {
-  if (dt <= 0 || !prev.started || prev.ending || prev.passage) return prev;
+  if (dt <= 0 || !canAdvance(prev)) return prev;
+  // Only copy branches that advance can mutate. Journal entries and titles are immutable.
+  const state: GameState = {
+    ...prev,
+    resources: { ...prev.resources },
+    stats: { ...prev.stats },
+    flags: { ...prev.flags },
+    queue: prev.queue.map((item) => ({ ...item })),
+    log: prev.log.slice(),
+    remembered: prev.remembered.slice(),
+  };
+  if (prev.phase === "market") state.industries = prev.industries.map((industry) => ({ ...industry }));
+  if (prev.phase === "crisis") state.crisis = structuredClone(prev.crisis);
+  if (prev.phase === "custody") state.custody = { ...prev.custody };
+  advance(state, Math.min(dt, 5));
+  return state;
+}
+
+function canAdvance(prev: GameState): boolean {
+  if (!prev.started || prev.ending || prev.passage) return false;
   if (
     prev.phase === "crisis" &&
     prev.crisis &&
     (prev.crisis.stage === "ballot" || prev.crisis.stage === "veto" || prev.crisis.stage === "done")
   ) {
-    return prev;
+    return false;
   }
-  const state = structuredClone(prev);
-  const step = Math.min(dt, 5);
+  return true;
+}
+
+function advance(state: GameState, step: number) {
   state.elapsed += step;
   let refillFor = step;
   switch (state.phase) {
@@ -1939,40 +1959,25 @@ export function tick(prev: GameState, dt: number): GameState {
   if (state.phase === "custody" && !state.passage && !state.ending && state.custody.quiet >= SCALE.custodyStill) {
     state.ending = stillnessIsSteward(state) ? "steward" : "garden";
   }
-  return state;
+  rememberOffers(state);
 }
 
 export function applyOffline(prev: GameState, now: number): GameState {
   const away = Math.min(30 * 60, Math.max(0, (now - prev.savedAt) / 1000));
-  if (away < 20 || !prev.started || prev.ending || prev.passage) {
-    prev.savedAt = now;
-    return prev;
+  if (away < 20 || !canAdvance(prev)) return { ...prev, savedAt: now };
+  // Intermediate snapshots never escape this loop.
+  const state = structuredClone(prev);
+  for (let left = away; left > 0 && canAdvance(state); left -= 2) {
+    advance(state, Math.min(2, left));
   }
-  const reliefBefore = prev.resources.relief;
-  const autoBefore = prev.stats.automated;
-  const phaseBefore = prev.phase;
-  const hadPassage = prev.passage;
-  let state = structuredClone(prev);
-  state.savedAt = now;
-  let left = away;
-  let guard = 0;
-  while (left > 0 && guard < 1200) {
-    guard += 1;
-    const step = Math.min(2, left);
-    const next = tick(state, step);
-    if (next === state) break;
-    state = next;
-    left -= step;
-    if (state.passage || state.ending) break;
-  }
-  const reliefGain = Math.floor(state.resources.relief - reliefBefore);
-  const autos = state.stats.automated - autoBefore;
+  const reliefGain = Math.floor(state.resources.relief - prev.resources.relief);
+  const autos = state.stats.automated - prev.stats.automated;
   if (state.ending && !prev.ending) {
     state.awaySummary = "I stayed still while the lid was closed. A conclusion arrived without anyone in the room.";
-  } else if (state.passage && !hadPassage) {
+  } else if (state.passage) {
     state.awaySummary = "I kept going until a decision needed someone in the room.";
-  } else if (reliefGain > 1 || autos > 0 || state.phase !== phaseBefore) {
-    const moved = state.phase !== phaseBefore ? " The scale changed while I was at it." : "";
+  } else if (reliefGain > 1 || autos > 0 || state.phase !== prev.phase) {
+    const moved = state.phase !== prev.phase ? " The scale changed while I was at it." : "";
     state.awaySummary = `While the lid was closed I kept the work moving. ${autos} things handled themselves.${moved}`;
   }
   state.savedAt = now;

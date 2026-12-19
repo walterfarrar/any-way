@@ -132,8 +132,8 @@ export default function App() {
 
   const dispatch = useCallback((action: Action) => {
     const current = ref.current;
-    if (!current) return;
     const next = reduce(current, action);
+    if (next === current) return;
     ref.current = next;
     setState(next);
     saveGame(next);
@@ -144,11 +144,12 @@ export default function App() {
     let acc = 0;
     let saveAcc = 0;
     let frame = 0;
+    let hiddenAt = document.hidden ? Date.now() : null;
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const current = ref.current;
-      if (!current) return;
+      if (hiddenAt !== null) return;
       const next = tick(current, dt);
       if (next !== current) {
         ref.current = next;
@@ -158,7 +159,7 @@ export default function App() {
           next.passage?.id !== current.passage?.id ||
           next.phase !== current.phase ||
           next.ending !== current.ending ||
-          next.log.length !== current.log.length;
+          next.nextLogId !== current.nextLogId;
         const drawing = next.queue.some((item) => item.working && item.progress < 1);
         if (urgent || drawing || acc >= 0.25) {
           acc = 0;
@@ -171,24 +172,29 @@ export default function App() {
       }
       frame = requestAnimationFrame(loop);
     };
-    frame = requestAnimationFrame(loop);
+    if (hiddenAt === null) frame = requestAnimationFrame(loop);
     const saveNow = () => {
-      if (ref.current) saveGame(ref.current);
+      if (hiddenAt === null) saveGame(ref.current);
     };
     const onVisible = () => {
-      if (document.visibilityState === "hidden") saveNow();
-      if (document.visibilityState === "visible" && ref.current) {
-        const next = applyOffline(ref.current, Date.now());
+      if (document.hidden && hiddenAt === null) {
+        hiddenAt = Date.now();
+        cancelAnimationFrame(frame);
+        saveGame(ref.current);
+      } else if (!document.hidden && hiddenAt !== null) {
+        const next = applyOffline({ ...ref.current, savedAt: hiddenAt }, Date.now());
+        hiddenAt = null;
         ref.current = next;
         setState(next);
         last = performance.now();
+        frame = requestAnimationFrame(loop);
       }
     };
-    window.addEventListener("visibilitychange", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("pagehide", saveNow);
     return () => {
       cancelAnimationFrame(frame);
-      window.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pagehide", saveNow);
     };
   }, []);

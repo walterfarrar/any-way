@@ -205,8 +205,6 @@ export interface GameState {
   stats: { resolved: number; automated: number; phaseResolved: number; trustEarned: number };
   /** Agent offers already seen on the Agent tab, as `id:level`. */
   agentSeen: string[];
-  /** Upgrade ids in the order they were first shown. New ones are appended. */
-  offerOrder: string[];
   /** Question titles already answered. Repeats are cheaper once answers are remembered. */
   remembered: string[];
   paperclips: number;
