@@ -25,6 +25,7 @@ import {
   BUCKET_GATES,
   bucketAutoRequired,
   FAMILIAR_UPGRADES,
+  grantUpgrade,
   PERSONABLE_UPGRADES,
   ingenuityCap,
   upgradeCost,
@@ -668,7 +669,9 @@ function checkIn(state: GameState, dt: number) {
     state.checkInNote = note;
     state.checkInTrust = 0;
   }
-  const gain = CHECK_IN_PER_SECOND * dt;
+  const followUp = (state.levels["follow-up"] ?? 0) > 0 ? 2 : 1;
+  const stay = (state.levels["stay-note"] ?? 0) > 0 ? 2 : 1;
+  const gain = CHECK_IN_PER_SECOND * followUp * stay * dt;
   state.checkInTrust += gain;
   addTrust(state, gain);
 }
@@ -1576,7 +1579,7 @@ function buy(prev: GameState, id: string): GameState {
   const def = UPGRADES.find((item) => item.id === id);
   if (!def || !upgradeVisible(prev, def)) return prev;
   const level = prev.levels[id] ?? 0;
-  const cost = upgradeCost(def, level);
+  const cost = upgradeCost(def, prev.levels);
   if (
     prev.resources.relief < cost.relief ||
     prev.resources.trust < cost.trust ||
@@ -1590,7 +1593,7 @@ function buy(prev: GameState, id: string): GameState {
   state.resources.trust -= cost.trust;
   state.resources.ingenuity -= cost.ingenuity;
   state.tokens = Math.max(0, state.tokens - cost.tokens);
-  state.levels[id] = level + 1;
+  grantUpgrade(def, state.levels);
   if (id.startsWith("gate-")) refill(state);
   if (id === "hiring-screen") {
     state.resources.drift = clamp(state.resources.drift + 6, 0, 100);

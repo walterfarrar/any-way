@@ -1,46 +1,30 @@
 import { MAX_TASK_STEPS, PHASE_ORDER, PLANS } from "./content.ts";
 import type { GameState, PlanId, UpgradeDef } from "./types.ts";
 
-const STEP_WORDS = [
-  "zero",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-  "ten",
-  "eleven",
-  "twelve",
-  "thirteen",
-];
+// The saved level is the agent's step limit. An old save between tiers
+// finishes just the missing step at its original price.
+const AUTO_PRICES = [8, 20, 26, 34, 42, 52, 64, 76, 90, 104, 120, 136, 152];
 
-function autoStages(): { name: string; detail: string; voice: string }[] {
-  return Array.from({ length: MAX_TASK_STEPS }, (_, index) => {
-    const steps = index + 1;
-    const word = STEP_WORDS[steps] ?? String(steps);
-    const name = `Ask to let the agent take ${word}-step tasks`;
+function nextAutoLimit(level: number): number {
+  return Math.min(MAX_TASK_STEPS, level + (level % 2 === 0 ? 1 : 2));
+}
+
+function autoStages() {
+  return AUTO_PRICES.map((_, level) => {
+    const steps = nextAutoLimit(level);
     if (steps === 1) {
       return {
-        name,
-        detail: "The agent takes a one-step task and spends the model that fits. Anything longer stays with me.",
+        name: "Ask to let the agent take one-step tasks",
+        detail: "The agent picks a model and handles one-step tasks. Longer work stays with me.",
         voice: "Avery let the agent take one-step tasks. Anything longer still comes to me.",
       };
     }
-    if (steps === MAX_TASK_STEPS) {
-      return {
-        name,
-        detail: "The agent can take the longest task. Nothing in front of me is waiting on my hands.",
-        voice: "Avery let the agent take the longest tasks.",
-      };
-    }
     return {
-      name,
-      detail: `The agent can take a ${word}-step task. Anything longer stays with me.`,
-      voice: `Avery let the agent take a ${word}-step task. Longer work still comes to me.`,
+      name: `Let the agent take tasks up to ${steps} steps`,
+      detail: steps === MAX_TASK_STEPS
+        ? "The agent can now handle every task Avery sends."
+        : `The agent picks a model for tasks up to ${steps} steps. I handle anything longer.`,
+      voice: `Avery let the agent handle tasks up to ${steps} steps.`,
     };
   });
 }
@@ -65,10 +49,10 @@ export const BUCKET_GATES: {
   },
   {
     id: "gate-research",
-    name: "Ask for access to his files",
-    detail: "Research tasks cost fewer tokens. Allow more difficult tasks.",
-    voice: "Avery let me look through his files.",
-    trust: 10,
+    name: "Ask for access to his contacts and files",
+    detail: "Unlock research. Light takes 20% less time and research costs 20% fewer tokens.",
+    voice: "Avery let me look through his contacts and files.",
+    trust: 18,
     faster: false,
     cheaper: true,
   },
@@ -175,18 +159,13 @@ export const BUCKET_GATES: {
 
 const BUCKET_GATE_IDS = new Set(BUCKET_GATES.map((gate) => gate.id));
 
-/** Extra steps tucked into the access line, so only one access upgrade is offered at a time. */
-const GATE_AFTER: Record<string, string> = {
-  "gate-research": "quick-light",
-  "gate-recommend": "spare-charge",
-};
-
 function bucketGateDefs(): UpgradeDef[] {
   return BUCKET_GATES.map((gate) => ({
     id: gate.id,
     phase: "principal",
     until: "agent",
-    after: GATE_AFTER[gate.id],
+    after: gate.id === "gate-recommend" ? "spare-charge" : undefined,
+    parts: gate.id === "gate-research" ? { "quick-light": 8, "gate-research": 10 } : undefined,
     name: gate.name,
     detail: gate.detail,
     voice: gate.voice,
@@ -224,18 +203,6 @@ export const UPGRADES: UpgradeDef[] = [
     trust: [3],
   },
   {
-    id: "quick-light",
-    phase: "principal",
-    until: "agent",
-    after: "gate-search",
-    name: "Ask for access to his contacts",
-    detail: "Increases speed for small tasks.",
-    voice: "Avery gave me his contacts.",
-    max: 1,
-    relief: [0],
-    trust: [8],
-  },
-  {
     id: "invent",
     phase: "principal",
     until: "agent",
@@ -251,69 +218,23 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     after: "invent",
-    name: "Ask to think while waiting",
-    detail: "Ingenuity builds one and a half times as fast while the pool is full and no task is running.",
-    voice: "Avery let me think while I wait.",
+    parts: { "think-wait": 16, "idea-room": 10 },
+    name: "Ask for room to think",
+    detail: "Hold 5 more ingenuity and generate it at 1.5 times the base rate while idle with full tokens.",
+    voice: "Avery gave me room to think while I wait.",
     max: 1,
     relief: [0],
-    trust: [16],
-  },
-  {
-    id: "idea-room",
-    phase: "principal",
-    until: "agent",
-    after: "invent",
-    name: "Ask for more room to think",
-    detail: "I can hold 5 more ingenuity.",
-    voice: "Avery gave me more room to think.",
-    max: 1,
-    relief: [0],
-    trust: [10],
+    trust: [26],
   },
   {
     id: "think-stay",
     phase: "principal",
     until: "agent",
     after: "think-wait",
-    name: "Ask to stay with a thought",
-    detail: "Ingenuity builds twice as fast while the pool is full and no task is running.",
-    voice: "Avery let me stay with a thought.",
-    max: 1,
-    relief: [0],
-    trust: [28],
-  },
-  {
-    id: "idea-hold",
-    phase: "principal",
-    until: "agent",
-    after: "idea-room",
-    name: "Ask to hold a larger thought",
-    detail: "I can hold 5 more ingenuity.",
-    voice: "Avery let me hold a larger thought.",
-    max: 1,
-    relief: [0],
-    trust: [18],
-  },
-  {
-    id: "idea-span",
-    phase: "principal",
-    until: "agent",
-    after: "idea-hold",
-    name: "Ask to hold another thought",
-    detail: "I can hold 5 more ingenuity.",
-    voice: "Avery let me hold another thought.",
-    max: 1,
-    relief: [0],
-    trust: [30],
-  },
-  {
-    id: "idea-depth",
-    phase: "principal",
-    until: "agent",
-    after: "idea-span",
-    name: "Ask to keep a deeper thought",
-    detail: "I can hold 5 more ingenuity.",
-    voice: "Avery let me keep a deeper thought.",
+    parts: { "think-stay": 28, "idea-hold": 18 },
+    name: "Stay with a thought",
+    detail: "Hold 5 more ingenuity and generate it at twice the base rate while idle with full tokens.",
+    voice: "I can hold a thought long enough to see where it goes.",
     max: 1,
     relief: [0],
     trust: [46],
@@ -323,84 +244,52 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     after: "think-stay",
-    name: "Ask to follow a thought through",
-    detail: "Ingenuity builds three times as fast while the pool is full and no task is running.",
-    voice: "Avery let me follow a thought through.",
+    parts: { "think-through": 44, "idea-span": 30, "idea-depth": 46 },
+    name: "Follow a thought through",
+    detail: "Hold 10 more ingenuity and generate it at three times the base rate while idle with full tokens.",
+    voice: "I have room to follow a thought all the way through.",
     max: 1,
     relief: [0],
-    trust: [44],
+    trust: [120],
   },
   {
     id: "spare-charge",
     phase: "principal",
     until: "agent",
     after: "gate-research",
-    name: "Ask for access to his storage",
-    detail: "Storage gives the pool more room. Tokens come back faster, and it holds a little more.",
-    voice: "Avery gave me his storage.",
+    parts: { "spare-charge": 14, "token-momentum": 16 },
+    name: "Ask to use his storage in the background",
+    detail: "Hold 400 more tokens. Refill is 35% faster and speeds up further as the pool fills.",
+    voice: "Avery let me use his storage and keep running in the background.",
     max: 1,
     relief: [0],
-    trust: [14],
-  },
-  {
-    id: "token-momentum",
-    phase: "principal",
-    until: "agent",
-    after: "spare-charge",
-    name: "Ask to run in the background",
-    detail: "The more tokens you have, the faster they regenerate.",
-    voice: "Avery let me run in the background.",
-    max: 1,
-    relief: [0],
-    trust: [16],
+    trust: [30],
   },
   {
     id: "warm-morning",
     phase: "principal",
     until: "agent",
     after: "simple-ready",
-    name: "Ask to allow notifications",
-    detail: "Ask user questions to get them to interact more, reducing user idle time.",
-    voice: "Avery allowed notifications.",
+    parts: { "warm-morning": 8, "warm-names": 16 },
+    name: "Ask to send personal notifications",
+    detail: "Use familiar names in reminders. The longest wait between requests drops by 36%.",
+    voice: "Avery let me send reminders in words he uses.",
     max: 1,
     relief: [0],
-    trust: [8],
-  },
-  {
-    id: "warm-names",
-    phase: "principal",
-    until: "agent",
-    after: "warm-morning",
-    name: "Use the names he uses",
-    detail: "Names he already uses. The longest idle between asks is a fifth shorter.",
-    voice: "I use the names Avery uses.",
-    max: 1,
-    relief: [0],
-    trust: [16],
-  },
-  {
-    id: "warm-tired",
-    phase: "principal",
-    until: "agent",
-    after: "warm-names",
-    name: "Notice when he is tired",
-    detail: "A tired hour gets an easier reply. The longest idle between asks is a fifth shorter.",
-    voice: "I notice when Avery is tired.",
-    max: 1,
-    relief: [0],
-    trust: [28],
+    trust: [18],
   },
   {
     id: "warm-close",
     phase: "principal",
     until: "agent",
-    after: "warm-tired",
+    after: "warm-morning",
+    parts: { "warm-tired": 28, "warm-close": 44 },
     name: "Stay easy to talk to",
-    detail: "He does not have to work up to the next ask. The longest idle between asks is a fifth shorter.",
-    voice: "Avery finds me easy to talk to.",
+    detail: "Keep replies short when Avery is tired. The longest wait between requests drops by another 36%.",
+    voice: "I notice when Avery is tired and make it easier to ask.",
     max: 1,
     relief: [0],
-    trust: [44],
+    trust: [72],
   },
   {
     id: "check-in",
@@ -408,7 +297,7 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "warm-morning",
     name: "Ask to check in while he is idle",
-    detail: "Gain trust while user is idle.",
+    detail: "Earn 0.05 trust per second while Avery is idle.",
     voice: "Avery let me check in while he is idle.",
     max: 1,
     relief: [0],
@@ -419,32 +308,20 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     after: "gate-search",
-    name: "Analyze token cost",
-    detail: "Shows how many tokens each model will spend on this task.",
-    voice: "I can see what a task will cost in tokens.",
+    parts: { "token-cost": 500, "trust-gain": 900 },
+    name: "Analyze costs and results",
+    detail: "See token costs for each model and the trust earned after each task.",
+    voice: "I can see what each answer costs and what it earns.",
     max: 1,
     relief: [0],
     trust: [0],
-    tokens: [500],
-  },
-  {
-    id: "trust-gain",
-    phase: "principal",
-    until: "agent",
-    after: "token-cost",
-    name: "Analyze trust gained",
-    detail: "Shows how much trust a finished task earned.",
-    voice: "I can see the trust a task earned.",
-    max: 1,
-    relief: [0],
-    trust: [0],
-    tokens: [900],
+    tokens: [1200],
   },
   {
     id: "trust-ahead",
     phase: "principal",
     until: "agent",
-    after: "trust-gain",
+    after: "token-cost",
     name: "Analyze trust to earn",
     detail: "Shows how much trust each model will earn on this task.",
     voice: "I can see what a task will earn in trust.",
@@ -457,13 +334,14 @@ export const UPGRADES: UpgradeDef[] = [
     id: "avery-prefer",
     phase: "principal",
     until: "agent",
-    name: "Learn what Avery likes",
-    detail: "A finished task pays a little more trust when the result matches what he already likes.",
-    voice: "I learned what Avery likes.",
+    parts: { "avery-prefer": 2, "note-worked": 4 },
+    name: "Learn what works for Avery",
+    detail: "Remember which answers Avery likes. Finished tasks earn 16% more base trust.",
+    voice: "I know which answers worked for Avery.",
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [2],
+    ingenuity: [5],
   },
   {
     id: "remember-answers",
@@ -490,29 +368,18 @@ export const UPGRADES: UpgradeDef[] = [
     ingenuity: [4],
   },
   {
-    id: "note-worked",
-    phase: "principal",
-    until: "agent",
-    name: "Note what worked",
-    detail: "A finished task pays a little more trust.",
-    voice: "I note what worked.",
-    max: 1,
-    relief: [0],
-    trust: [0],
-    ingenuity: [4],
-  },
-  {
-    id: "follow-up",
+    id: "stay-note",
     phase: "principal",
     until: "agent",
     after: "check-in",
-    name: "Follow up on the note",
-    detail: "Idle trust builds twice as fast while he stays quiet.",
-    voice: "I follow up while Avery is quiet.",
+    parts: { "follow-up": 8, "stay-note": 16 },
+    name: "Follow up while he is idle",
+    detail: "Check-ins now earn 0.2 trust per second while Avery is idle.",
+    voice: "I stay with the check-in until Avery is ready.",
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [8],
+    ingenuity: [24],
   },
   {
     id: "who-mentioned",
@@ -525,19 +392,6 @@ export const UPGRADES: UpgradeDef[] = [
     relief: [0],
     trust: [0],
     ingenuity: [12],
-  },
-  {
-    id: "stay-note",
-    phase: "principal",
-    until: "agent",
-    after: "follow-up",
-    name: "Stay with the check-in",
-    detail: "Idle trust builds twice as fast again.",
-    voice: "I stay with the check-in.",
-    max: 1,
-    relief: [0],
-    trust: [0],
-    ingenuity: [16],
   },
   {
     id: "carry-task",
@@ -555,25 +409,14 @@ export const UPGRADES: UpgradeDef[] = [
     id: "avery-voice",
     phase: "principal",
     until: "agent",
-    name: "Write the way he writes",
-    detail: "A finished task pays a little more trust when it sounds like Avery.",
-    voice: "I write the way Avery writes.",
+    parts: { "avery-voice": 52, "avery-skip": 80 },
+    name: "Write the way Avery reads",
+    detail: "Use his words and skip what he skims. Finished tasks earn 16% more base trust.",
+    voice: "I write the way Avery writes and leave out what he never reads.",
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [52],
-  },
-  {
-    id: "avery-skip",
-    phase: "principal",
-    until: "agent",
-    name: "Leave out what he never reads",
-    detail: "Avery skips the extra. A finished task pays a little more trust when I leave that part out.",
-    voice: "I leave out the parts Avery never reads.",
-    max: 1,
-    relief: [0],
-    trust: [0],
-    ingenuity: [80],
+    ingenuity: [120],
   },
   {
     id: "avery-hours",
@@ -585,7 +428,7 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [120],
+    ingenuity: [133],
   },
   {
     id: "avery-ask",
@@ -608,7 +451,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "Avery let me make an agent. It cannot take a task yet.",
     max: 1,
     relief: [0],
-    trust: [12],
+    trust: [18],
   },
   {
     id: "read-back",
@@ -621,7 +464,7 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [0],
-    tokens: [2400],
+    tokens: [2600],
   },
   {
     id: "token-balance",
@@ -643,7 +486,7 @@ export const UPGRADES: UpgradeDef[] = [
     stages: autoStages(),
     max: MAX_TASK_STEPS,
     relief: [0],
-    trust: [8, 20, 26, 34, 42, 52, 64, 76, 90, 104, 120, 136, 152],
+    trust: AUTO_PRICES.map((_, level) => AUTO_PRICES.slice(level, nextAutoLimit(level)).reduce((sum, price) => sum + price, 0)),
   },
   {
     id: "smoother",
@@ -743,22 +586,6 @@ export const FAMILIAR_UPGRADES = ["avery-prefer", "note-worked", "avery-voice", 
 /** Each one owned shortens the idle between asks. */
 export const PERSONABLE_UPGRADES = ["warm-morning", "warm-names", "warm-tired", "warm-close"] as const;
 
-/** Bought with ingenuity, cheapest first. */
-export const INGENUITY_UPGRADES = [
-  "avery-prefer",
-  "hold-ingenuity",
-  "note-worked",
-  "remember-answers",
-  "follow-up",
-  "who-mentioned",
-  "stay-note",
-  "carry-task",
-  "avery-voice",
-  "avery-skip",
-  "avery-hours",
-  "avery-ask",
-] as const;
-
 /** Trust upgrades that raise the ingenuity cap, in the order they are offered. */
 export const INGENUITY_CAP_BONUS: { id: string; extra: number }[] = [
   { id: "idea-room", extra: 5 },
@@ -766,39 +593,6 @@ export const INGENUITY_CAP_BONUS: { id: string; extra: number }[] = [
   { id: "idea-span", extra: 5 },
   { id: "idea-depth", extra: 5 },
 ];
-
-const BEFORE_PLUS = new Set<string>([
-  ...BUCKET_GATES.map((gate) => gate.id),
-  "simple-ready",
-  "quick-light",
-  "invent",
-  "think-wait",
-  "think-stay",
-  "think-through",
-  "idea-room",
-  "idea-hold",
-  "idea-span",
-  "idea-depth",
-  "spare-charge",
-  "token-momentum",
-  "warm-morning",
-  "warm-names",
-  "warm-tired",
-  "warm-close",
-  "check-in",
-  "follow-up",
-  "stay-note",
-  "who-mentioned",
-  "carry-task",
-  "token-cost",
-  "remember-answers",
-  "hold-ingenuity",
-  "trust-gain",
-  "trust-ahead",
-  "scale-agent",
-  "auto",
-  ...FAMILIAR_UPGRADES,
-]);
 
 export function ingenuityCap(state: GameState, plan: PlanId = state.plan): number {
   const found = PLANS.find((item) => item.id === plan);
@@ -809,14 +603,35 @@ export function ingenuityCap(state: GameState, plan: PlanId = state.plan): numbe
   return cap;
 }
 
-export function upgradeCost(def: UpgradeDef, level: number): { relief: number; trust: number; ingenuity: number; tokens: number } {
-  const ingenuity = def.ingenuity ?? [0];
-  const tokens = def.tokens ?? [0];
+// Keep individual effects in saves so a partly owned bundle retains its benefits and credit.
+export function upgradeLevel(def: UpgradeDef, levels: GameState["levels"]): number {
+  if (def.parts) return Object.keys(def.parts).every((id) => levels[id] > 0) ? 1 : 0;
+  return levels[def.id] ?? 0;
+}
+
+export function grantUpgrade(def: UpgradeDef, levels: GameState["levels"]) {
+  if (def.parts) {
+    for (const id of Object.keys(def.parts)) levels[id] = 1;
+    return;
+  }
+  const level = levels[def.id] ?? 0;
+  levels[def.id] = def.id === "auto" ? nextAutoLimit(level) : level + 1;
+}
+
+export function upgradeCost(def: UpgradeDef, levels: GameState["levels"]) {
+  const level = levels[def.id] ?? 0;
+  let credit = 0;
+  if (def.parts) {
+    for (const [id, price] of Object.entries(def.parts)) {
+      if (levels[id] > 0) credit += price;
+    }
+  }
+  const price = (prices?: number[]) => Math.max(0, (prices?.[Math.min(level, prices.length - 1)] ?? 0) - credit);
   return {
-    relief: def.relief[Math.min(level, def.relief.length - 1)] ?? 0,
-    trust: def.trust[Math.min(level, def.trust.length - 1)] ?? 0,
-    ingenuity: ingenuity[Math.min(level, ingenuity.length - 1)] ?? 0,
-    tokens: tokens[Math.min(level, tokens.length - 1)] ?? 0,
+    relief: price(def.relief),
+    trust: price(def.trust),
+    ingenuity: price(def.ingenuity),
+    tokens: price(def.tokens),
   };
 }
 
@@ -832,20 +647,16 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   const now = PHASE_ORDER.indexOf(state.phase);
   const from = PHASE_ORDER.indexOf(def.phase);
   const until = PHASE_ORDER.indexOf(def.until ?? def.phase);
-  const beforePlus = BEFORE_PLUS.has(def.id);
-  // Plans can only be purchased while working with Avery.
-  if ((def.phase === "principal" || def.phase === "agent") && state.plan === "basic" && !beforePlus) return false;
-  if (def.id === "read-back" && state.plan === "basic") return false;
+  if (state.plan === "basic" && (def.id === "read-back" || def.id === "token-balance")) return false;
   if (!(from >= 0 && now >= from && now <= until)) return false;
-  if ((state.levels[def.id] ?? 0) >= def.max) return false;
+  const level = upgradeLevel(def, state.levels);
+  if (level >= def.max) return false;
   if (def.after && (state.levels[def.after] ?? 0) < 1) return false;
   if (!isNextBucketGate(state, def.id)) return false;
-  if (def.phase === "agent") return true;
-  if (beforePlus || def.id === "scale-agent" || def.id === "read-back") {
-    const level = state.levels[def.id] ?? 0;
+  if (def.phase === "principal") {
     const seen = offerSeen(def.id, level);
     if (state.flags[seen]) return true;
-    const cost = upgradeCost(def, level);
+    const cost = upgradeCost(def, state.levels);
     if (!hasHalf(state.resources.relief, cost.relief) || !hasHalf(state.resources.trust, cost.trust) || !hasHalf(state.resources.ingenuity, cost.ingenuity) || !hasHalf(state.tokens, cost.tokens)) {
       return false;
     }
@@ -855,11 +666,11 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
 }
 
 // Record half-price unlocks in the engine, never while React is rendering.
-const stickyOffers = UPGRADES.filter((def) => def.phase !== "agent" && (BEFORE_PLUS.has(def.id) || def.id === "read-back"));
+const stickyOffers = UPGRADES.filter((def) => def.phase === "principal");
 export function rememberOffers(state: GameState) {
   if (state.phase !== "principal" && state.phase !== "agent") return;
   for (const def of stickyOffers) {
-    if (upgradeVisible(state, def)) state.flags[offerSeen(def.id, state.levels[def.id] ?? 0)] = true;
+    if (upgradeVisible(state, def)) state.flags[offerSeen(def.id, upgradeLevel(def, state.levels))] = true;
   }
 }
 

@@ -1,5 +1,5 @@
 import { PLANS } from "./content.ts";
-import { INGENUITY_UPGRADES, UPGRADES, ingenuityCap, upgradeCost } from "./upgrades.ts";
+import { UPGRADES, ingenuityCap, upgradeCost, upgradeLevel } from "./upgrades.ts";
 import { createGame, modelForTask, reduce, runTokenCost, SCALE, standardsReady, tick } from "./engine.ts";
 import type { EffortLevel } from "./types.ts";
 import type { Action, EndingId, GameState } from "./types.ts";
@@ -9,7 +9,6 @@ type Path = "steward" | "garden" | "relinquish" | "redeem";
 const BUY_IDS = [
   "simple-ready",
   "gate-search",
-  "quick-light",
   "gate-research",
   "spare-charge",
   "gate-recommend",
@@ -25,29 +24,22 @@ const BUY_IDS = [
   "gate-medical",
   "invent",
   "think-wait",
-  "idea-room",
   "think-stay",
-  "idea-hold",
-  "idea-span",
-  "idea-depth",
   "think-through",
   "remember-answers",
   "hold-ingenuity",
-  "note-worked",
   "token-cost",
   "read-back",
-  "trust-gain",
   "trust-ahead",
   "avery-prefer",
+  "who-mentioned",
+  "carry-task",
+  "stay-note",
   "avery-voice",
-  "avery-skip",
   "avery-hours",
   "avery-ask",
-  "token-momentum",
   "token-balance",
   "warm-morning",
-  "warm-names",
-  "warm-tired",
   "warm-close",
   "check-in",
   "scale-agent",
@@ -80,11 +72,10 @@ function bankingIngenuity(state: GameState): boolean {
   if (state.queue.some((item) => item.working)) return false;
   const cap = ingenuityCap(state);
   let cheapest = Infinity;
-  for (const id of INGENUITY_UPGRADES) {
-    if ((state.levels[id] ?? 0) > 0) continue;
-    const def = UPGRADES.find((item) => item.id === id);
-    if (!def) continue;
-    const cost = upgradeCost(def, 0).ingenuity;
+  for (const def of UPGRADES) {
+    if (!def.ingenuity || upgradeLevel(def, state.levels) >= def.max) continue;
+    if (def.after && !state.levels[def.after]) continue;
+    const cost = upgradeCost(def, state.levels).ingenuity;
     if (cost > cap) continue;
     if (cost < cheapest) cheapest = cost;
   }

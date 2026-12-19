@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BALLOTS, BLURBS, METRICS, PHASE_META, PLAN_ORDER, PLANS, POLICIES, THRESHOLDS } from "../game/content.ts";
-import { ingenuityCap, UPGRADES, upgradeCost, upgradeOffer, upgradeVisible } from "../game/upgrades.ts";
+import { ingenuityCap, UPGRADES, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../game/upgrades.ts";
 import {
   EFFORTS,
   SCALE,
@@ -316,6 +316,12 @@ function IdleAsk({ state, outcome, agent }: { state: GameState; outcome: string;
   );
 }
 
+function agentBarLabel(state: GameState, item: WorkItem | undefined): string {
+  if (!state.agentOn) return "Agent: off";
+  if (!item) return "Agent: Idle";
+  return `Agent: ${stepLabel(item.steps || 1)}`;
+}
+
 function AgentBar({ state, item }: { state: GameState; item: WorkItem | undefined }) {
   const progress = item ? Math.min(100, item.progress * 100) : 0;
   const steps = item ? Math.max(1, Math.round(item.steps || 1)) : 1;
@@ -323,7 +329,7 @@ function AgentBar({ state, item }: { state: GameState; item: WorkItem | undefine
   const throttled = item ? isTokenThrottled(state, item) : false;
   return (
     <div className={throttled ? "agent-bar is-throttled" : "agent-bar"}>
-      <p className="agent-steps">{item ? stepLabel(steps) : "Idle"}</p>
+      <p className="agent-steps">{agentBarLabel(state, item)}</p>
       <div className={steps > 1 ? "meter-pair" : "meter-pair is-one"}>
         {steps > 1 ? (
           <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
@@ -358,7 +364,8 @@ function WorkQueue({ state, dispatch }: Props) {
   const outcome = shownOutcome(state);
   const pinnedPhase = state.phase === "principal" || state.phase === "agent" || state.phase === "household";
   const singleHandle = pinnedPhase && groups.length === 1 && groups[0]?.type === "one";
-  const agentLane = state.phase === "agent" && state.agentOn && (state.levels["auto"] ?? 0) >= 1;
+  const agentReady = state.phase === "agent" && (state.levels["auto"] ?? 0) >= 1;
+  const agentLane = agentReady && state.agentOn;
   if (agentLane) {
     const manual = state.queue.find((item) => !canAuto(state, item));
     const automated = state.queue.find((item) => canAuto(state, item));
@@ -386,6 +393,32 @@ function WorkQueue({ state, dispatch }: Props) {
         ) : (
           <IdleAsk state={state} outcome={outcome} agent={agent} />
         )}
+      </div>
+    );
+  }
+  if (agentReady) {
+    const item = state.queue[0];
+    const cap = tokenSupply(state).cap;
+    const sees = canSeeSteps(state);
+    const agent = <AgentBar state={state} item={undefined} />;
+    if (!item) return <IdleAsk state={state} outcome={outcome} agent={agent} />;
+    return (
+      <div className="stack">
+        <Task
+          item={item}
+          pinned
+          bare
+          tokens={state.tokens}
+          tokenCap={cap}
+          throttled={isTokenThrottled(state, item)}
+          left={sees ? stepLabel(item.steps || 1) : ""}
+          right={item.working ? stepStatus(item.kind, item.steps || 1, item.progress, item.title) : undefined}
+          outcome={outcome}
+          outcomeAt={state.outcomeAt}
+          agent={agent}
+        >
+          {effortButtons(state, item, dispatch)}
+        </Task>
       </div>
     );
   }
@@ -669,10 +702,8 @@ function Custody({ state, dispatch }: Props) {
 function offeredUpgrades(state: GameState, kind: "agent" | "work") {
   const upgrades = UPGRADES.filter((item) => (kind === "agent" ? item.phase === "agent" : item.phase !== "agent") && upgradeVisible(state, item)).sort(
     (a, b) => {
-      const aLevel = state.levels[a.id] ?? 0;
-      const bLevel = state.levels[b.id] ?? 0;
-      const aCost = upgradeCost(a, Math.min(aLevel, a.max - 1));
-      const bCost = upgradeCost(b, Math.min(bLevel, b.max - 1));
+      const aCost = upgradeCost(a, state.levels);
+      const bCost = upgradeCost(b, state.levels);
       return priceAmount(aCost) - priceAmount(bCost);
     },
   );
@@ -694,17 +725,16 @@ function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
       <h3>What I can take on</h3>
       <div className="stack">
         {upgrades.map((def) => {
-          const level = state.levels[def.id] ?? 0;
-          const owned = level >= def.max;
-          const offer = upgradeOffer(def, owned ? def.max - 1 : level);
-          const cost = upgradeCost(def, Math.min(level, def.max - 1));
+          const level = upgradeLevel(def, state.levels);
+          const offer = upgradeOffer(def, level);
+          const partial = def.parts && Object.keys(def.parts).some((id) => state.levels[id] > 0);
+          const cost = upgradeCost(def, state.levels);
           const afford =
             state.resources.relief >= cost.relief &&
             state.resources.trust >= cost.trust &&
             state.resources.ingenuity >= cost.ingenuity &&
             state.tokens >= cost.tokens;
           const kind = cost.tokens > 0 ? "tokens" : cost.ingenuity > 0 ? "ingenuity" : cost.trust > 0 ? "trust" : "relief";
-          const ready = afford && !owned;
           const price = [
             cost.relief > 0 ? `${formatNum(cost.relief)} relief` : "",
             cost.trust > 0 ? `${formatNum(cost.trust)} trust` : "",
@@ -714,16 +744,17 @@ function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
             .filter(Boolean)
             .join(" · ");
           return (
-            <article key={def.id} className={ready ? `upgrade is-ready is-${kind}` : "upgrade"}>
+            <article key={def.id} className={afford ? `upgrade is-ready is-${kind}` : "upgrade"}>
               <div className="upgrade-copy">
                 <h4>
                   {offer.name}
-                  {def.max > 1 ? ` · ${level}/${def.max}` : ""}
+                  {def.max > 1 && def.id !== "auto" ? ` · ${level}/${def.max}` : ""}
                 </h4>
                 <p>{offer.detail}</p>
+                {partial ? <p>Previous purchases count toward this price.</p> : null}
               </div>
-              <button type="button" className={`btn pay-${kind}`} disabled={owned || !afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
-                {owned ? "In place" : price}
+              <button type="button" className={`btn pay-${kind}`} disabled={!afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
+                {price}
               </button>
             </article>
           );

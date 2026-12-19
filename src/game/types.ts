@@ -128,6 +128,8 @@ export interface UpgradeDef {
   detail: string;
   voice: string;
   stages?: UpgradeStage[];
+  /** One-time effects granted together, with their original prices for partial saves. */
+  parts?: Record<string, number>;
   max: number;
   relief: number[];
   trust: number[];
