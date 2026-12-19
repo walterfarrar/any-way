@@ -83,6 +83,8 @@ function hydrate(raw: Partial<GameState> | null): GameState {
       ? raw.lastOutcome.filter((line) => line && typeof line.label === "string" && typeof line.amount === "number")
       : null,
     outcomeAt: typeof raw.outcomeAt === "number" ? raw.outcomeAt : 0,
+    autoAfter: typeof raw.autoAfter === "number" ? raw.autoAfter : 0,
+    outcomeAuto: raw.outcomeAuto === true,
     v: 1,
   };
 }

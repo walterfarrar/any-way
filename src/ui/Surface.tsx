@@ -63,7 +63,7 @@ function groupQueue(queue: WorkItem[]) {
 }
 
 function shownQueue(state: GameState): WorkItem[] {
-  if (state.phase === "principal" || state.phase === "agent") return state.queue.slice(0, 1);
+  if (state.phase === "principal" || state.phase === "agent") return state.queue;
   if (state.phase === "household") {
     const first = state.queue[0];
     if (!first) return [];
@@ -338,6 +338,64 @@ function WorkQueue({ state, dispatch }: Props) {
   const outcome = shownOutcome(state);
   const pinnedPhase = state.phase === "principal" || state.phase === "agent" || state.phase === "household";
   const singleHandle = pinnedPhase && groups.length === 1 && groups[0]?.type === "one";
+  const agentLane = state.phase === "agent" && state.agentOn && (state.levels["auto"] ?? 0) >= 1;
+  if (agentLane) {
+    const manual = state.queue.find((item) => !canAuto(state, item));
+    const automated = state.queue.find((item) => canAuto(state, item));
+    const manualOutcome = state.outcomeAuto ? "" : outcome;
+    const autoOutcome = state.outcomeAuto ? outcome : "";
+    const cap = tokenSupply(state).cap;
+    const sees = canSeeSteps(state);
+    return (
+      <div className="stack">
+        {manual ? (
+          <Task
+            item={manual}
+            pinned
+            bare
+            tokens={state.tokens}
+            tokenCap={cap}
+            throttled={isTokenThrottled(state, manual)}
+            left={sees ? stepLabel(manual.steps || 1) : ""}
+            right={manual.working ? stepStatus(manual.kind, manual.steps || 1, manual.progress, manual.title) : undefined}
+            outcome={manualOutcome}
+            outcomeAt={state.outcomeAt}
+          >
+            {effortButtons(state, manual, dispatch)}
+          </Task>
+        ) : (
+          <IdleAsk state={state} outcome={manualOutcome} />
+        )}
+        {automated ? (
+          <Task
+            item={automated}
+            pinned
+            bare
+            note="The agent has this."
+            tokens={state.tokens}
+            tokenCap={cap}
+            throttled={isTokenThrottled(state, automated)}
+            left={sees ? stepLabel(automated.steps || 1) : ""}
+            right={automated.working ? stepStatus(automated.kind, automated.steps || 1, automated.progress, automated.title) : "The agent has this."}
+            outcome={autoOutcome}
+            outcomeAt={state.outcomeAt}
+          >
+            {null}
+          </Task>
+        ) : (
+          <article className="card is-handle is-idle">
+            <div className="task-copy">
+              <h3>Agent</h3>
+            </div>
+            <div className="handle-foot">
+              <OutcomeLine text={autoOutcome} at={state.outcomeAt} reserve />
+              <p className="idle-note">The agent is between tasks.</p>
+            </div>
+          </article>
+        )}
+      </div>
+    );
+  }
   if (groups.length === 0) {
     if (state.phase === "principal" || state.phase === "agent") return <IdleAsk state={state} outcome={outcome} />;
     return (

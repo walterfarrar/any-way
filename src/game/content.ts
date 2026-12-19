@@ -835,11 +835,11 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     after: "invent",
     name: "Ask to make an agent",
-    detail: "Still one task. I make an agent that can be taught to hold it, and to take the next one.",
-    voice: "Avery let me make an agent. It cannot take the task yet.",
+    detail: "I make an agent that can be taught to take the tasks it has learned. Anything longer stays with me.",
+    voice: "Avery let me make an agent. It cannot take a task yet.",
     max: 1,
     relief: [0],
-    trust: [20],
+    trust: [12],
   },
   {
     id: "read-back",
@@ -874,7 +874,7 @@ export const UPGRADES: UpgradeDef[] = [
     stages: autoStages(),
     max: MAX_TASK_STEPS,
     relief: [0],
-    trust: [16, 20, 26, 34, 42, 52, 64, 76, 90, 104, 120, 136, 152],
+    trust: [8, 20, 26, 34, 42, 52, 64, 76, 90, 104, 120, 136, 152],
   },
   {
     id: "smoother",
@@ -1026,6 +1026,8 @@ const BEFORE_PLUS = new Set<string>([
   "hold-ingenuity",
   "trust-gain",
   "trust-ahead",
+  "scale-agent",
+  "auto",
   ...FAMILIAR_UPGRADES,
 ]);
 

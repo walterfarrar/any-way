@@ -226,6 +226,10 @@ export interface GameState {
   lastOutcome: { label: string; amount: number }[] | null;
   /** When the current outcome line was shown. It fades after a few seconds. */
   outcomeAt: number;
+  /** Elapsed time when the agent may take the next automated task. */
+  autoAfter: number;
+  /** The outcome line belongs to a task the agent finished. */
+  outcomeAuto: boolean;
 }
 
 export type Action =

@@ -226,9 +226,12 @@ function play(path: Path): GameState {
       state = tick(state, 0.5);
       continue;
     }
-    const item = state.queue[0];
-    const agentOwns =
-      state.phase === "agent" && item != null && (state.levels["auto"] ?? 0) >= (item.steps || item.difficulty || 1);
+    const item =
+      state.queue.find(
+        (entry) =>
+          !(state.phase === "agent" && state.agentOn && (state.levels["auto"] ?? 0) >= (entry.steps || entry.difficulty || 1)),
+      ) ?? null;
+    const agentOwns = false;
     if (item && !agentOwns) {
       if (item.pairId != null && path !== "garden") {
         state = act(state, { type: "ask-pair", pairId: item.pairId });

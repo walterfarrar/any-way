@@ -114,6 +114,8 @@ export function createGame(): GameState {
     agentOn: false,
     lastOutcome: null,
     outcomeAt: 0,
+    autoAfter: 0,
+    outcomeAuto: false,
     legitimacy: 0,
     choices: { office: null, veto: null, ballot: null },
     awaySummary: null,
@@ -663,7 +665,9 @@ const CHECK_INS = [
 function checkIn(state: GameState, dt: number) {
   if (state.phase !== "principal" && state.phase !== "agent") return;
   if ((state.levels["check-in"] ?? 0) < 1) return;
-  if (dt <= 0 || state.queue.length > 0 || askIsDue(state)) return;
+  if (dt <= 0 || askIsDue(state)) return;
+  if (state.queue.some((item) => !canAuto(state, item))) return;
+  if (state.autoAfter > 0 && state.elapsed < state.autoAfter) return;
   if (!state.checkInNote) {
     const note = CHECK_INS[Math.floor(Math.random() * CHECK_INS.length)] ?? CHECK_INS[0];
     state.checkInNote = note;
@@ -823,11 +827,77 @@ function trimHousehold(state: GameState) {
   state.queue = first.pairId == null ? [first] : state.queue.filter((item) => item.pairId === first.pairId);
 }
 
+function agentTaking(state: GameState): boolean {
+  return state.phase === "agent" && state.agentOn && (state.levels["auto"] ?? 0) >= 1;
+}
+
+function trimAgentQueue(state: GameState) {
+  const kept: WorkItem[] = [];
+  let manual = false;
+  let automated = false;
+  for (const item of state.queue) {
+    if (canAuto(state, item)) {
+      if (automated) continue;
+      automated = true;
+      kept.push(item);
+    } else {
+      if (manual) continue;
+      manual = true;
+      kept.push(item);
+    }
+  }
+  state.queue = kept;
+}
+
+function drawTask(state: GameState) {
+  if (!pullScript(state)) spawnRandom(state);
+}
+
+/** Draw until the manual slot has a task the agent cannot take. Auto tasks found along the way fill the agent slot. */
+function fillManual(state: GameState) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    if (state.queue.some((item) => !canAuto(state, item))) return;
+    const before = state.queue.length;
+    drawTask(state);
+    const added = state.queue[state.queue.length - 1];
+    if (!added || state.queue.length === before) return;
+    if (!canAuto(state, added)) return;
+    const autos = state.queue.filter((item) => canAuto(state, item));
+    if (autos.length > 1 || state.elapsed + 1e-4 < (state.autoAfter || 0)) {
+      state.queue = state.queue.filter((item) => item.id !== added.id);
+    }
+  }
+}
+
+/** Draw until the agent has a task it can take. A task it cannot take fills the manual slot if that slot is empty. */
+function fillAuto(state: GameState) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    if (state.queue.some((item) => canAuto(state, item))) return;
+    const before = state.queue.length;
+    drawTask(state);
+    const added = state.queue[state.queue.length - 1];
+    if (!added || state.queue.length === before) return;
+    if (canAuto(state, added)) return;
+    const manuals = state.queue.filter((item) => !canAuto(state, item));
+    if (manuals.length > 1) state.queue = state.queue.filter((item) => item.id !== added.id);
+  }
+}
+
 function refill(state: GameState) {
   if (state.phase === "principal" || state.phase === "agent") {
-    if (state.queue[0] && !isCurrentHandleTask(state.queue[0].title)) state.queue = [];
-    if (state.queue.length > 1) state.queue = state.queue.slice(0, 1);
-    if (state.queue.length === 0 && askIsDue(state) && !pullScript(state)) spawnRandom(state);
+    state.queue = state.queue.filter((item) => item.working || isCurrentHandleTask(item.title));
+    if (!agentTaking(state)) {
+      if (state.queue.length > 1) {
+        const working = state.queue.find((item) => item.working);
+        state.queue = working ? [working, ...state.queue.filter((item) => item.id !== working.id)].slice(0, 1) : state.queue.slice(0, 1);
+      }
+      if (state.queue.length === 0 && askIsDue(state) && !pullScript(state)) spawnRandom(state);
+      return;
+    }
+    trimAgentQueue(state);
+    if (!state.queue.some((item) => !canAuto(state, item)) && askIsDue(state)) fillManual(state);
+    if (!state.queue.some((item) => canAuto(state, item)) && state.elapsed + 1e-4 >= (state.autoAfter || 0)) fillAuto(state);
+    trimAgentQueue(state);
     return;
   }
   if (state.phase === "household") {
@@ -903,6 +973,7 @@ function noteOutcome(state: GameState, before: GameState["resources"]) {
   add("Dependence", state.resources.dependence, before.dependence, 0.25);
   state.lastOutcome = lines.length > 0 ? lines : null;
   state.outcomeAt = state.lastOutcome ? Date.now() : 0;
+  state.outcomeAuto = false;
 }
 
 function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "careful") {
@@ -953,7 +1024,14 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
     sayOnce(state, `voice:${item.kind}`, item.voice);
   }
   noteOutcome(state, before);
-  beginIdle(state);
+  if (mode === "auto") {
+    state.outcomeAuto = true;
+    state.autoAfter = state.elapsed + 4 + Math.random() * 12;
+    state.checkInNote = "";
+    state.checkInTrust = 0;
+  } else {
+    beginIdle(state);
+  }
   refill(state);
 }
 
