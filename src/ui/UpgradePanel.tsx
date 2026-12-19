@@ -159,7 +159,7 @@ export function UpgradePanel({ state, dispatch }: Props) {
               }}
             >
               {name}
-              {count > 0 && <span className={badge}>{fresh ? unseen.length : count}</span>}
+              {count > 0 && <span className={badge}>{count}</span>}
             </button>
           );
         })}
