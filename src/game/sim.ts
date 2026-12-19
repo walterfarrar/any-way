@@ -1,5 +1,5 @@
 import { PLANS } from "./content.ts";
-import { UPGRADES, ingenuityCap, upgradeCost, upgradeLevel } from "./upgrades.ts";
+import { INGENUITY_UPGRADES, UPGRADES, ingenuityCap, upgradeCost, upgradeLevel } from "./upgrades.ts";
 import { createGame, modelForTask, reduce, runTokenCost, SCALE, standardsReady, tick } from "./engine.ts";
 import type { EffortLevel } from "./types.ts";
 import type { Action, EndingId, GameState } from "./types.ts";
@@ -26,8 +26,8 @@ const BUY_IDS = [
   "think-wait",
   "think-stay",
   "think-through",
-  "remember-answers",
   "hold-ingenuity",
+  "remember-answers",
   "token-cost",
   "read-back",
   "trust-ahead",
@@ -75,6 +75,8 @@ function bankingIngenuity(state: GameState): boolean {
   for (const def of UPGRADES) {
     if (!def.ingenuity || upgradeLevel(def, state.levels) >= def.max) continue;
     if (def.after && !state.levels[def.after]) continue;
+    const ingenuityIndex = INGENUITY_UPGRADES.indexOf(def.id as (typeof INGENUITY_UPGRADES)[number]);
+    if (ingenuityIndex > 0 && !state.levels[INGENUITY_UPGRADES[ingenuityIndex - 1]]) continue;
     const cost = upgradeCost(def, state.levels).ingenuity;
     if (cost > cap) continue;
     if (cost < cheapest) cheapest = cost;

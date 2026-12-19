@@ -578,6 +578,19 @@ export const UPGRADES: UpgradeDef[] = [
   },
 ];
 
+/** Ingenuity upgrades appear one at a time, cheapest first. */
+export const INGENUITY_UPGRADES = [
+  "hold-ingenuity",
+  "avery-prefer",
+  "remember-answers",
+  "who-mentioned",
+  "carry-task",
+  "stay-note",
+  "avery-voice",
+  "avery-hours",
+  "avery-ask",
+] as const;
+
 /** Each one owned adds a small slice to trust from a finished task. */
 export const FAMILIAR_UPGRADES = ["avery-prefer", "note-worked", "avery-voice", "avery-skip", "avery-hours", "avery-ask"] as const;
 
@@ -650,6 +663,11 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   const level = upgradeLevel(def, state.levels);
   if (level >= def.max) return false;
   if (def.after && (state.levels[def.after] ?? 0) < 1) return false;
+  const ingenuityIndex = INGENUITY_UPGRADES.indexOf(def.id as (typeof INGENUITY_UPGRADES)[number]);
+  if (ingenuityIndex > 0) {
+    const previous = UPGRADES.find((item) => item.id === INGENUITY_UPGRADES[ingenuityIndex - 1]);
+    if (!previous || upgradeLevel(previous, state.levels) < previous.max) return false;
+  }
   if (!isNextBucketGate(state, def.id)) return false;
   if (def.phase === "principal") {
     const seen = offerSeen(def.id, level);

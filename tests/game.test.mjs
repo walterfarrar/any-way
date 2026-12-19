@@ -148,9 +148,23 @@ test("Basic can afford both analysis effects and the first familiarity bundle", 
   const analyzed = reduce(state, { type: "buy", id: "token-cost" });
   assert.equal(analyzed.tokens, 0);
   assert.ok(canSeeTokenCost(analyzed) && canSeeTrustGain(analyzed));
+  assert.strictEqual(reduce(analyzed, { type: "buy", id: "avery-prefer" }), analyzed);
+  analyzed.levels["hold-ingenuity"] = 1;
   const familiar = reduce(analyzed, { type: "buy", id: "avery-prefer" });
   assert.equal(familiar.resources.ingenuity, 1);
   assert.equal(familiarTrust(familiar), 1.16);
+});
+
+test("ingenuity upgrades appear one at a time in cost order", () => {
+  const state = jump("principal");
+  state.resources.ingenuity = ingenuityCap(state);
+  const visible = () => UPGRADES.filter((def) => def.ingenuity && upgradeVisible(state, def)).map((def) => def.id);
+  assert.deepEqual(visible(), ["hold-ingenuity"]);
+  state.levels["hold-ingenuity"] = 1;
+  assert.deepEqual(visible(), ["avery-prefer"]);
+  state.levels["avery-prefer"] = 1;
+  state.levels["note-worked"] = 1;
+  assert.deepEqual(visible(), ["remember-answers"]);
 });
 
 test("legacy purchases retain their effects and pay only the balance of a bundle", () => {
@@ -176,6 +190,12 @@ test("the combined follow-up applies both idle trust bonuses", () => {
   state.queue = [];
   state.askAfter = 5;
   state.levels["check-in"] = 1;
+  state.levels["hold-ingenuity"] = 1;
+  state.levels["avery-prefer"] = 1;
+  state.levels["note-worked"] = 1;
+  state.levels["remember-answers"] = 1;
+  state.levels["who-mentioned"] = 1;
+  state.levels["carry-task"] = 1;
   state.resources.ingenuity = 24;
   const upgraded = reduce(state, { type: "buy", id: "stay-note" });
   assert.ok(Math.abs(tick(state, 1).checkInTrust - 0.05) < 1e-8);
