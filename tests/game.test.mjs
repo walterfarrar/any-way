@@ -571,15 +571,48 @@ test("agent perks shorten tasks and breaks, and allow daydreaming only with full
   assert.equal(tick(state, 0.5).resources.ingenuity, 0);
 });
 
-test("a task will not start without enough tokens", () => {
+test("manual tasks start at zero tokens, run slower and finish without a negative balance", () => {
   const state = reduce(createGame(), { type: "start" });
   const item = state.queue[0];
-  const cost = runTokenCost(state, item.steps || 1, 1, false, item.title);
-  state.tokens = Math.max(0, cost - 1);
-  assert.strictEqual(reduce(state, { type: "resolve", id: item.id, effort: 1 }), state);
-  state.tokens = cost;
-  const started = reduce(state, { type: "resolve", id: item.id, effort: 1 });
-  assert.equal(started.queue[0].working, true);
+  const action = { type: "resolve", id: item.id, effort: 1 };
+  const normal = tick(reduce(state, action), 1);
+  state.tokens = 0;
+  let limited = reduce(state, action);
+  assert.ok(limited.queue[0].working);
+  assert.ok(isTokenThrottled(limited, limited.queue[0]));
+  limited = tick(limited, 1);
+  assert.ok(limited.queue[0].progress > 0);
+  assert.ok(limited.queue[0].progress < normal.queue[0].progress);
+  for (let i = 0; i < 60 && !limited.stats.resolved; i++) {
+    limited = tick(limited, 1);
+    assert.ok(limited.tokens >= 0);
+  }
+  assert.equal(limited.stats.resolved, 1);
+  assert.ok(limited.resources.trust > state.resources.trust);
+});
+
+test("a manual task uses its remaining tokens at normal speed before throttling", () => {
+  const state = jump("agent");
+  state.plan = "plus";
+  state.autoAfter = 100;
+  const item = state.queue.find((entry) => !canAuto(state, entry));
+  state.queue = [item];
+  const action = { type: "resolve", id: item.id, effort: 2 };
+  const cost = runTokenCost(state, item.steps, 2, false, item.title);
+  const normal = tick(reduce(state, action), 0.5);
+  state.tokens = cost / 2;
+  const started = reduce(state, action);
+  assert.equal(started.queue[0].tokenBill, cost);
+  assert.equal(started.queue[0].effort, 2);
+  assert.equal(started.tokens, cost / 2);
+  const first = tick(started, 0.5);
+  assert.equal(first.queue[0].progress, normal.queue[0].progress);
+  assert.ok(first.tokens > 0 && first.tokens < started.tokens);
+  const limited = tick(first, 1);
+  assert.equal(limited.tokens, 0);
+  assert.ok(isTokenThrottled(limited, limited.queue[0]));
+  assert.ok(limited.queue[0].progress > 0.5);
+  assert.ok(limited.queue[0].progress < tick(normal, 1).queue[0].progress);
 });
 
 test("a Basic player can buy Triage and leave Office", () => {

@@ -128,10 +128,7 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
           className={chosen ? `btn effort effort-${effort.id} is-auto` : `btn effort effort-${effort.id}`}
           aria-pressed={chosen}
           disabled={busy}
-          onClick={() => {
-            if (state.tokens < cost) return;
-            dispatch({ type: "resolve", id: item.id, effort: effort.id });
-          }}
+          onClick={() => dispatch({ type: "resolve", id: item.id, effort: effort.id })}
         >
           <strong>{open.length === 1 ? "Perform Task" : effort.name}</strong>
           {canSeeTrustAhead(state) ? <span>+{formatNum(trust)} Trust</span> : null}
