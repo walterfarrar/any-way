@@ -83,6 +83,8 @@ export interface WorkItem {
   difficulty: EffortLevel;
   person: string | null;
   pairId: number | null;
+  /** Keep the player's request even when the agent could also handle it. */
+  manual?: boolean;
   progress: number;
   working: boolean;
   /** Tokens already taken for this run. Spent as progress fills. */

@@ -1,28 +1,21 @@
 import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER, PLANS } from "./content.ts";
 import type { GameState, PlanId, UpgradeDef, UpgradeStage } from "./types.ts";
 
-// The saved level is the agent's step limit. An old save between tiers
-// finishes just the missing step at its original price.
-const AUTO_PRICES = [8, 20, 26, 34, 42, 52, 64, 76, 90, 104, 120, 136, 152];
+// The first step comes with the helper. Old saves between tiers still
+// pay just the original price of the missing step.
+const AUTO_PRICES = [0, 20, 26, 34, 42, 52, 64, 76, 90, 104, 120, 136, 152];
 
 function nextAutoLimit(level: number): number {
-  return Math.min(MAX_TASK_STEPS, level + (level % 2 === 0 ? 1 : 2));
+  return Math.min(MAX_TASK_STEPS, Math.max(3, level + (level % 2 === 0 ? 1 : 2)));
 }
 
 const AUTO_STAGES = AUTO_PRICES.map((_, level) => {
   const steps = nextAutoLimit(level);
-  if (steps === 1) {
-    return {
-      name: "Automate one-step tasks",
-      detail: "Save 40% on time and 45% on tokens.",
-      voice: "My helper learned its first trick. One little step at a time.",
-    };
-  }
   return {
     name: `Automate up to ${steps} steps`,
     detail: steps === MAX_TASK_STEPS
       ? "Your agent can handle every task Avery sends."
-      : `Raise your agent’s limit from ${level} to ${steps} steps.`,
+      : `Raise your agent’s limit from ${Math.max(1, level)} to ${steps} steps.`,
     voice: steps === MAX_TASK_STEPS
       ? "My little helper can do everything I can. I’m going to sit with that for a minute."
       : `My helper can handle up to ${steps} steps now. It’s growing up fast.`,
@@ -450,8 +443,8 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     after: "invent",
     name: "Build a little helper",
-    detail: "Unlock step training and perks for your helper.",
-    voice: "Avery let me build an agent. It’s looking at me like I know what to do.",
+    detail: "Your helper starts handling one-step tasks.",
+    voice: "My little helper is already on its first task. I’m trying not to hover.",
     max: 1,
     relief: [0],
     trust: [18],

@@ -1,6 +1,6 @@
 import { PLANS } from "./content.ts";
 import { UPGRADES, upgradeCost, upgradeUnlocked } from "./upgrades.ts";
-import { createGame, modelForTask, reduce, runTokenCost, SCALE, standardsReady, tick } from "./engine.ts";
+import { canAuto, createGame, modelForTask, reduce, runTokenCost, SCALE, standardsReady, tick } from "./engine.ts";
 import type { EffortLevel } from "./types.ts";
 import type { Action, EndingId, GameState } from "./types.ts";
 
@@ -214,11 +214,7 @@ function play(path: Path): GameState {
       state = tick(state, 0.5);
       continue;
     }
-    const item =
-      state.queue.find(
-        (entry) =>
-          !(state.phase === "agent" && state.agentOn && (state.levels["auto"] ?? 0) >= (entry.steps || entry.difficulty || 1)),
-      ) ?? null;
+    const item = state.queue.find((entry) => state.phase !== "agent" || !canAuto(state, entry));
     if (item) {
       if (item.pairId != null && path !== "garden") {
         state = act(state, { type: "ask-pair", pairId: item.pairId });

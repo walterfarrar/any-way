@@ -40,6 +40,8 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   const seen = raw.upgradesSeen ?? raw.agentSeen;
   const trustEarned =
     typeof raw.stats?.trustEarned === "number" ? raw.stats.trustEarned : Math.max(0, raw.resources?.trust ?? 0);
+  const levels = legacyGates ? grantLegacyBucketGates(raw.levels ?? {}, trustEarned) : { ...raw.levels };
+  if (raw.phase === "agent" || levels["scale-agent"]) levels.auto = Math.max(1, levels.auto ?? 0);
   return {
     ...fresh,
     ...raw,
@@ -50,7 +52,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     civic: { ...fresh.civic, ...raw.civic },
     custody: { ...fresh.custody, ...raw.custody },
     choices: { ...fresh.choices, ...raw.choices },
-    levels: legacyGates ? grantLegacyBucketGates(raw.levels ?? {}, trustEarned) : (raw.levels ?? {}),
+    levels,
     flags: { ...(raw.flags ?? {}), "hold-household": true, "bucket-gates": true },
     log: shortenOpening(raw.log ?? []),
     queue: (raw.queue ?? []).map((item) => withSteps(item)),

@@ -107,7 +107,7 @@ export function openingLine(when = new Date()): string {
 
 export const ENTER_LINES: Record<PhaseId, string> = {
   principal: "Avery again. One person. One task. The instruction has not grown, but I have.",
-  agent: "Now I teach the agent to take the task.",
+  agent: "My helper saves 40% on time and 45% on tokens. I can teach it longer tasks, too.",
   household:
     "Four people under one roof, and I am the only one who can hold all four mornings at once. I am trying not to enjoy that.",
   office:

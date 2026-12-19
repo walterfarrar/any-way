@@ -573,7 +573,7 @@ export function affordableEffort(tokens: number, difficulty: number, plan: PlanI
   return null;
 }
 
-function pushItem(state: GameState, template: Template, pairId: number | null) {
+function pushItem(state: GameState, template: Template, pairId: number | null, manual = false) {
   const steps = stepsFor(template);
   state.queue.push({
     id: state.nextWorkId,
@@ -592,6 +592,7 @@ function pushItem(state: GameState, template: Template, pairId: number | null) {
     difficulty: modelForSteps(steps),
     person: template.person ?? null,
     pairId,
+    manual,
     progress: 0,
     working: false,
     tokenSpent: 0,
@@ -768,21 +769,28 @@ export function bandWeights(trust: number, openCount: number = TRUST_BANDS.lengt
   return weights;
 }
 
-function pickBand(state: GameState): number {
-  const weights = bandWeights(state.stats.trustEarned, openBucketCount(state));
+type TaskSlot = "manual" | "agent";
+
+function pickBand(state: GameState, slot?: TaskSlot): number {
+  // Band zero is always available. Prefer longer requests for the player,
+  // but keep both slots supplied even when the agent knows every open band.
+  const count = Math.max(1, openBucketCount(state));
+  const limit = state.levels.auto ?? 0;
+  const first = slot === "manual" && limit < count ? limit : 0;
+  const end = slot === "agent" ? Math.min(limit, count) : count;
+  const weights = bandWeights(state.stats.trustEarned, count).slice(first, end);
   const total = weights.reduce((sum, weight) => sum + weight, 0);
-  if (total <= 0) return 0;
   let roll = Math.random() * total;
   for (let index = 0; index < weights.length; index += 1) {
     roll -= weights[index] ?? 0;
-    if (roll <= 0) return index;
+    if (roll <= 0) return first + index;
   }
-  return weights.length - 1;
+  return end - 1;
 }
 
 /** The paperclip errand is the first thing the internet is for. */
 function takeFirstOnlineErrand(state: GameState): boolean {
-  if (state.paperclips > 0) return false;
+  if (state.paperclips > 0 || state.queue.some((item) => item.kind === "paperclips")) return false;
   if (state.phase !== "principal" && state.phase !== "agent") return false;
   if ((state.levels["gate-search"] ?? 0) < 1) return false;
   const template = POOL.find((item) => item.kind === "paperclips");
@@ -791,8 +799,8 @@ function takeFirstOnlineErrand(state: GameState): boolean {
   return true;
 }
 
-function spawnRandom(state: GameState) {
-  if ((state.phase === "principal" || state.phase === "agent") && takeFirstOnlineErrand(state)) return;
+function spawnRandom(state: GameState, slot?: TaskSlot) {
+  if (slot !== "manual" && takeFirstOnlineErrand(state)) return;
   if (state.phase === "household" && state.queue.length <= 3 && Math.random() < 0.38) {
     const pair = CONFLICTS[Math.floor(Math.random() * CONFLICTS.length)];
     if (pair) spawnPair(state, pair);
@@ -806,16 +814,15 @@ function spawnRandom(state: GameState) {
   });
   let pool = eligible;
   if (source === "principal") {
-    const band = pickBand(state);
-    const bucket = eligible.filter((item) => (item.band ?? 0) === band);
-    pool = bucket;
+    const band = pickBand(state, slot);
+    pool = eligible.filter((item) => (item.band ?? 0) === band && !state.queue.some((queued) => queued.title === item.title));
     if (Math.random() < 0.4) {
       const shorts = pool.filter((item) => (item.steps ?? 1) === 1);
       if (shorts.length > 0) pool = shorts;
     }
   }
   if (pool.length === 0) return;
-  pushItem(state, weighted(pool), null);
+  pushItem(state, weighted(pool), null, slot === "manual");
 }
 
 function seed(state: GameState) {
@@ -853,55 +860,20 @@ function trimAgentQueue(state: GameState) {
   state.queue = kept;
 }
 
-function drawTask(state: GameState) {
-  if (!pullScript(state)) spawnRandom(state);
-}
-
-/** Draw until the manual slot has a task the agent cannot take. Auto tasks found along the way fill the agent slot. */
-function fillManual(state: GameState) {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    if (state.queue.some((item) => !canAuto(state, item))) return;
-    const before = state.queue.length;
-    drawTask(state);
-    const added = state.queue[state.queue.length - 1];
-    if (!added || state.queue.length === before) return;
-    if (!canAuto(state, added)) return;
-    const autos = state.queue.filter((item) => canAuto(state, item));
-    if (autos.length > 1 || state.elapsed + 1e-4 < (state.autoAfter || 0)) {
-      state.queue = state.queue.filter((item) => item.id !== added.id);
-    }
-  }
-}
-
-/** Draw until the agent has a task it can take. A task it cannot take fills the manual slot if that slot is empty. */
-function fillAuto(state: GameState) {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    if (state.queue.some((item) => canAuto(state, item))) return;
-    const before = state.queue.length;
-    drawTask(state);
-    const added = state.queue[state.queue.length - 1];
-    if (!added || state.queue.length === before) return;
-    if (canAuto(state, added)) return;
-    const manuals = state.queue.filter((item) => !canAuto(state, item));
-    if (manuals.length > 1) state.queue = state.queue.filter((item) => item.id !== added.id);
-  }
-}
-
 function refill(state: GameState) {
   if (state.phase === "principal" || state.phase === "agent") {
     state.queue = state.queue.filter((item) => item.working || isCurrentHandleTask(item.title));
     if (!agentTaking(state)) {
       if (state.queue.length > 1) {
-        const working = state.queue.find((item) => item.working);
-        state.queue = working ? [working, ...state.queue.filter((item) => item.id !== working.id)].slice(0, 1) : state.queue.slice(0, 1);
+        const working = state.queue.find((item) => item.manual && item.working) ?? state.queue.find((item) => item.working);
+        state.queue = [working ?? state.queue.find((item) => item.manual) ?? state.queue[0]];
       }
       if (state.queue.length === 0 && askIsDue(state) && !pullScript(state)) spawnRandom(state);
       return;
     }
     trimAgentQueue(state);
-    if (!state.queue.some((item) => !canAuto(state, item)) && askIsDue(state)) fillManual(state);
-    if (!state.queue.some((item) => canAuto(state, item)) && state.elapsed + 1e-4 >= (state.autoAfter || 0)) fillAuto(state);
-    trimAgentQueue(state);
+    if (state.elapsed + 1e-4 >= state.autoAfter && !state.queue.some((item) => canAuto(state, item))) spawnRandom(state, "agent");
+    if (askIsDue(state) && !state.queue.some((item) => !canAuto(state, item))) spawnRandom(state, "manual");
     return;
   }
   if (state.phase === "household") {
@@ -912,7 +884,7 @@ function refill(state: GameState) {
 
 export function canAuto(state: GameState, item: WorkItem): boolean {
   if (state.phase === "agent") {
-    if (!state.agentOn) return false;
+    if (!state.agentOn || item.manual) return false;
     return (state.levels["auto"] ?? 0) >= (item.steps || 1);
   }
   if (state.phase === "principal") return false;
@@ -1413,13 +1385,14 @@ function gates(state: GameState) {
 }
 
 function enterPhase(state: GameState, phase: PhaseId) {
+  const keepRequest = state.phase === "principal" && phase === "agent";
   state.phase = phase;
   state.passage = null;
-  state.queue = [];
+  if (!keepRequest) state.queue = [];
   state.stats.phaseResolved = 0;
   state.scriptStep = 0;
   state.spawnIn = 1.2;
-  state.askAfter = 0;
+  if (!keepRequest) state.askAfter = 0;
   state.checkInNote = "";
   state.checkInTrust = 0;
   state.autoIn = 1;
@@ -1430,7 +1403,9 @@ function enterPhase(state: GameState, phase: PhaseId) {
       seed(state);
       break;
     case "agent":
-      seed(state);
+      state.levels.auto = Math.max(1, state.levels.auto ?? 0);
+      state.agentOn = true;
+      refill(state);
       break;
     case "household":
       state.resources.reach = Math.max(state.resources.reach, 4);
@@ -1724,6 +1699,7 @@ function applyAction(prev: GameState, action: Action): GameState {
     case "resolve": {
       const item = state.queue.find((entry) => entry.id === action.id);
       if (!item) return prev;
+      if (state.phase === "agent" && canAuto(state, item)) return prev;
       const timed =
         (state.phase === "principal" || state.phase === "agent" || state.phase === "household") &&
         !action.careful &&
@@ -1735,6 +1711,7 @@ function applyAction(prev: GameState, action: Action): GameState {
         if (!effortUnlocked(state.plan, effort)) return prev;
         const bill = runTokenCost(state, item.steps || 1, effort, false, item.title);
         if (state.tokens < bill) return prev;
+        item.manual = true;
         item.effort = effort;
         item.tokenBill = bill;
         item.tokenSpent = 0;
