@@ -2,7 +2,7 @@ import type { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
   appId: "com.universalai.anyway",
-  appName: "Any Way",
+  appName: "I’ll Take It From Here",
   webDir: "dist",
   backgroundColor: "#f3ecdf",
 };

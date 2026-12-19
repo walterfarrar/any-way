@@ -1003,6 +1003,7 @@ h1, h2, h3, h4, p { margin: 0; }
   gap: 16px;
   padding: 48px 0;
 }
+.intro h1 { text-wrap: balance; }
 .intro h1, .ending h1 {
   font-family: Newsreader, Georgia, serif;
   font-weight: 500;

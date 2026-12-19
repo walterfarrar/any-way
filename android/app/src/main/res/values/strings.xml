@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Any Way</string>
-    <string name="title_activity_main">Any Way</string>
+    <string name="app_name">I’ll Take It From Here</string>
+    <string name="title_activity_main">@string/app_name</string>
     <string name="package_name">com.universalai.anyway</string>
     <string name="custom_url_scheme">com.universalai.anyway</string>
 </resources>

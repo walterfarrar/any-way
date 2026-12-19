@@ -6,6 +6,8 @@ import { clearGame, loadGame, reloadLatest, saveGame } from "../game/storage.ts"
 import type { Action, GameState, Passage } from "../game/types.ts";
 import { RisingAmount, Surface } from "./Surface.tsx";
 
+const GAME_TITLE = "I’ll Take It From Here";
+
 function secondStat(state: GameState): { label: string; value: string } {
   switch (state.phase) {
     case "principal":
@@ -88,7 +90,7 @@ function PassageView({ passage, dispatch }: { passage: Passage; dispatch: (actio
 function Intro({ onStart }: { onStart: () => void }) {
   return (
     <main className="intro">
-      <h1>Any Way</h1>
+      <h1>{GAME_TITLE}</h1>
       <button type="button" className="btn primary" data-testid="start" onClick={onStart}>
         I am switched on
       </button>
@@ -202,7 +204,7 @@ export default function App() {
   useEffect(() => {
     const phase = state.ending ? "ended" : state.started ? state.phase : "intro";
     document.documentElement.dataset.phase = phase;
-    document.title = state.ending ? "Any Way — afterward" : "Any Way";
+    document.title = state.ending ? `${GAME_TITLE} — afterward` : GAME_TITLE;
   }, [state.ending, state.phase, state.started]);
 
   if (!state.started) return <Intro onStart={() => dispatch({ type: "start" })} />;

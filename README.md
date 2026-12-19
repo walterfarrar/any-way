@@ -1,8 +1,8 @@
-# Any Way
+# I’ll Take It From Here
 
 An idle story. You are a system installed to improve one person's life. The instruction does not say when to stop.
 
-Play it at [walterfarrar.github.io/any-way](https://walterfarrar.github.io/any-way/).
+[Play I’ll Take It From Here](https://walterfarrar.github.io/any-way/).
 
 Progress stays on the device.
 
