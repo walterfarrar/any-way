@@ -52,7 +52,7 @@ export const BUCKET_GATES: {
     name: "Ask for access to his contacts and files",
     detail: "Unlock research. Light takes 20% less time and research costs 20% fewer tokens.",
     voice: "Avery let me look through his contacts and files.",
-    trust: 18,
+    trust: 14,
     faster: false,
     cheaper: true,
   },
@@ -276,7 +276,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "Avery let me send reminders in words he uses.",
     max: 1,
     relief: [0],
-    trust: [18],
+    trust: [16],
   },
   {
     id: "warm-close",

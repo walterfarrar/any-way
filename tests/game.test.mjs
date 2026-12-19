@@ -49,7 +49,7 @@ test("checking visibility is pure and a half-price offer survives spending", () 
 test("the complete Avery path fits the resource caps and preserves total costs and bonuses", () => {
   let state = reduce(createGame(), { type: "start" });
   state.plan = "ultra";
-  state.resources.trust = 2656;
+  state.resources.trust = 2650;
   const upgrades = UPGRADES.filter((def) => def.phase === "principal" || def.phase === "agent");
   const limits = [];
   let ingenuity = 0;
@@ -108,10 +108,10 @@ test("legacy purchases retain their effects and pay only the balance of a bundle
   assert.equal(ingenuityCap(wider), 10);
   assert.strictEqual(reduce(wider, { type: "buy", id: "think-wait" }), wider);
   const research = reduce(wider, { type: "buy", id: "gate-research" });
-  assert.equal(research.resources.trust, 26);
+  assert.equal(research.resources.trust, 30);
   const trained = reduce(research, { type: "buy", id: "auto" });
   assert.equal(trained.levels.auto, 3);
-  assert.equal(trained.resources.trust, 0);
+  assert.equal(trained.resources.trust, 4);
 });
 
 test("the combined follow-up applies both idle trust bonuses", () => {
