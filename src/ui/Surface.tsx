@@ -302,6 +302,10 @@ function IdleAsk({ state, outcome, agent }: { state: GameState; outcome: string;
       </div>
       <div className="handle-foot">
         <OutcomeLine text={outcome} at={state.outcomeAt} reserve />
+        <div className="handle-meta">
+          <span />
+          <span />
+        </div>
         <div className="meter-pair is-one">
           <div className="mini" role="meter" aria-label="Task progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0}>
             <span style={{ width: "0%" }} />
