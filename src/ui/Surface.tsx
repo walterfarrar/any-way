@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BALLOTS, BLURBS, METRICS, PHASE_META, POLICIES, THRESHOLDS } from "../game/content.ts";
 import { ingenuityCap } from "../game/upgrades.ts";
-import { UpgradePanel } from "./UpgradePanel.tsx";
+import { PlanDock, UpgradePanel } from "./UpgradePanel.tsx";
 import {
   EFFORTS,
   SCALE,
@@ -726,6 +726,7 @@ export function Surface({ state, dispatch }: Props) {
         <Goals state={state} />
         <UpgradePanel state={state} dispatch={dispatch} />
       </div>
+      <PlanDock state={state} dispatch={dispatch} />
     </section>
   );
 }

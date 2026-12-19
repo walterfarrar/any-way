@@ -691,9 +691,13 @@ h1, h2, h3, h4, p { margin: 0; }
 .handle-btn { min-width: 7.5rem; }
 .plan-area {
   flex: 0 0 auto;
-  margin-top: 4px;
-  padding: 12px 4px 4px 0;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: 8px;
+  padding: 12px 0 4px;
   border-top: 1px solid var(--line);
+  background: var(--bg);
 }
 .plan {
   display: grid;
@@ -1041,6 +1045,7 @@ h1, h2, h3, h4, p { margin: 0; }
   }
   .surface:has(.task-window) .below { flex: none; overflow: visible; }
   .surface:has(.task-window) .upgrade-panel { overflow: visible; }
+  .surface:has(.task-window) .plan-area { position: sticky; bottom: 0; }
 }
 
 @media (max-width: 899px) {

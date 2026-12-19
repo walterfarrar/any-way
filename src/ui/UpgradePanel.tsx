@@ -134,16 +134,21 @@ function PlanArea({ state, dispatch, offer }: Props & { offer: PlanOffer }) {
   );
 }
 
+export function PlanDock({ state, dispatch }: Props) {
+  const plan = subscriptionOffer(state);
+  if (!plan) return null;
+  return <PlanArea state={state} dispatch={dispatch} offer={plan} />;
+}
+
 export function UpgradePanel({ state, dispatch }: Props) {
   const tabs = upgradeTabs(state);
-  const plan = subscriptionOffer(state);
   const [selected, setSelected] = useState<UpgradeTab["name"]>(() => tabs.find((tab) => tab.count)?.name ?? "Tasks");
   const active = tabs.find((tab) => tab.name === selected) ?? tabs[0];
-  if (!active && !plan) return null;
+  if (!active) return null;
 
   return (
     <section className="dock" aria-label="Upgrades">
-      {active && <div className="tabs" role="tablist" aria-label="Upgrade types">
+      <div className="tabs" role="tablist" aria-label="Upgrade types">
         {tabs.map(({ name, count, unseen, ready }, index) => {
           const current = active.name === name;
           const fresh = unseen.length > 0;
@@ -179,9 +184,8 @@ export function UpgradePanel({ state, dispatch }: Props) {
             </button>
           );
         })}
-      </div>}
-      {active && <Offers key={active.name} tab={active} state={state} dispatch={dispatch} />}
-      {plan && <PlanArea state={state} dispatch={dispatch} offer={plan} />}
+      </div>
+      <Offers key={active.name} tab={active} state={state} dispatch={dispatch} />
     </section>
   );
 }
