@@ -1,4 +1,4 @@
-import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER } from "./content.ts";
+import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER, PLANS } from "./content.ts";
 import type { GameState, PlanId, UpgradeDef, UpgradeStage } from "./types.ts";
 
 // The saved level is the agent's step limit. An old save between tiers
@@ -471,16 +471,63 @@ export const UPGRADES: UpgradeDef[] = [
     tokens: [2600],
   },
   {
+    id: "agent-pace",
+    phase: "agent",
+    minSteps: 1,
+    name: "Tiny running shoes",
+    detail: "Agent tasks take 15% less time.",
+    voice: "My helper picked the ones with little lights in the heels.",
+    max: 1,
+    relief: [0],
+    trust: [18],
+  },
+  {
     id: "token-balance",
     minPlan: "plus",
     phase: "agent",
-    after: "token-momentum",
+    minSteps: 3,
     name: "Agent token reserve",
     detail: "Keep half the tokens unless the pool starts full.",
     voice: "My helper is saving tokens for later. I’m a little proud.",
     max: 1,
     relief: [0],
     trust: [40],
+  },
+  {
+    id: "agent-break",
+    phase: "agent",
+    minSteps: 5,
+    minPlan: "plus",
+    name: "A smaller teacup",
+    detail: "Cut the wait between agent tasks by 25%.",
+    voice: "My helper finishes tea sooner. It still gets a whole biscuit.",
+    max: 1,
+    relief: [0],
+    trust: [70],
+  },
+  {
+    id: "agent-tokens",
+    phase: "agent",
+    minSteps: 7,
+    minPlan: "pro",
+    name: "A token allowance",
+    detail: "Your agent uses its own tokens instead of yours.",
+    voice: "Avery gave my helper its own token allowance. It asked for a tiny wallet.",
+    max: 1,
+    relief: [0],
+    trust: [120],
+  },
+  {
+    id: "agent-daydream",
+    phase: "agent",
+    minSteps: 9,
+    minPlan: "ultra",
+    name: "Head in the clouds",
+    detail: "Daydream at full tokens while your agent works.",
+    voice: "My helper has the desk. I have a cloud that looks like a paperclip.",
+    max: 1,
+    relief: [0],
+    trust: [170],
   },
   {
     id: "auto",
@@ -678,12 +725,47 @@ function hasHalf(have: number, need: number): boolean {
   return need <= 0 || have >= need * 0.5;
 }
 
+const stepTraining = UPGRADES.find((def) => def.id === "auto");
+const agentPerks = UPGRADES.filter((def) => def.phase === "agent" && def.id !== "auto");
+
+function nextAgentPerk(state: GameState) {
+  return agentPerks.find((def) => upgradeLevel(def, state.levels) < def.max);
+}
+
+function missingPlan(state: GameState, def: UpgradeDef) {
+  if (!def.minPlan || PLAN_ORDER.indexOf(state.plan) >= PLAN_ORDER.indexOf(def.minPlan)) return;
+  return PLANS.find((plan) => plan.id === def.minPlan);
+}
+
+function needsTraining(state: GameState, def: UpgradeDef) {
+  return (state.levels.auto ?? 0) < (def.minSteps ?? 0);
+}
+
+/** The second slot previews its next perk even while training or a plan is still needed. */
+export function agentTraining(state: GameState) {
+  if (state.phase !== "agent") return [];
+  const perk = nextAgentPerk(state);
+  const offers: { def: UpgradeDef; needs: string[] }[] = [];
+  if (stepTraining && upgradeVisible(state, stepTraining)) offers.push({ def: stepTraining, needs: [] });
+  if (perk) {
+    const needs = [];
+    if (needsTraining(state, perk)) {
+      needs.push(perk.minSteps === 1 ? "1 step" : `${perk.minSteps} steps`);
+    }
+    const plan = missingPlan(state, perk);
+    if (plan) needs.push(plan.name);
+    offers.push({ def: perk, needs });
+  }
+  return offers;
+}
+
 export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   const now = PHASE_ORDER.indexOf(state.phase);
   const from = PHASE_ORDER.indexOf(def.phase);
   const until = PHASE_ORDER.indexOf(def.until ?? def.phase);
-  if (def.minPlan && PLAN_ORDER.indexOf(state.plan) < PLAN_ORDER.indexOf(def.minPlan)) return false;
   if (!(from >= 0 && now >= from && now <= until)) return false;
+  if (missingPlan(state, def) || needsTraining(state, def)) return false;
+  if (def.phase === "agent" && def.id !== "auto" && def.id !== nextAgentPerk(state)?.id) return false;
   const level = upgradeLevel(def, state.levels);
   if (level >= def.max) return false;
   if (def.after && (state.levels[def.after] ?? 0) < 1) return false;

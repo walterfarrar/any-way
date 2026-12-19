@@ -123,6 +123,8 @@ export interface UpgradeDef {
   id: string;
   phase: PhaseId;
   minPlan?: PlanId;
+  /** Agent perks unlock in order as the helper learns longer tasks. */
+  minSteps?: number;
   /** Last phase this upgrade can still be bought. Defaults to phase. */
   until?: PhaseId;
   name: string;
@@ -206,8 +208,8 @@ export interface GameState {
   crisis: CrisisState | null;
   custody: { rate: number; smooths: number; reopens: number; quiet: number };
   stats: { resolved: number; automated: number; phaseResolved: number; trustEarned: number };
-  /** Agent offers already seen on the Agent tab, as `id:level`. */
-  agentSeen: string[];
+  /** Offers the player has viewed, keyed by upgrade level or plan. */
+  upgradesSeen: string[];
   /** Question titles already answered. Repeats are cheaper once answers are remembered. */
   remembered: string[];
   paperclips: number;
@@ -250,7 +252,7 @@ export type Action =
   | { type: "passage"; action: string }
   | { type: "custody"; act: "smooth" | "reopen" | "stepdown" }
   | { type: "jump"; phase: PhaseId }
-  | { type: "see-agent"; keys: string[] }
+  | { type: "see-upgrades"; keys: string[] }
   | { type: "agent"; on: boolean }
   | { type: "reset" };
 

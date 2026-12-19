@@ -31,12 +31,13 @@ function shortenOpening(log: GameState["log"]): GameState["log"] {
   return [{ ...log[0], text: "I was switched on at 6:12 a.m. Improve Avery's life." }, ...log.slice(OLD_OPENING.length)];
 }
 
-function hydrate(raw: Partial<GameState> | null): GameState {
+function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): GameState {
   const fresh = createGame();
   if (!raw || raw.v !== 1 || !raw.resources || !raw.stats || !raw.civic || !raw.custody || !raw.choices) {
     return fresh;
   }
   const legacyGates = raw.flags?.["bucket-gates"] !== true;
+  const seen = raw.upgradesSeen ?? raw.agentSeen;
   const trustEarned =
     typeof raw.stats?.trustEarned === "number" ? raw.stats.trustEarned : Math.max(0, raw.resources?.trust ?? 0);
   return {
@@ -44,7 +45,7 @@ function hydrate(raw: Partial<GameState> | null): GameState {
     ...raw,
     resources: { ...fresh.resources, ...raw.resources },
     stats: { ...fresh.stats, ...raw.stats, trustEarned },
-    agentSeen: Array.isArray(raw.agentSeen) ? raw.agentSeen.filter((key) => typeof key === "string") : [],
+    upgradesSeen: Array.isArray(seen) ? seen.filter((key) => typeof key === "string") : [],
     remembered: Array.isArray(raw.remembered) ? raw.remembered.filter((title) => typeof title === "string") : [],
     civic: { ...fresh.civic, ...raw.civic },
     custody: { ...fresh.custody, ...raw.custody },

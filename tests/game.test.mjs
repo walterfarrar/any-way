@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER } from "../src/game/content.ts";
-import { UPGRADES, ingenuityCap, storageUnlock, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
+import { UPGRADES, agentTraining, ingenuityCap, storageUnlock, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
 import {
   EFFORTS, applyOffline, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate,
-  reduce, runTokenCost, storedIngenuityTrust, tick, tokenRate, tokenSupply,
+  isTokenThrottled, reduce, runTokenCost, storedIngenuityTrust, tick, tokenRate, tokenSupply,
 } from "../src/game/engine.ts";
 import { loadGame, saveGame } from "../src/game/storage.ts";
+import { upgradeTabs } from "../src/game/upgradeTabs.ts";
 
 function jump(phase) {
   return reduce(createGame(), { type: "jump", phase });
 }
 
-test("save and reload preserve low token balances without mutating live state", (t) => {
+function mockSaves(t) {
   const storage = new Map();
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", {
@@ -23,6 +24,10 @@ test("save and reload preserve low token balances without mutating live state", 
     if (original) Object.defineProperty(globalThis, "localStorage", original);
     else delete globalThis.localStorage;
   });
+}
+
+test("save and reload preserve low token balances without mutating live state", (t) => {
+  mockSaves(t);
   for (const tokens of [0, 0.5, 75, 199.9, 200, 1200]) {
     const state = { ...createGame(), started: true, tokens, savedAt: 1 };
     saveGame(state);
@@ -31,6 +36,51 @@ test("save and reload preserve low token balances without mutating live state", 
     assert.equal(loaded.started, true);
     assert.equal(loaded.tokens, tokens);
   }
+});
+
+test("tabs open with their first offers and keep purchased categories in place", () => {
+  assert.deepEqual(upgradeTabs(reduce(createGame(), { type: "start" })), []);
+  let state = jump("principal");
+  const names = () => upgradeTabs(state).map((tab) => tab.name);
+  const tab = (name) => upgradeTabs(state).find((item) => item.name === name);
+  assert.deepEqual(names(), ["Trust"]);
+  state = reduce(state, { type: "buy", id: "gate-search" });
+  assert.deepEqual(names(), ["Trust", "Tokens"]);
+  state = reduce(state, { type: "buy", id: "token-cost" });
+  assert.equal(tab("Tokens").count, 0);
+  state = reduce(state, { type: "buy", id: "invent" });
+  assert.deepEqual(tab("Plans").unseen, ["plan:plus"]);
+  state.resources.ingenuity = 1.5;
+  assert.deepEqual(tab("Ingenuity").unseen, ["hold-ingenuity:0"]);
+  state = reduce(state, { type: "buy", id: "scale-agent" });
+  assert.deepEqual(names(), ["Trust", "Tokens", "Ingenuity", "Agents", "Plans"]);
+  assert.equal(tab("Agents").offers.length, 2);
+  assert.equal(tab("Agents").count, 1);
+  assert.deepEqual(tab("Agents").unseen, ["auto:0"]);
+  state = reduce(state, { type: "buy", id: "auto" });
+  assert.deepEqual(tab("Agents").unseen, ["auto:1", "agent-pace:0"]);
+});
+
+test("viewing an offer clears only its new badge and survives saving and reloading", (t) => {
+  mockSaves(t);
+  let state = jump("agent");
+  state.levels.auto = 1;
+  const tab = (name) => upgradeTabs(state).find((item) => item.name === name);
+  const trust = tab("Trust");
+  state = reduce(state, { type: "see-upgrades", keys: ["auto:1"] });
+  assert.deepEqual(tab("Agents").unseen, ["agent-pace:0"]);
+  assert.deepEqual(tab("Trust"), trust);
+  state = reduce(state, { type: "see-upgrades", keys: ["agent-pace:0"] });
+  saveGame(state);
+  state = loadGame();
+  assert.equal(tab("Agents").count, 2);
+  assert.deepEqual(tab("Agents").unseen, []);
+  assert.strictEqual(reduce(state, { type: "see-upgrades", keys: ["auto:1"] }), state);
+  state = reduce(state, { type: "buy", id: "auto" });
+  assert.deepEqual(tab("Agents").unseen, ["auto:3"]);
+  saveGame({ ...state, upgradesSeen: undefined, agentSeen: ["auto:3"] });
+  state = loadGame();
+  assert.deepEqual(tab("Agents").unseen, ["agent-pace:0"]);
 });
 
 test("checking visibility is pure and a half-price offer survives spending", () => {
@@ -101,7 +151,7 @@ test("partly owned upgrades describe only the remaining benefits", () => {
 test("the complete Avery path fits the resource caps and upgrade budget", () => {
   let state = reduce(createGame(), { type: "start" });
   state.plan = "ultra";
-  state.resources.trust = 2650;
+  state.resources.trust = 3028;
   const upgrades = UPGRADES.filter((def) => def.phase === "principal" || def.phase === "agent");
   const limits = [];
   let ingenuity = 0;
@@ -130,7 +180,7 @@ test("the complete Avery path fits the resource caps and upgrade budget", () => 
   }
   for (const def of upgrades) assert.equal(upgradeLevel(def, state.levels), def.max, def.id);
   assert.deepEqual(limits, [1, 3, 5, 7, 9, 11, MAX_TASK_STEPS]);
-  assert.equal(purchases, 43);
+  assert.equal(purchases, 47);
   assert.equal(state.resources.trust, 0);
   assert.equal(ingenuity, 116);
   assert.equal(tokens, 5400);
@@ -291,6 +341,116 @@ test("the combined follow-up applies both idle trust bonuses", () => {
   const upgraded = reduce(state, { type: "buy", id: "stay-note" });
   assert.ok(Math.abs(tick(state, 1).checkInTrust - 0.05) < 1e-8);
   assert.ok(Math.abs(tick(upgraded, 1).checkInTrust - 0.2) < 1e-8);
+});
+
+test("agent training keeps step and perk offers separate and enforces the previews", () => {
+  let state = jump("agent");
+  state.resources.trust = 2000;
+  assert.deepEqual(agentTraining(state).map(({ def }) => def.id), ["auto", "agent-pace"]);
+  for (const [id, steps, plan, cost] of [
+    ["agent-pace", 1, "basic", 18],
+    ["token-balance", 3, "plus", 40],
+    ["agent-break", 5, "plus", 70],
+    ["agent-tokens", 7, "pro", 120],
+    ["agent-daydream", 9, "ultra", 170],
+  ]) {
+    const [training, perk] = agentTraining(state);
+    assert.equal(training.def.id, "auto");
+    assert.equal(perk.def.id, id);
+    assert.ok(perk.needs.length);
+    assert.strictEqual(reduce(state, { type: "buy", id }), state);
+    state = reduce(state, { type: "buy", id: "auto" });
+    assert.equal(state.levels.auto, steps);
+    if (state.plan !== plan) {
+      assert.strictEqual(reduce(state, { type: "buy", id }), state);
+      state.plan = plan;
+    }
+    assert.deepEqual(agentTraining(state).map(({ needs }) => needs), [[], []]);
+    const before = state.resources.trust;
+    state = reduce(state, { type: "buy", id });
+    assert.equal(state.resources.trust, before - cost);
+    assert.equal(state.levels.auto, steps);
+  }
+  assert.deepEqual(agentTraining(state).map(({ def }) => def.id), ["auto"]);
+  state.levels.auto = MAX_TASK_STEPS;
+  assert.deepEqual(agentTraining(state), []);
+});
+
+test("max step training still offers perks and skips an existing token reserve", () => {
+  let state = jump("agent");
+  state.plan = "ultra";
+  state.levels = { auto: MAX_TASK_STEPS, "token-balance": 1 };
+  state.resources.trust = 500;
+  assert.strictEqual(reduce(state, { type: "buy", id: "agent-tokens" }), state);
+  state = reduce(state, { type: "buy", id: "agent-pace" });
+  assert.deepEqual(agentTraining(state).map(({ def }) => def.id), ["agent-break"]);
+});
+
+function workingAgent() {
+  const state = jump("agent");
+  state.agentOn = true;
+  state.plan = "pro";
+  state.levels = { invent: 1, auto: 7, "agent-pace": 1, "token-balance": 1, "agent-break": 1 };
+  state.resources.trust = 120;
+  state.askAfter = 100;
+  state.queue[0].steps = 1;
+  state.tokens = tokenSupply(state).cap;
+  return state;
+}
+
+test("the allowance bypasses reserve checks and leaves the player free to refill or spend", () => {
+  const state = workingAgent();
+  state.tokens = 0;
+  assert.equal(tick(state, 0.5).queue[0].progress, 0);
+  const own = reduce(state, { type: "buy", id: "agent-tokens" });
+  assert.equal(runTokenCost(own, 1, 1, true), 0);
+  assert.ok(runTokenCost(own, 1, 1) > 0);
+  const next = tick(own, 0.5);
+  assert.ok(next.queue[0].progress > 0);
+  assert.equal(next.tokens, tokenRate(own) * 0.5);
+  assert.equal(isTokenThrottled({ ...next, tokens: 0 }, next.queue[0]), false);
+  assert.equal(tick(next, 3).stats.automated, 1);
+
+  own.tokens = tokenSupply(own).cap;
+  const manual = { ...own.queue[0], id: 999, steps: 8 };
+  own.queue.push(manual);
+  const started = reduce(own, { type: "resolve", id: manual.id, effort: 3 });
+  const both = tick(started, 0.5);
+  assert.ok(both.queue.every((item) => item.progress > 0));
+  assert.equal(both.queue[0].tokenSpent, 0);
+  assert.ok(both.queue[1].tokenSpent > 0);
+  assert.equal(both.tokens, own.tokens - both.queue[1].tokenSpent);
+});
+
+test("an allowance covers work in progress, and taking over charges only the remaining work", () => {
+  const started = tick(workingAgent(), 0.5);
+  assert.ok(started.queue[0].tokenSpent > 0);
+  const own = tick(reduce(started, { type: "buy", id: "agent-tokens" }), 0.25);
+  assert.equal(own.queue[0].tokenSpent, started.queue[0].tokenSpent);
+  assert.ok(own.tokens > started.tokens);
+  const manual = reduce(own, { type: "agent", on: false });
+  const next = tick(manual, 0.5);
+  const item = next.queue[0];
+  const expected = item.tokenBill * (item.progress - own.queue[0].progress);
+  assert.ok(expected > 0 && Math.abs(own.tokens - next.tokens - expected) < 1e-8);
+});
+
+test("agent perks shorten tasks and breaks, and allow daydreaming only with full tokens", (t) => {
+  const state = workingAgent();
+  state.levels["agent-tokens"] = 1;
+  const plain = structuredClone(state);
+  delete plain.levels["agent-pace"];
+  delete plain.levels["agent-break"];
+  t.mock.method(Math, "random", () => 0.5);
+  const active = tick(state, 0.5);
+  assert.ok(Math.abs(active.queue[0].progress * 0.85 - tick(plain, 0.5).queue[0].progress) < 1e-8);
+  assert.equal(tick(state, 3).autoAfter - state.elapsed - 3, 7.5);
+  assert.equal(tick(plain, 3).autoAfter - plain.elapsed - 3, 10);
+  assert.equal(active.resources.ingenuity, 0);
+  state.levels["agent-daydream"] = 1;
+  assert.equal(tick(state, 0.5).resources.ingenuity, ingenuityRate(state) * 0.5);
+  state.tokens = 0;
+  assert.equal(tick(state, 0.5).resources.ingenuity, 0);
 });
 
 test("a task will not start without enough tokens", () => {

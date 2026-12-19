@@ -109,7 +109,7 @@ export function createGame(): GameState {
     crisis: null,
     custody: { rate: 0, smooths: 0, reopens: 0, quiet: 0 },
     stats: { resolved: 0, automated: 0, phaseResolved: 0, trustEarned: 0 },
-    agentSeen: [],
+    upgradesSeen: [],
     remembered: [],
     paperclips: 0,
     tokens: 1200,
@@ -326,7 +326,7 @@ export function tokenRate(state: GameState): number {
   return supply.perSecond * (0.5 + fill);
 }
 
-/** Ingenuity per second while the pool is full and no task is running. */
+/** Ingenuity per second of daydreaming with a full pool. */
 const INGENUITY_RATE = 0.12;
 
 export function ingenuityRate(state: GameState): number {
@@ -342,7 +342,8 @@ function gainIngenuity(state: GameState, dt: number) {
   if (state.phase !== "principal" && state.phase !== "agent") return;
   const cap = tokenSupply(state).cap;
   if (state.tokens < cap - 0.01) return;
-  if (state.queue.some((item) => item.working || item.progress > 0)) return;
+  if (state.queue.some((item) => (item.working || item.progress > 0) &&
+    !(state.levels["agent-daydream"] && canAuto(state, item)))) return;
   const limit = ingenuityCap(state);
   if (state.resources.ingenuity >= limit) return;
   state.resources.ingenuity = Math.min(limit, state.resources.ingenuity + ingenuityRate(state) * dt);
@@ -399,6 +400,7 @@ function repeatFactor(state: GameState, title: string): number {
 }
 
 export function runTokenCost(state: GameState, steps: number, effort: EffortLevel, auto = false, title = ""): number {
+  if (auto && state.levels["agent-tokens"]) return 0;
   const discount = tokenDiscount(state, steps) * repeatFactor(state, title);
   return auto ? autoTokenCost(steps, effort, discount, title) : taskTokenCost(steps, effort, discount, title);
 }
@@ -409,6 +411,7 @@ export function canSeeTokenCost(state: GameState): boolean {
 
 /** A running task is slower because the token pool is empty and the rest must wait on the refill. */
 export function isTokenThrottled(state: GameState, item: WorkItem): boolean {
+  if (state.levels["agent-tokens"] && canAuto(state, item)) return false;
   if ((state.phase !== "principal" && state.phase !== "agent") || !item.working || item.progress >= 1 || item.effort == null) {
     return false;
   }
@@ -1027,7 +1030,8 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
   noteOutcome(state, before);
   if (mode === "auto") {
     state.outcomeAuto = true;
-    state.autoAfter = state.elapsed + 4 + Math.random() * 12;
+    const pause = state.phase === "agent" && state.levels["agent-break"] ? 0.75 : 1;
+    state.autoAfter = state.elapsed + (4 + Math.random() * 12) * pause;
     state.checkInNote = "";
     state.checkInTrust = 0;
   } else {
@@ -1119,7 +1123,7 @@ function chargeTokens(state: GameState, item: WorkItem) {
  */
 function spendAlong(state: GameState, item: WorkItem, dt: number, seconds: number): number {
   const safe = Math.max(0.05, seconds);
-  const charges = (state.phase === "principal" || state.phase === "agent") && item.effort != null;
+  const charges = (state.phase === "principal" || state.phase === "agent") && item.effort != null && item.tokenBill !== 0;
   if (!charges) {
     const need = Math.max(0, (1 - item.progress) * safe);
     const used = Math.min(dt, need);
@@ -1197,9 +1201,10 @@ function progressAutos(state: GameState, dt: number): number {
   for (const item of state.queue) {
     if (!canAuto(state, item)) continue;
     if (state.phase === "agent") {
+      const allowance = state.levels["agent-tokens"];
       if (!item.effort) {
         const choice =
-          (state.levels["token-balance"] ?? 0) > 0
+          !allowance && state.levels["token-balance"]
             ? balancedEffort(state, item.steps || 1, item.title)
             : modelForTask(state.plan, item.steps || 1);
         if (choice == null) continue;
@@ -1211,24 +1216,15 @@ function progressAutos(state: GameState, dt: number): number {
         item.working = true;
         item.progress = 0;
       }
-      if (item.effort && item.tokenBill == null) {
+      if (allowance) {
+        // A purchase also covers the rest of an in-flight task.
+        item.tokenBill = 0;
+      } else if (item.tokenBill == null) {
         item.tokenBill = runTokenCost(state, item.steps || 1, item.effort, true, item.title);
       }
       spending = true;
-      free = Math.min(
-        free,
-        spendAlong(
-          state,
-          item,
-          dt,
-          taskSeconds(item.effort, item.steps || 1) *
-            AUTO_TIME *
-            lightPace(state, item.effort) *
-            shortPace(state, item.steps || 1) *
-            bucketPace(state, item) *
-            repeatFactor(state, item.title),
-        ),
-      );
+      const pace = AUTO_TIME * (state.levels["agent-pace"] ? 0.85 : 1);
+      free = Math.min(free, spendAlong(state, item, dt, handleSeconds(state, item) * pace));
       continue;
     }
     item.progress += dt / autoDuration(state, item);
@@ -1755,16 +1751,24 @@ function applyAction(prev: GameState, action: Action): GameState {
     case "agent": {
       const hasAgent = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
       if (!hasAgent || state.agentOn === action.on) return prev;
+      if (!action.on) {
+        for (const item of state.queue) {
+          if (!item.working || !item.effort || item.tokenBill !== 0) continue;
+          // Taking over only costs tokens for the remaining work.
+          item.tokenBill = runTokenCost(state, item.steps, item.effort, false, item.title);
+          item.tokenSpent = item.progress * item.tokenBill;
+        }
+      }
       state.agentOn = action.on;
       return state;
     }
-    case "see-agent": {
-      const seen = new Set(state.agentSeen);
+    case "see-upgrades": {
+      const seen = new Set(state.upgradesSeen);
       for (const key of action.keys) {
         if (key) seen.add(key);
       }
-      if (seen.size === state.agentSeen.length) return prev;
-      state.agentSeen = [...seen];
+      if (seen.size === state.upgradesSeen.length) return prev;
+      state.upgradesSeen = [...seen];
       return state;
     }
     case "subscribe": {
@@ -1900,6 +1904,7 @@ function canAdvance(prev: GameState): boolean {
 function advance(state: GameState, step: number) {
   state.elapsed += step;
   let refillFor = step;
+  let daydreamFor = step;
   switch (state.phase) {
     case "principal":
       refill(state);
@@ -1907,12 +1912,16 @@ function advance(state: GameState, step: number) {
       refillFor = progressHandling(state, step);
       progressPitch(state, step);
       break;
-    case "agent":
+    case "agent": {
       refill(state);
       checkIn(state, step);
-      refillFor = Math.min(progressHandling(state, step), progressAutos(state, step));
+      const manualFree = progressHandling(state, step);
+      const agentFree = progressAutos(state, step);
+      refillFor = state.levels["agent-tokens"] ? manualFree : Math.min(manualFree, agentFree);
+      if (!state.levels["agent-daydream"]) daydreamFor = agentFree;
       progressPitch(state, step);
       break;
+    }
     case "household":
       tickHousehold(state, step);
       break;
@@ -1951,7 +1960,7 @@ function advance(state: GameState, step: number) {
       break;
   }
   regenTokens(state, refillFor);
-  gainIngenuity(state, refillFor);
+  gainIngenuity(state, Math.min(refillFor, daydreamFor));
   tickResidual(state, step);
   const ambient =
     state.phase === "principal" ? 0.012

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BALLOTS, BLURBS, METRICS, PHASE_META, PLAN_ORDER, PLANS, POLICIES, THRESHOLDS } from "../game/content.ts";
-import { ingenuityCap, storageUnlock, UPGRADES, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../game/upgrades.ts";
+import { BALLOTS, BLURBS, METRICS, PHASE_META, POLICIES, THRESHOLDS } from "../game/content.ts";
+import { ingenuityCap } from "../game/upgrades.ts";
+import { UpgradePanel } from "./UpgradePanel.tsx";
 import {
   EFFORTS,
   SCALE,
@@ -568,107 +569,6 @@ function Custody({ state, dispatch }: Props) {
   );
 }
 
-function offeredUpgrades(state: GameState, kind: "agent" | "work") {
-  const upgrades = UPGRADES.filter((item) => (kind === "agent" ? item.phase === "agent" : item.phase !== "agent") && upgradeVisible(state, item)).sort(
-    (a, b) => {
-      const aCost = upgradeCost(a, state.levels);
-      const bCost = upgradeCost(b, state.levels);
-      return priceAmount(aCost) - priceAmount(bCost);
-    },
-  );
-  return kind === "agent" ? upgrades.slice(0, 1) : upgrades;
-}
-
-function priceAmount(cost: { relief: number; trust: number; ingenuity: number; tokens: number }): number {
-  if (cost.tokens > 0) return cost.tokens;
-  if (cost.ingenuity > 0) return cost.ingenuity;
-  if (cost.trust > 0) return cost.trust;
-  return cost.relief;
-}
-
-function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
-  const upgrades = offeredUpgrades(state, kind);
-  if (upgrades.length === 0) return null;
-  return (
-    <section className="dock" aria-label={kind === "agent" ? "Agent training" : undefined}>
-      {kind === "work" ? <h3>What I can take on</h3> : null}
-      <div className="stack">
-        {upgrades.map((def) => {
-          const level = upgradeLevel(def, state.levels);
-          const offer = upgradeOffer(def, state);
-          const partial = def.parts && Object.keys(def.parts).some((id) => state.levels[id] > 0);
-          const cost = upgradeCost(def, state.levels);
-          const afford =
-            state.resources.relief >= cost.relief &&
-            state.resources.trust >= cost.trust &&
-            state.resources.ingenuity >= cost.ingenuity &&
-            state.tokens >= cost.tokens;
-          const kind = cost.tokens > 0 ? "tokens" : cost.ingenuity > 0 ? "ingenuity" : cost.trust > 0 ? "trust" : "relief";
-          const price = [
-            cost.relief > 0 ? `${formatNum(cost.relief)} relief` : "",
-            cost.trust > 0 ? `${formatNum(cost.trust)} trust` : "",
-            cost.ingenuity > 0 ? `${formatNum(cost.ingenuity)} ingenuity` : "",
-            cost.tokens > 0 ? `${formatNum(cost.tokens)} tokens` : "",
-          ]
-            .filter(Boolean)
-            .join(" · ");
-          return (
-            <article key={def.id} className={afford ? `upgrade is-ready is-${kind}` : "upgrade"}>
-              <div className="upgrade-copy">
-                <h4>
-                  {offer.name}
-                  {def.max > 1 && def.id !== "auto" ? ` · ${level}/${def.max}` : ""}
-                </h4>
-                <p>{offer.detail}</p>
-              </div>
-              <button type="button" className={`btn pay-${kind}`} disabled={!afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
-                <span>{price || "Free"}</span>
-                {partial ? <small>With credit</small> : null}
-              </button>
-            </article>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
-function Subscription({ state, dispatch }: Props) {
-  if (state.phase !== "principal" && state.phase !== "agent") return null;
-  const nextId = PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1];
-  const next = PLANS.find((plan) => plan.id === nextId);
-  if (!next || next.id === "basic") return null;
-  if (next.id === "plus" && (state.levels["invent"] ?? 0) < 1) return null;
-  if (!state.pitching && (state.stats.trustEarned < next.trust || state.stats.resolved < next.handled)) return null;
-  const canPay = state.resources.trust >= next.cost;
-  const unlock = storageUnlock(state, next.id);
-  return (
-    <section className="plan">
-      <h3>Ask Avery for {next.name}</h3>
-      <p>
-        {next.detail} Tokens refill faster. Store up to {tokenSupply({ ...state, plan: next.id }).cap} tokens.
-        {unlock && <> Unlocks “{unlock.name}” ({unlock.extra > 0 && `+${unlock.extra} ingenuity capacity, `}{unlock.trust} trust).</>}
-        {unlock?.requires && ` Buy “${unlock.requires}” first.`}
-      </p>
-      <button
-        type="button"
-        className="btn primary"
-        disabled={state.pitching || !canPay}
-        aria-busy={state.pitching}
-        onClick={() => dispatch({ type: "subscribe", plan: next.id })}
-      >
-        {state.pitching ? (
-          <>
-            <span className="spin" aria-hidden="true" />
-            Upgrading
-          </>
-        ) : (
-          `Upgrade to ${next.name} · ${next.cost} trust`
-        )}
-      </button>
-    </section>
-  );
-}
 
 function Goals({ state }: { state: GameState }) {
   if (state.phase === "agent") return null;
@@ -689,91 +589,79 @@ function Goals({ state }: { state: GameState }) {
   );
 }
 
-function RecordPane({ state, dispatch, agent }: Props & { agent: boolean }) {
-  const scroller = useRef<HTMLDivElement>(null);
-  const lastId = state.log.at(-1)?.id ?? 0;
-  const [tab, setTab] = useState<"record" | "agent">("record");
-  const view = agent && tab === "agent" ? "agent" : "record";
-  const offer = agent ? offeredUpgrades(state, "agent")[0] : undefined;
-  const key = offer && `${offer.id}:${state.levels[offer.id] ?? 0}`;
-  const unseen = key && !state.agentSeen.includes(key) ? key : null;
+function Settings({ state, dispatch }: Props) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (view === "agent" && unseen) dispatch({ type: "see-agent", keys: [unseen] });
-  }, [dispatch, unseen, view]);
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
-  }, [state.log.length, lastId, view]);
+    if (!open) return;
+    const closeOutside = (event: Event) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
 
   return (
-    <aside className="journal">
-      <div className="journal-head">
-        {agent ? (
-          <div className="tabs" role="tablist" aria-label="Record">
-            <button type="button" className={view === "record" ? "tab on" : "tab"} role="tab" aria-selected={view === "record"} onClick={() => setTab("record")}>
-              Record
-            </button>
-            <button
-              type="button"
-              className={view === "agent" ? "tab on" : "tab"}
-              role="tab"
-              aria-selected={view === "agent"}
-              aria-label={unseen && view !== "agent" ? `Agents, 1 new` : "Agents"}
-              onClick={() => setTab("agent")}
-            >
-              Agents
-              {view !== "agent" && unseen ? <span className="tab-badge">1</span> : null}
-            </button>
-          </div>
-        ) : (
-          <h2>Record</h2>
-        )}
-        <div className="journal-actions">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              saveGame(state);
-              void reloadLatest();
-            }}
-          >
-            Refresh
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              if (window.confirm("Begin again? The record on this device will be erased.")) {
-                clearGame();
-                dispatch({ type: "reset" });
-                void reloadLatest();
-              }
-            }}
-          >
-            Begin again
-          </button>
-        </div>
+    <div className="settings" ref={root}>
+      <button
+        ref={toggle}
+        type="button"
+        className="settings-toggle"
+        aria-label="Settings"
+        title="Settings"
+        aria-expanded={open}
+        aria-controls="settings-actions"
+        onClick={() => setOpen(!open)}
+      >
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+          <path d="M10 2h4l.6 2.6 1.9 1.1 2.6-.7 2 3.5-1.9 1.9v3.2l1.9 1.9-2 3.5-2.6-.7-1.9 1.1L14 22h-4l-.6-2.6-1.9-1.1-2.6.7-2-3.5 1.9-1.9v-3.2L2.9 8.5l2-3.5 2.6.7 1.9-1.1Z" />
+          <circle cx="12" cy="12" r="3.5" />
+        </svg>
+      </button>
+      <div id="settings-actions" className="settings-actions" hidden={!open}>
+        <button type="button" onClick={() => {
+          saveGame(state);
+          void reloadLatest();
+        }}>Refresh</button>
+        <button type="button" onClick={() => {
+          if (!window.confirm("Begin again? The record on this device will be erased.")) return;
+          clearGame();
+          dispatch({ type: "reset" });
+          void reloadLatest();
+        }}>Begin again</button>
       </div>
-      {view === "agent" ? (
-        <div className="log" role="tabpanel">
-          <Dock state={state} dispatch={dispatch} kind="agent" />
-          {!offer ? (
-            <div className="empty">
-              {state.phase === "agent" ? "Your little helper can handle tasks of any length." : "No agent training is available here."}
-            </div>
-          ) : null}
-        </div>
-      ) : (
-        <div className="log" ref={scroller} role={agent ? "tabpanel" : undefined}>
-          <div className="log-spacer" aria-hidden="true" />
-          {state.log.map((line, index) => (
-            <p key={line.id} data-phase={line.phase} aria-live={index === state.log.length - 1 ? "polite" : undefined}>
-              {line.text}
-            </p>
-          ))}
-        </div>
-      )}
+    </div>
+  );
+}
+
+function RecordPane({ state }: { state: GameState }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const lastId = state.log.at(-1)?.id;
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lastId]);
+
+  return (
+    <aside className="journal" aria-label="Reports">
+      <div className="log" ref={scroller} role="log">
+        <div className="log-spacer" aria-hidden="true" />
+        {state.log.map((line) => (
+          <p key={line.id} data-phase={line.phase}>{line.text}</p>
+        ))}
+      </div>
     </aside>
   );
 }
@@ -784,9 +672,9 @@ export function Surface({ state, dispatch }: Props) {
   const agentOpen = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
   return (
     <section className="surface" data-testid="surface">
-      {state.phase === "principal" || state.phase === "agent" ? (
-        <div className="lede-row">
-          <p className="lede">User: Avery</p>
+      <header className="journal-head">
+        <p className="lede">{state.phase === "principal" || state.phase === "agent" ? "Avery" : meta.lede}</p>
+        {state.phase === "principal" || state.phase === "agent" ? (
           <div className="avery-stats">
             <p className="stat-trust">
               <span>Trust</span>
@@ -809,11 +697,10 @@ export function Surface({ state, dispatch }: Props) {
               <strong>{Math.round(state.resources.agency)}</strong>
             </p>
           </div>
-        </div>
-      ) : (
-        <p className="lede">{meta.lede}</p>
-      )}
-      <RecordPane state={state} dispatch={dispatch} agent={agentOpen} />
+        ) : null}
+        <Settings state={state} dispatch={dispatch} />
+      </header>
+      <RecordPane state={state} />
       {state.phase === "market" ? <Market state={state} dispatch={dispatch} /> : null}
       {state.phase === "crisis" ? <Crisis state={state} dispatch={dispatch} /> : null}
       {state.phase === "custody" ? <Custody state={state} dispatch={dispatch} /> : null}
@@ -839,9 +726,8 @@ export function Surface({ state, dispatch }: Props) {
         <WorkQueue state={state} dispatch={dispatch} />
       ) : null}
       <div className="below">
-        <Subscription state={state} dispatch={dispatch} />
         <Goals state={state} />
-        <Dock state={state} dispatch={dispatch} kind="work" />
+        <UpgradePanel state={state} dispatch={dispatch} />
       </div>
     </section>
   );
