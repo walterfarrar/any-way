@@ -28,6 +28,7 @@ import {
   grantUpgrade,
   PERSONABLE_UPGRADES,
   ingenuityCap,
+  storageUnlock,
   upgradeCost,
   upgradeOffer,
   upgradeVisible,
@@ -282,7 +283,9 @@ const STORED_INGENUITY_TRUST = 0.05;
 
 export function storedIngenuityTrust(state: GameState): number {
   if ((state.levels["hold-ingenuity"] ?? 0) < 1) return 1;
-  return 1 + Math.max(0, state.resources.ingenuity) * STORED_INGENUITY_TRUST;
+  // Older saves can still spend their surplus, but it no longer multiplies trust.
+  const stored = clamp(state.resources.ingenuity, 0, ingenuityCap(state));
+  return 1 + stored * STORED_INGENUITY_TRUST;
 }
 
 function trustScale(state: GameState): number {
@@ -1078,8 +1081,11 @@ function progressPitch(state: GameState, dt: number) {
   state.pitching = false;
   state.pitchProgress = 0;
   if (plan.voice) {
-    const held = (state.levels["invent"] ?? 0) > 0 ? ` I can hold ${ingenuityCap(state)} ingenuity.` : "";
-    say(state, `${plan.voice}${held}`);
+    const unlock = storageUnlock(state, plan.id);
+    const note = unlock?.requires
+      ? ` I need “${unlock.requires}” before “${unlock.name}”.`
+      : unlock ? ` I can save up ${unlock.trust} trust for “${unlock.name}”.` : "";
+    say(state, `${plan.voice}${note}`);
   }
 }
 

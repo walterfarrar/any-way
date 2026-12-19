@@ -140,7 +140,6 @@ export const PLANS: {
   cost: number;
   tokenRate: number;
   tokenCap: number;
-  ingenuityCap: number;
   detail: string;
   voice: string;
 }[] = [
@@ -152,7 +151,6 @@ export const PLANS: {
     cost: 0,
     tokenRate: 28,
     tokenCap: 1200,
-    ingenuityCap: 5,
     detail: "Tokens refill between tasks. Longer tasks take more time and tokens.",
     voice: "",
   },
@@ -164,7 +162,6 @@ export const PLANS: {
     cost: 20,
     tokenRate: 66,
     tokenCap: 2600,
-    ingenuityCap: 44,
     detail: "Choose between two models. The faster one uses more tokens and earns full trust on harder tasks.",
     voice: "Avery paid for Plus. I can use Light to save tokens or Steady for harder tasks.",
   },
@@ -176,7 +173,6 @@ export const PLANS: {
     cost: 80,
     tokenRate: 140,
     tokenCap: 4800,
-    ingenuityCap: 100,
     detail: "Unlock a faster model that spends more tokens to earn full trust on more complex tasks.",
     voice: "Avery paid for Pro. I can use Thorough for the tricky ones.",
   },
@@ -188,7 +184,6 @@ export const PLANS: {
     cost: 180,
     tokenRate: 300,
     tokenCap: 9000,
-    ingenuityCap: 150,
     detail: "Unlock the fastest model. It uses the most tokens and earns full trust on even the longest tasks.",
     voice: "Avery paid for Ultra. Even the longest tasks are within reach now.",
   },

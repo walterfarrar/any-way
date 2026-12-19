@@ -1,4 +1,4 @@
-import { MAX_TASK_STEPS, PHASE_ORDER, PLANS } from "./content.ts";
+import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER } from "./content.ts";
 import type { GameState, PlanId, UpgradeDef, UpgradeStage } from "./types.ts";
 
 // The saved level is the agent's step limit. An old save between tiers
@@ -215,6 +215,7 @@ export const UPGRADES: UpgradeDef[] = [
   },
   {
     id: "think-wait",
+    minPlan: "plus",
     phase: "principal",
     until: "agent",
     after: "invent",
@@ -228,12 +229,13 @@ export const UPGRADES: UpgradeDef[] = [
   },
   {
     id: "think-stay",
+    minPlan: "pro",
     phase: "principal",
     until: "agent",
     after: "think-wait",
     parts: { "think-stay": 28, "idea-hold": 18 },
     name: "Keep an idea notebook",
-    detail: "Store 5 more ingenuity. Earn 0.24 per second.",
+    detail: "Store 10 more ingenuity. Earn 0.24 per second.",
     voice: "I started a notebook. The first page says “What if?”",
     max: 1,
     relief: [0],
@@ -241,6 +243,7 @@ export const UPGRADES: UpgradeDef[] = [
   },
   {
     id: "think-through",
+    minPlan: "ultra",
     phase: "principal",
     until: "agent",
     after: "think-stay",
@@ -379,7 +382,7 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [24],
+    ingenuity: [14],
   },
   {
     id: "who-mentioned",
@@ -391,7 +394,7 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [12],
+    ingenuity: [8],
   },
   {
     id: "carry-task",
@@ -403,7 +406,7 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [22],
+    ingenuity: [10],
   },
   {
     id: "avery-voice",
@@ -416,7 +419,7 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [120],
+    ingenuity: [18],
   },
   {
     id: "avery-hours",
@@ -428,7 +431,7 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [133],
+    ingenuity: [24],
   },
   {
     id: "avery-ask",
@@ -440,7 +443,7 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [170],
+    ingenuity: [30],
   },
   {
     id: "scale-agent",
@@ -455,6 +458,7 @@ export const UPGRADES: UpgradeDef[] = [
   },
   {
     id: "read-back",
+    minPlan: "plus",
     phase: "principal",
     until: "agent",
     after: "token-cost",
@@ -468,6 +472,7 @@ export const UPGRADES: UpgradeDef[] = [
   },
   {
     id: "token-balance",
+    minPlan: "plus",
     phase: "agent",
     after: "token-momentum",
     name: "Agent token reserve",
@@ -597,21 +602,40 @@ export const FAMILIAR_UPGRADES = ["avery-prefer", "note-worked", "avery-voice", 
 /** Each one owned shortens the idle between asks. */
 export const PERSONABLE_UPGRADES = ["warm-morning", "warm-names", "warm-tired", "warm-close"] as const;
 
-/** Trust upgrades that raise the ingenuity cap, in the order they are offered. */
+/** Storage effects are saved individually, including both halves of the bookshelf. */
 export const INGENUITY_CAP_BONUS: { id: string; extra: number }[] = [
   { id: "idea-room", extra: 5 },
-  { id: "idea-hold", extra: 5 },
+  { id: "idea-hold", extra: 10 },
   { id: "idea-span", extra: 5 },
   { id: "idea-depth", extra: 5 },
 ];
 
-export function ingenuityCap(state: GameState, plan: PlanId = state.plan): number {
-  const found = PLANS.find((item) => item.id === plan);
-  let cap = found?.ingenuityCap ?? 5;
+export function ingenuityCap(state: GameState): number {
+  let cap = 5;
   for (const bonus of INGENUITY_CAP_BONUS) {
     cap += bonus.extra * (state.levels[bonus.id] ?? 0);
   }
   return cap;
+}
+
+const storageUpgrades = UPGRADES.filter((def) => INGENUITY_CAP_BONUS.some(({ id }) => def.parts?.[id]));
+
+function storagePrerequisite(def: UpgradeDef, levels: GameState["levels"]) {
+  const previous = storageUpgrades.find((item) => item.id === def.after);
+  return previous && !upgradeLevel(previous, levels) ? previous.name : undefined;
+}
+
+function remainingStorage(def: UpgradeDef, levels: GameState["levels"]) {
+  return INGENUITY_CAP_BONUS.reduce((sum, { id, extra }) =>
+    sum + (def.parts?.[id] && !levels[id] ? extra : 0), 0);
+}
+
+export function storageUnlock(state: GameState, plan: PlanId) {
+  const def = storageUpgrades.find((item) => item.minPlan === plan);
+  if (!def || upgradeLevel(def, state.levels) >= def.max) return;
+  const extra = remainingStorage(def, state.levels);
+  const trust = upgradeCost(def, state.levels).trust;
+  return { name: def.name, extra, trust, requires: storagePrerequisite(def, state.levels) };
 }
 
 // Keep individual effects in saves so a partly owned bundle retains its benefits and credit.
@@ -654,23 +678,31 @@ function hasHalf(have: number, need: number): boolean {
   return need <= 0 || have >= need * 0.5;
 }
 
-export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
+export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   const now = PHASE_ORDER.indexOf(state.phase);
   const from = PHASE_ORDER.indexOf(def.phase);
   const until = PHASE_ORDER.indexOf(def.until ?? def.phase);
-  if (state.plan === "basic" && (def.id === "read-back" || def.id === "token-balance")) return false;
+  if (def.minPlan && PLAN_ORDER.indexOf(state.plan) < PLAN_ORDER.indexOf(def.minPlan)) return false;
   if (!(from >= 0 && now >= from && now <= until)) return false;
   const level = upgradeLevel(def, state.levels);
   if (level >= def.max) return false;
   if (def.after && (state.levels[def.after] ?? 0) < 1) return false;
+  if (def.after && storagePrerequisite(def, state.levels)) return false;
+  if (def.ingenuity && upgradeCost(def, state.levels).ingenuity > ingenuityCap(state)) return false;
   const ingenuityIndex = INGENUITY_UPGRADES.indexOf(def.id as (typeof INGENUITY_UPGRADES)[number]);
   if (ingenuityIndex > 0) {
     const previous = UPGRADES.find((item) => item.id === INGENUITY_UPGRADES[ingenuityIndex - 1]);
     if (!previous || upgradeLevel(previous, state.levels) < previous.max) return false;
   }
-  if (!isNextBucketGate(state, def.id)) return false;
+  return isNextBucketGate(state, def.id);
+}
+
+export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
+  if (!upgradeUnlocked(state, def)) return false;
+  // Show the newly unlocked storage even if the subscription used up all our trust.
+  if (storageUpgrades.includes(def)) return true;
   if (def.phase === "principal") {
-    const seen = offerSeen(def.id, level);
+    const seen = offerSeen(def.id, upgradeLevel(def, state.levels));
     if (state.flags[seen]) return true;
     const cost = upgradeCost(def, state.levels);
     if (!hasHalf(state.resources.relief, cost.relief) || !hasHalf(state.resources.trust, cost.trust) || !hasHalf(state.resources.ingenuity, cost.ingenuity) || !hasHalf(state.tokens, cost.tokens)) {
@@ -697,8 +729,7 @@ function remainingBonus(def: UpgradeDef, levels: GameState["levels"]): string | 
     case "think-wait":
     case "think-stay":
     case "think-through": {
-      const extra = INGENUITY_CAP_BONUS.reduce((sum, { id, extra }) =>
-        sum + (def.parts?.[id] && !levels[id] ? extra : 0), 0);
+      const extra = remainingStorage(def, levels);
       const rate = def.id === "think-wait" ? 0.18 : def.id === "think-stay" ? 0.24 : 0.36;
       const capacity = extra ? `Store ${extra} more ingenuity.` : "";
       if (levels[def.id]) return capacity;

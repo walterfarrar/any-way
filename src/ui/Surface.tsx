@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BALLOTS, BLURBS, METRICS, PHASE_META, PLAN_ORDER, PLANS, POLICIES, THRESHOLDS } from "../game/content.ts";
-import { ingenuityCap, UPGRADES, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../game/upgrades.ts";
+import { ingenuityCap, storageUnlock, UPGRADES, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../game/upgrades.ts";
 import {
   EFFORTS,
   SCALE,
@@ -622,7 +622,7 @@ function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
                 <p>{offer.detail}</p>
               </div>
               <button type="button" className={`btn pay-${kind}`} disabled={!afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
-                <span>{price}</span>
+                <span>{price || "Free"}</span>
                 {partial ? <small>With credit</small> : null}
               </button>
             </article>
@@ -641,12 +641,14 @@ function Subscription({ state, dispatch }: Props) {
   if (next.id === "plus" && (state.levels["invent"] ?? 0) < 1) return null;
   if (!state.pitching && (state.stats.trustEarned < next.trust || state.stats.resolved < next.handled)) return null;
   const canPay = state.resources.trust >= next.cost;
+  const unlock = storageUnlock(state, next.id);
   return (
     <section className="plan">
       <h3>Ask Avery for {next.name}</h3>
       <p>
-        {next.detail} Tokens refill faster. Store up to {tokenSupply({ ...state, plan: next.id }).cap} tokens
-        {state.levels["invent"] ? ` and ${ingenuityCap(state, next.id)} ingenuity` : ""}.
+        {next.detail} Tokens refill faster. Store up to {tokenSupply({ ...state, plan: next.id }).cap} tokens.
+        {unlock && <> Unlocks “{unlock.name}” ({unlock.extra > 0 && `+${unlock.extra} ingenuity capacity, `}{unlock.trust} trust).</>}
+        {unlock?.requires && ` Buy “${unlock.requires}” first.`}
       </p>
       <button
         type="button"
@@ -778,6 +780,7 @@ function RecordPane({ state, dispatch, agent }: Props & { agent: boolean }) {
 
 export function Surface({ state, dispatch }: Props) {
   const meta = PHASE_META[state.phase];
+  const cap = ingenuityCap(state);
   const agentOpen = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
   return (
     <section className="surface" data-testid="surface">
@@ -792,10 +795,12 @@ export function Surface({ state, dispatch }: Props) {
               </RisingAmount>
             </p>
             {(state.levels["invent"] ?? 0) > 0 ? (
-              <p className="stat-ingenuity">
+              <p className="stat-ingenuity" title={state.resources.ingenuity > cap
+                ? "You can spend your extra ingenuity. Only points up to the cap count toward trust."
+                : undefined}>
                 <span>Ingenuity</span>
                 <RisingAmount value={state.resources.ingenuity} tone="ingenuity">
-                  {formatPrecise(state.resources.ingenuity)}/{ingenuityCap(state)}
+                  {formatPrecise(state.resources.ingenuity)}/{cap}
                 </RisingAmount>
               </p>
             ) : null}

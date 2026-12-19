@@ -122,6 +122,7 @@ export interface UpgradeStage {
 export interface UpgradeDef {
   id: string;
   phase: PhaseId;
+  minPlan?: PlanId;
   /** Last phase this upgrade can still be bought. Defaults to phase. */
   until?: PhaseId;
   name: string;

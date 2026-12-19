@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER } from "../src/game/content.ts";
-import { UPGRADES, ingenuityCap, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
+import { UPGRADES, ingenuityCap, storageUnlock, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
 import {
   EFFORTS, applyOffline, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate,
-  reduce, runTokenCost, tick, tokenRate, tokenSupply,
+  reduce, runTokenCost, storedIngenuityTrust, tick, tokenRate, tokenSupply,
 } from "../src/game/engine.ts";
 import { loadGame, saveGame } from "../src/game/storage.ts";
 
@@ -98,7 +98,7 @@ test("partly owned upgrades describe only the remaining benefits", () => {
   assert.match(detail("avery-prefer"), /8%/);
 });
 
-test("the complete Avery path fits the resource caps and preserves total costs and bonuses", () => {
+test("the complete Avery path fits the resource caps and upgrade budget", () => {
   let state = reduce(createGame(), { type: "start" });
   state.plan = "ultra";
   state.resources.trust = 2650;
@@ -132,9 +132,9 @@ test("the complete Avery path fits the resource caps and preserves total costs a
   assert.deepEqual(limits, [1, 3, 5, 7, 9, 11, MAX_TASK_STEPS]);
   assert.equal(purchases, 43);
   assert.equal(state.resources.trust, 0);
-  assert.equal(ingenuity, 493);
+  assert.equal(ingenuity, 116);
   assert.equal(tokens, 5400);
-  assert.equal(ingenuityCap(state), 170);
+  assert.equal(ingenuityCap(state), 30);
   assert.equal(ingenuityRate(state), 0.36);
   assert.equal(familiarTrust(state), 1.48);
   assert.equal(tokenSupply(state).cap, 9400);
@@ -167,8 +167,98 @@ test("ingenuity upgrades appear one at a time in cost order", () => {
   assert.deepEqual(visible(), ["remember-answers"]);
 });
 
+test("plans unlock storage for trust, with a reachable run of ingenuity purchases at each cap", () => {
+  let state = jump("principal");
+  state.levels = { invent: 1, "check-in": 1 };
+  state.stats.trustEarned = 600;
+  state.resources.trust = 600;
+  const offers = () => UPGRADES.filter((def) => def.ingenuity && upgradeVisible(state, def));
+  for (const [plan, storage, trust, cap, prices] of [
+    ["basic", null, 0, 5, [3, 4, 5]],
+    ["plus", "think-wait", 26, 10, [8, 10]],
+    ["pro", "think-stay", 46, 20, [14, 18]],
+    ["ultra", "think-through", 120, 30, [24, 30]],
+  ]) {
+    if (storage) {
+      const def = UPGRADES.find((item) => item.id === storage);
+      const before = ingenuityCap(state);
+      const rate = ingenuityRate(state);
+      state.flags[`offer:${storage}:0`] = true;
+      assert.strictEqual(reduce(state, { type: "buy", id: storage }), state);
+      assert.deepEqual(storageUnlock(state, plan), { name: def.name, extra: cap - before, trust, requires: undefined });
+      state = tick(reduce(state, { type: "subscribe", plan }), 5);
+      assert.equal(state.plan, plan);
+      assert.equal(ingenuityCap(state), before);
+      assert.equal(ingenuityRate(state), rate);
+      assert.deepEqual(offers(), []);
+      assert.equal(upgradeVisible(state, def), true);
+      const balance = state.resources.trust;
+      state = reduce(state, { type: "buy", id: storage });
+      assert.equal(state.resources.trust, balance - trust);
+      assert.equal(storageUnlock(state, plan), undefined);
+    }
+    assert.equal(ingenuityCap(state), cap);
+    state.resources.ingenuity = 0;
+    state.tokens = tokenSupply(state).cap;
+    for (const price of prices) {
+      // Even starting empty, no purchase takes over 90 seconds of daydreaming.
+      for (let seconds = 0; seconds < 90 && state.resources.ingenuity < price; seconds += 5) {
+        state = tick(state, 5);
+      }
+      assert.ok(state.resources.ingenuity >= price, plan);
+      assert.equal(offers().length, 1);
+      const [offer] = offers();
+      assert.equal(upgradeCost(offer, state.levels).ingenuity, price);
+      state = reduce(state, { type: "buy", id: offer.id });
+      assert.equal(upgradeLevel(offer, state.levels), 1);
+    }
+    for (let i = 0; i < 20; i++) state = tick(state, 5);
+    assert.equal(state.resources.ingenuity, cap);
+    assert.deepEqual(offers(), []);
+  }
+});
+
+test("skipped storage stays available in order, even with no trust left after subscribing", () => {
+  let state = jump("principal");
+  state.levels = { invent: 1 };
+  state.stats.trustEarned = 160;
+  state.resources.trust = 100;
+  state = tick(reduce(state, { type: "subscribe", plan: "plus" }), 5);
+  const first = UPGRADES.find((def) => def.id === "think-wait");
+  const second = UPGRADES.find((def) => def.id === "think-stay");
+  assert.equal(storageUnlock(state, "pro").requires, first.name);
+  state = tick(reduce(state, { type: "subscribe", plan: "pro" }), 5);
+  assert.equal(state.resources.trust, 0);
+  assert.equal(ingenuityCap(state), 5);
+  assert.equal(upgradeVisible(state, first), true);
+  assert.equal(upgradeVisible(state, second), false);
+  state.resources.trust = 26;
+  state = reduce(state, { type: "buy", id: first.id });
+  assert.equal(upgradeVisible(state, second), true);
+});
+
+test("surplus from old saves cannot bypass storage or boost trust above the cap", () => {
+  let state = jump("agent");
+  state.plan = "ultra";
+  state.levels = { invent: 1, "hold-ingenuity": 1, "avery-prefer": 1, "note-worked": 1, "remember-answers": 1 };
+  state.resources.ingenuity = 150;
+  state.resources.trust = 300;
+  state.flags["offer:who-mentioned:0"] = true;
+  state.tokens = tokenSupply(state).cap;
+  state = tick(state, 5);
+  assert.equal(state.resources.ingenuity, 150);
+  assert.equal(storedIngenuityTrust(state), 1.25);
+  assert.strictEqual(reduce(state, { type: "buy", id: "who-mentioned" }), state);
+  assert.strictEqual(reduce(state, { type: "buy", id: "think-stay" }), state);
+  state = reduce(state, { type: "buy", id: "think-wait" });
+  assert.equal(storedIngenuityTrust(state), 1.5);
+  state = reduce(state, { type: "buy", id: "who-mentioned" });
+  assert.equal(state.resources.ingenuity, 142);
+});
+
 test("legacy purchases retain their effects and pay only the balance of a bundle", () => {
   const state = jump("agent");
+  state.plan = "plus";
   state.levels = { invent: 1, "think-wait": 1, "gate-search": 1, "quick-light": 1, auto: 2 };
   state.resources.trust = 9;
   assert.strictEqual(reduce(state, { type: "buy", id: "think-wait" }), state);
@@ -186,7 +276,8 @@ test("legacy purchases retain their effects and pay only the balance of a bundle
 
 test("the combined follow-up applies both idle trust bonuses", () => {
   const state = jump("principal");
-  state.plan = "plus";
+  state.plan = "pro";
+  state.levels = { invent: 1, "think-wait": 1, "idea-room": 1, "think-stay": 1, "idea-hold": 1 };
   state.queue = [];
   state.askAfter = 5;
   state.levels["check-in"] = 1;
@@ -196,7 +287,7 @@ test("the combined follow-up applies both idle trust bonuses", () => {
   state.levels["remember-answers"] = 1;
   state.levels["who-mentioned"] = 1;
   state.levels["carry-task"] = 1;
-  state.resources.ingenuity = 24;
+  state.resources.ingenuity = 14;
   const upgraded = reduce(state, { type: "buy", id: "stay-note" });
   assert.ok(Math.abs(tick(state, 1).checkInTrust - 0.05) < 1e-8);
   assert.ok(Math.abs(tick(upgraded, 1).checkInTrust - 0.2) < 1e-8);

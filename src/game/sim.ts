@@ -1,5 +1,5 @@
 import { PLANS } from "./content.ts";
-import { INGENUITY_UPGRADES, UPGRADES, ingenuityCap, upgradeCost, upgradeLevel } from "./upgrades.ts";
+import { UPGRADES, upgradeCost, upgradeUnlocked } from "./upgrades.ts";
 import { createGame, modelForTask, reduce, runTokenCost, SCALE, standardsReady, tick } from "./engine.ts";
 import type { EffortLevel } from "./types.ts";
 import type { Action, EndingId, GameState } from "./types.ts";
@@ -70,18 +70,8 @@ function bankingIngenuity(state: GameState): boolean {
   if ((state.levels["invent"] ?? 0) < 1) return false;
   if (state.phase !== "principal" && state.phase !== "agent") return false;
   if (state.queue.some((item) => item.working)) return false;
-  const cap = ingenuityCap(state);
-  let cheapest = Infinity;
-  for (const def of UPGRADES) {
-    if (!def.ingenuity || upgradeLevel(def, state.levels) >= def.max) continue;
-    if (def.after && !state.levels[def.after]) continue;
-    const ingenuityIndex = INGENUITY_UPGRADES.indexOf(def.id as (typeof INGENUITY_UPGRADES)[number]);
-    if (ingenuityIndex > 0 && !state.levels[INGENUITY_UPGRADES[ingenuityIndex - 1]]) continue;
-    const cost = upgradeCost(def, state.levels).ingenuity;
-    if (cost > cap) continue;
-    if (cost < cheapest) cheapest = cost;
-  }
-  return Number.isFinite(cheapest) && state.resources.ingenuity + 0.001 < cheapest;
+  const next = UPGRADES.find((def) => def.ingenuity && upgradeUnlocked(state, def));
+  return !!next && state.resources.ingenuity + 0.001 < upgradeCost(next, state.levels).ingenuity;
 }
 
 function buyPath(state: GameState, path: Path): GameState {
