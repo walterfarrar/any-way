@@ -336,7 +336,7 @@ function AgentBar({ state, item }: { state: GameState; item: WorkItem | undefine
   const throttled = item ? isTokenThrottled(state, item) : false;
   return (
     <div className={throttled ? "agent-bar is-throttled" : "agent-bar"}>
-      <p className="agent-steps">{item ? stepLabel(steps) : ""}</p>
+      <p className="agent-steps">{item ? stepLabel(steps) : "Idle"}</p>
       <div className={steps > 1 ? "meter-pair" : "meter-pair is-one"}>
         {steps > 1 ? (
           <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
