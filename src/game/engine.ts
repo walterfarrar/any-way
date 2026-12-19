@@ -219,16 +219,17 @@ const MODEL_SPEED = [0, 1, 1.9, 3.3, 5.2];
 /** Tokens a task spends before the model premium. A short answer is cheap. Thirteen steps is a decision. */
 const STEP_TOKENS = [0, 120, 240, 400, 620, 860, 1080, 1300, 1540, 1800, 2100, 2420, 2760, 3120];
 /** Heavier models spend more tokens on the same task. */
-const MODEL_TOKEN = [0, 1, 1.3, 1.55, 1.85];
-/** A typical task title. Longer ones cost more, shorter ones less, within 50 tokens of the step base. */
+const MODEL_TOKEN = [0, 1, 1.5, 2.05, 2.6];
+/** A typical task title. Longer ones cost more, shorter ones less, within 120 tokens of the step base. */
 const TITLE_CHARS = 40;
-const TITLE_TOKEN_SWING = 50;
+const TITLE_TOKEN_RATE = 4;
+const TITLE_TOKEN_SWING = 120;
 
-/** About two tokens per character away from a typical title, and never more than 50 either way. */
+/** About four tokens per character away from a typical title, and never more than 120 either way. */
 export function titleTokenAdjust(title: string): number {
   const text = title.trim();
   if (!text) return 0;
-  const raw = (text.length - TITLE_CHARS) * 2;
+  const raw = (text.length - TITLE_CHARS) * TITLE_TOKEN_RATE;
   return Math.max(-TITLE_TOKEN_SWING, Math.min(TITLE_TOKEN_SWING, raw));
 }
 
@@ -240,7 +241,7 @@ export function taskTokenCost(steps: number, effort: EffortLevel, discount = 1, 
   const count = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(steps)));
   const base = STEP_TOKENS[count] ?? STEP_TOKENS[1];
   const model = MODEL_TOKEN[Math.min(MODEL_TOKEN.length - 1, Math.max(1, effort))] ?? 1;
-  const shaped = base * model * discount + titleTokenAdjust(title) * discount;
+  const shaped = (base + titleTokenAdjust(title)) * model * discount;
   return Math.max(1, Math.round(shaped));
 }
 

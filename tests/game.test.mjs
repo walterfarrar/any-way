@@ -4,7 +4,7 @@ import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER } from "../src/game/content.ts"
 import { UPGRADES, agentTraining, ingenuityCap, storageUnlock, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
 import {
   EFFORTS, applyOffline, canAuto, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate,
-  isTokenThrottled, reduce, runTokenCost, storedIngenuityTrust, tick, tokenRate, tokenSupply,
+  isTokenThrottled, reduce, runTokenCost, storedIngenuityTrust, taskTokenCost, tick, titleTokenAdjust, tokenRate, tokenSupply,
 } from "../src/game/engine.ts";
 import { loadGame, saveGame } from "../src/game/storage.ts";
 import { subscriptionOffer, upgradeTabs } from "../src/game/upgradeTabs.ts";
@@ -619,6 +619,23 @@ test("agent perks shorten tasks and breaks, and allow daydreaming only with full
   assert.equal(tick(state, 0.5).resources.ingenuity, ingenuityRate(state) * 0.5);
   state.tokens = 0;
   assert.equal(tick(state, 0.5).resources.ingenuity, 0);
+});
+
+test("token cost spreads further by title length and by model", () => {
+  const short = "Why is the sky blue";
+  const typical = "x".repeat(40);
+  const long = "y".repeat(80);
+  assert.equal(titleTokenAdjust(typical), 0);
+  assert.ok(titleTokenAdjust(short) < -60);
+  assert.equal(titleTokenAdjust(long), 120);
+  const lightShort = taskTokenCost(1, 1, 1, short);
+  const lightLong = taskTokenCost(1, 1, 1, long);
+  const ultraShort = taskTokenCost(1, 4, 1, short);
+  const ultraLong = taskTokenCost(1, 4, 1, long);
+  assert.ok(lightLong - lightShort >= 160);
+  assert.ok(ultraLong - ultraShort > lightLong - lightShort);
+  assert.ok(ultraLong / lightLong >= 2.5);
+  assert.ok(taskTokenCost(1, 2, 1, typical) - taskTokenCost(1, 1, 1, typical) >= 50);
 });
 
 test("manual tasks start at zero tokens, run slower and finish without a negative balance", () => {
