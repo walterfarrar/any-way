@@ -231,12 +231,6 @@ export default function App() {
         </header>
         )}
 
-        {state.awaySummary && (
-          <button type="button" className="banner" onClick={() => dispatch({ type: "dismiss-away" })}>
-            {state.awaySummary}
-          </button>
-        )}
-
         <div className="stage">
           <div className="workcol">
             <Surface state={state} dispatch={dispatch} />
@@ -244,6 +238,16 @@ export default function App() {
         </div>
       </div>
       {state.passage && <PassageView passage={state.passage} dispatch={dispatch} />}
+      {state.awaySummary && (
+        <div className="away" role="dialog" aria-modal="true" aria-labelledby="away-title">
+          <div className="away-card">
+            <p id="away-title">{state.awaySummary}</p>
+            <button type="button" className="btn primary" onClick={() => dispatch({ type: "dismiss-away" })}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
