@@ -25,9 +25,7 @@
 
 html[data-phase="agent"] {
   --bg: #efe6da;
-  --glow: rgba(92, 61, 110, 0.16);
-  --accent: #5c3d6e;
-  --accent-ink: #fbf7ff;
+  --glow: rgba(196, 122, 74, 0.28);
 }
 
 html[data-phase="household"] {
