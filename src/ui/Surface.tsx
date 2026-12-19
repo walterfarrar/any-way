@@ -325,6 +325,35 @@ function IdleAsk({ state, outcome }: { state: GameState; outcome: string }) {
   );
 }
 
+function AgentBar({ state, item }: { state: GameState; item: WorkItem }) {
+  const progress = Math.min(100, item.progress * 100);
+  const steps = Math.max(1, Math.round(item.steps || 1));
+  const stepWidth = item.progress >= 1 ? 100 : ((Math.max(0, item.progress) * steps) % 1) * 100;
+  const throttled = isTokenThrottled(state, item);
+  return (
+    <article className={throttled ? "card is-agent is-throttled" : "card is-agent"}>
+      <p className="agent-steps">{stepLabel(steps)}</p>
+      <div className={steps > 1 ? "meter-pair" : "meter-pair is-one"}>
+        {steps > 1 ? (
+          <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
+            <span style={{ width: `${stepWidth}%` }} />
+          </div>
+        ) : null}
+        <div
+          className="mini"
+          role="meter"
+          aria-label={throttled ? "Task progress, throttled based on token usage" : "Agent task progress"}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress)}
+        >
+          <span style={{ width: `${progress}%` }} />
+        </div>
+      </div>
+    </article>
+  );
+}
+
 function WorkQueue({ state, dispatch }: Props) {
   const [, refreshOutcome] = useState(0);
   useEffect(() => {
@@ -342,8 +371,6 @@ function WorkQueue({ state, dispatch }: Props) {
   if (agentLane) {
     const manual = state.queue.find((item) => !canAuto(state, item));
     const automated = state.queue.find((item) => canAuto(state, item));
-    const manualOutcome = state.outcomeAuto ? "" : outcome;
-    const autoOutcome = state.outcomeAuto ? outcome : "";
     const cap = tokenSupply(state).cap;
     const sees = canSeeSteps(state);
     return (
@@ -358,41 +385,15 @@ function WorkQueue({ state, dispatch }: Props) {
             throttled={isTokenThrottled(state, manual)}
             left={sees ? stepLabel(manual.steps || 1) : ""}
             right={manual.working ? stepStatus(manual.kind, manual.steps || 1, manual.progress, manual.title) : undefined}
-            outcome={manualOutcome}
+            outcome={outcome}
             outcomeAt={state.outcomeAt}
           >
             {effortButtons(state, manual, dispatch)}
           </Task>
         ) : (
-          <IdleAsk state={state} outcome={manualOutcome} />
+          <IdleAsk state={state} outcome={outcome} />
         )}
-        {automated ? (
-          <Task
-            item={automated}
-            pinned
-            bare
-            note="The agent has this."
-            tokens={state.tokens}
-            tokenCap={cap}
-            throttled={isTokenThrottled(state, automated)}
-            left={sees ? stepLabel(automated.steps || 1) : ""}
-            right={automated.working ? stepStatus(automated.kind, automated.steps || 1, automated.progress, automated.title) : "The agent has this."}
-            outcome={autoOutcome}
-            outcomeAt={state.outcomeAt}
-          >
-            {null}
-          </Task>
-        ) : (
-          <article className="card is-handle is-idle">
-            <div className="task-copy">
-              <h3>Agent</h3>
-            </div>
-            <div className="handle-foot">
-              <OutcomeLine text={autoOutcome} at={state.outcomeAt} reserve />
-              <p className="idle-note">The agent is between tasks.</p>
-            </div>
-          </article>
-        )}
+        {automated ? <AgentBar state={state} item={automated} /> : null}
       </div>
     );
   }
