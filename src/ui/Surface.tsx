@@ -676,15 +676,16 @@ function Custody({ state, dispatch }: Props) {
 }
 
 function offeredUpgrades(state: GameState, kind: "agent" | "work") {
-  return UPGRADES.filter((item) => upgradeVisible(state, item) && (kind === "agent" ? item.phase === "agent" : item.phase !== "agent"))
-    .sort((a, b) => {
+  const upgrades = UPGRADES.filter((item) => upgradeVisible(state, item) && (kind === "agent" ? item.phase === "agent" : item.phase !== "agent")).sort(
+    (a, b) => {
       const aLevel = state.levels[a.id] ?? 0;
       const bLevel = state.levels[b.id] ?? 0;
       const aCost = upgradeCost(a, Math.min(aLevel, a.max - 1));
       const bCost = upgradeCost(b, Math.min(bLevel, b.max - 1));
       return priceAmount(aCost) - priceAmount(bCost);
-    })
-    .slice(0, 1);
+    },
+  );
+  return kind === "agent" ? upgrades.slice(0, 1) : upgrades;
 }
 
 function agentOfferKeys(state: GameState): string[] {
