@@ -5,7 +5,14 @@ import { agentTraining, UPGRADES, upgradeCost, upgradeLevel, upgradeVisible } fr
 type Plan = (typeof PLANS)[number];
 const TAB_ORDER = ["Tasks", "Analyze", "Mind", "Agents"] as const;
 type TabName = (typeof TAB_ORDER)[number];
-type Offer = { key: string; needs: string[] } & ({ def: UpgradeDef } | { plan: Plan });
+type Offer = { key: string; needs: string[]; def: UpgradeDef };
+
+export interface PlanOffer {
+  plan: Plan;
+  key: string;
+  unseen: boolean;
+  ready: boolean;
+}
 
 export interface UpgradeTab {
   name: TabName;
@@ -31,7 +38,6 @@ function price(state: GameState, def: UpgradeDef) {
 
 function canBuy(state: GameState, offer: Offer) {
   if (offer.needs.length) return false;
-  if ("plan" in offer) return !state.pitching && state.resources.trust >= offer.plan.cost;
   const cost = upgradeCost(offer.def, state.levels);
   return (
     state.resources.relief >= cost.relief &&
@@ -39,6 +45,20 @@ function canBuy(state: GameState, offer: Offer) {
     state.resources.ingenuity >= cost.ingenuity &&
     state.tokens >= cost.tokens
   );
+}
+
+export function subscriptionOffer(state: GameState): PlanOffer | null {
+  if (state.phase !== "principal" && state.phase !== "agent") return null;
+  const next = PLANS.find((plan) => plan.id === PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1]);
+  if (!next || (next.id === "plus" && !state.levels.invent)) return null;
+  if (!(state.pitching || (state.stats.trustEarned >= next.trust && state.stats.resolved >= next.handled))) return null;
+  const key = `plan:${next.id}`;
+  return {
+    plan: next,
+    key,
+    unseen: !state.upgradesSeen.includes(key),
+    ready: !state.pitching && state.resources.trust >= next.cost,
+  };
 }
 
 export function upgradeTabs(state: GameState): UpgradeTab[] {
@@ -66,13 +86,8 @@ export function upgradeTabs(state: GameState): UpgradeTab[] {
       def, needs, key: `${def.id}:${upgradeLevel(def, state.levels)}`,
     })));
   }
-  if (avery) {
-    const next = PLANS.find((plan) => plan.id === PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1]);
-    if (next && (next.id !== "plus" || state.levels.invent) &&
-      (state.pitching || (state.stats.trustEarned >= next.trust && state.stats.resolved >= next.handled))) {
-      group("Mind").push({ plan: next, needs: [], key: `plan:${next.id}` });
-    } else if (state.plan !== "basic") group("Mind");
-  }
+  // Keep Mind in place after Daydream, even when the next plan sits below the tabs.
+  if (avery && (state.levels.invent || state.plan !== "basic")) group("Mind");
 
   const tabs: UpgradeTab[] = [];
   for (const name of TAB_ORDER) {

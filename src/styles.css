@@ -689,10 +689,15 @@ h1, h2, h3, h4, p { margin: 0; }
   color: var(--muted);
 }
 .handle-btn { min-width: 7.5rem; }
+.plan-area {
+  flex: 0 0 auto;
+  margin-top: 4px;
+  padding: 12px 4px 4px 0;
+  border-top: 1px solid var(--line);
+}
 .plan {
   display: grid;
   gap: 8px;
-  margin-top: 4px;
 }
 .plan h3 {
   font-size: 0.78rem;

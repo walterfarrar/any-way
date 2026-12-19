@@ -7,7 +7,7 @@ import {
   isTokenThrottled, reduce, runTokenCost, storedIngenuityTrust, tick, tokenRate, tokenSupply,
 } from "../src/game/engine.ts";
 import { loadGame, saveGame } from "../src/game/storage.ts";
-import { upgradeTabs } from "../src/game/upgradeTabs.ts";
+import { subscriptionOffer, upgradeTabs } from "../src/game/upgradeTabs.ts";
 
 function jump(phase) {
   return reduce(createGame(), { type: "jump", phase });
@@ -50,11 +50,13 @@ test("tabs open with their first offers and keep purchased categories in place",
   state = reduce(state, { type: "buy", id: "token-cost" });
   assert.equal(tab("Analyze").count, 0);
   state = reduce(state, { type: "buy", id: "invent" });
-  assert.deepEqual(tab("Mind").unseen, ["plan:plus"]);
+  assert.deepEqual(tab("Mind").unseen, []);
+  assert.equal(subscriptionOffer(state)?.key, "plan:plus");
   assert.deepEqual(names(), ["Tasks", "Analyze", "Mind", "Agents"]);
   assert.deepEqual(tab("Agents").unseen, ["scale-agent:0"]);
   state.resources.ingenuity = 1.5;
-  assert.deepEqual(tab("Mind").unseen, ["hold-ingenuity:0", "plan:plus"]);
+  assert.deepEqual(tab("Mind").unseen, ["hold-ingenuity:0"]);
+  assert.equal(subscriptionOffer(state)?.key, "plan:plus");
   state = reduce(state, { type: "buy", id: "scale-agent" });
   assert.deepEqual(names(), ["Tasks", "Analyze", "Mind", "Agents"]);
   assert.equal(tab("Agents").offers.length, 2);
@@ -72,7 +74,6 @@ test("Analyze contains exactly the token-priced upgrades and names each analysis
     Object.assign(state.levels, levels);
     for (const tab of upgradeTabs(state)) {
       for (const { def } of tab.offers) {
-        if (!def) continue;
         assert.equal(tab.name === "Analyze", !!def.tokens, def.id);
         if (tab.name === "Analyze") {
           analyses.add(def.id);
@@ -103,21 +104,34 @@ test("tab badges mark new offers and whether any offer can be bought", () => {
   assert.deepEqual(tab("Mind").unseen, []);
   assert.equal(tab("Mind").ready, true);
   state = reduce(state, { type: "buy", id: "invent" });
-  assert.deepEqual(tab("Mind").unseen, ["plan:plus"]);
+  assert.deepEqual(tab("Mind").unseen, []);
   assert.equal(tab("Mind").ready, false);
+  assert.equal(subscriptionOffer(state)?.unseen, true);
+  assert.equal(subscriptionOffer(state)?.ready, false);
   state.resources.trust = 20;
-  assert.equal(tab("Mind").ready, true);
+  assert.equal(tab("Mind").ready, false);
+  assert.equal(subscriptionOffer(state)?.ready, true);
 });
 
-test("a pending subscription only leaves the Mind badge outlined if another offer is affordable", () => {
+test("a pending subscription stays unready while another Mind offer can still outline the tab", () => {
   const state = reduce(jump("principal"), { type: "buy", id: "invent" });
   const pending = reduce(state, { type: "subscribe", plan: "plus" });
   const mind = () => upgradeTabs(pending).find((tab) => tab.name === "Mind");
   assert.ok(pending.pitching);
   assert.ok(pending.resources.trust >= 20);
+  assert.equal(subscriptionOffer(pending)?.ready, false);
   assert.equal(mind().ready, false);
   pending.resources.ingenuity = 3;
   assert.equal(mind().ready, true);
+  assert.equal(subscriptionOffer(pending)?.ready, false);
+});
+
+test("plan subscriptions stay out of every upgrade tab", () => {
+  const state = reduce(jump("principal"), { type: "buy", id: "invent" });
+  assert.equal(subscriptionOffer(state)?.plan.id, "plus");
+  for (const tab of upgradeTabs(state)) {
+    assert.equal(tab.offers.some((offer) => offer.key.startsWith("plan:")), false);
+  }
 });
 
 test("viewing an offer clears only its new badge and survives saving and reloading", (t) => {

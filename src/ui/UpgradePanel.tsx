@@ -3,7 +3,7 @@ import { tokenSupply } from "../game/engine.ts";
 import { formatNum } from "../game/format.ts";
 import type { Action, GameState, UpgradeDef } from "../game/types.ts";
 import { storageUnlock, upgradeCost, upgradeLevel, upgradeOffer } from "../game/upgrades.ts";
-import { upgradeTabs, type UpgradeTab } from "../game/upgradeTabs.ts";
+import { subscriptionOffer, upgradeTabs, type PlanOffer, type UpgradeTab } from "../game/upgradeTabs.ts";
 import type { PLANS } from "../game/content.ts";
 
 interface Props {
@@ -79,12 +79,9 @@ function Subscription({ state, dispatch, next }: Props & { next: (typeof PLANS)[
   );
 }
 
-function emptyMessage(state: GameState, name: UpgradeTab["name"]) {
+function emptyMessage(name: UpgradeTab["name"]) {
   if (name === "Agents") return "Your little helper has learned every trick.";
   if (name === "Analyze") return "Nothing new to analyze right now.";
-  if (name === "Mind" && state.plan !== "ultra" && state.levels.invent) {
-    return "Earn more trust to ask Avery about the next plan.";
-  }
   return name === "Mind" ? "No new ideas just yet." : "No more task upgrades right now.";
 }
 
@@ -107,27 +104,46 @@ function Offers({ state, dispatch, tab }: Props & { tab: UpgradeTab }) {
 
   return (
     <div ref={panel} className="upgrade-panel" id="upgrade-panel" role="tabpanel" aria-labelledby={`tab-${tab.name}`}>
-      {tab.offers.length === 0 && <p className="empty">{emptyMessage(state, tab.name)}</p>}
+      {tab.offers.length === 0 && <p className="empty">{emptyMessage(tab.name)}</p>}
       {tab.offers.map((offer) => (
         <div key={offer.key} data-offer={tab.unseen.includes(offer.key) ? offer.key : undefined}>
-          {"plan" in offer
-            ? <Subscription state={state} dispatch={dispatch} next={offer.plan} />
-            : <UpgradeCard state={state} dispatch={dispatch} def={offer.def} needs={offer.needs} />}
+          <UpgradeCard state={state} dispatch={dispatch} def={offer.def} needs={offer.needs} />
         </div>
       ))}
     </div>
   );
 }
 
+function PlanArea({ state, dispatch, offer }: Props & { offer: PlanOffer }) {
+  const area = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!offer.unseen || !area.current) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.intersectionRatio >= 0.35)) {
+        dispatch({ type: "see-upgrades", keys: [offer.key] });
+      }
+    }, { threshold: 0.35 });
+    observer.observe(area.current);
+    return () => observer.disconnect();
+  }, [dispatch, offer.key, offer.unseen]);
+
+  return (
+    <div ref={area} className="plan-area">
+      <Subscription state={state} dispatch={dispatch} next={offer.plan} />
+    </div>
+  );
+}
+
 export function UpgradePanel({ state, dispatch }: Props) {
   const tabs = upgradeTabs(state);
+  const plan = subscriptionOffer(state);
   const [selected, setSelected] = useState<UpgradeTab["name"]>(() => tabs.find((tab) => tab.count)?.name ?? "Tasks");
   const active = tabs.find((tab) => tab.name === selected) ?? tabs[0];
-  if (!active) return null;
+  if (!active && !plan) return null;
 
   return (
     <section className="dock" aria-label="Upgrades">
-      <div className="tabs" role="tablist" aria-label="Upgrade types">
+      {active && <div className="tabs" role="tablist" aria-label="Upgrade types">
         {tabs.map(({ name, count, unseen, ready }, index) => {
           const current = active.name === name;
           const fresh = unseen.length > 0;
@@ -163,8 +179,9 @@ export function UpgradePanel({ state, dispatch }: Props) {
             </button>
           );
         })}
-      </div>
-      <Offers key={active.name} tab={active} state={state} dispatch={dispatch} />
+      </div>}
+      {active && <Offers key={active.name} tab={active} state={state} dispatch={dispatch} />}
+      {plan && <PlanArea state={state} dispatch={dispatch} offer={plan} />}
     </section>
   );
 }
