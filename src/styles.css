@@ -261,6 +261,9 @@ h1, h2, h3, h4, p { margin: 0; }
 .tab-count.is-new,
 .tab-count.is-ready {
   border-radius: 99px;
+  height: 1.32rem;
+  min-width: 1.32rem;
+  padding: 1px 4px;
 }
 .tab-count.is-new {
   color: var(--accent-ink);
@@ -276,6 +279,8 @@ h1, h2, h3, h4, p { margin: 0; }
 @media (max-width: 450px) {
   .tab { gap: 3px; padding: 0 1px; font-size: 0.78rem; }
   .tab-count { height: 1.1rem; min-width: 1.1rem; font-size: 0.72rem; }
+  .tab-count.is-new,
+  .tab-count.is-ready { height: 1.22rem; min-width: 1.22rem; }
 }
 .stage, .workcol, .surface {
   flex: 1;
