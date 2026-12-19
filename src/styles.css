@@ -352,9 +352,16 @@ h1, h2, h3, h4, p { margin: 0; }
   display: flex;
   flex-direction: column;
   padding: 10px 12px;
+  height: 12.9rem;
+  min-height: 12.9rem;
+  max-height: 12.9rem;
+  overflow: hidden;
 }
 .card.is-handle.has-agent {
   padding-bottom: 10px;
+  height: 14.15rem;
+  min-height: 14.15rem;
+  max-height: 14.15rem;
 }
 .card.is-handle.has-agent .handle-foot {
   gap: 4px;
@@ -410,7 +417,9 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .effort-row .btn {
   min-width: 0;
+  height: 44px;
   min-height: 44px;
+  max-height: 44px;
   padding: 6px 4px;
   border-radius: 14px;
   display: flex;
@@ -463,10 +472,13 @@ h1, h2, h3, h4, p { margin: 0; }
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.card.is-handle h3 {
+.card.is-handle h3,
+.card.is-idle h3 {
   -webkit-line-clamp: 2;
   line-clamp: 2;
+  height: calc(1.12rem * 1.22 * 2);
   min-height: calc(1.12rem * 1.22 * 2);
+  max-height: calc(1.12rem * 1.22 * 2);
   font-size: 1.12rem;
   line-height: 1.22;
 }
@@ -503,7 +515,13 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .surface > .hint { min-height: 2.9em; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
-.card.is-handle .card-actions { margin-top: 0; }
+.card.is-handle .card-actions {
+  margin-top: 0;
+  height: 44px;
+  min-height: 44px;
+  max-height: 44px;
+  overflow: hidden;
+}
 .card.is-idle .card-actions {
   min-height: 44px;
   max-height: 44px;
@@ -520,7 +538,11 @@ h1, h2, h3, h4, p { margin: 0; }
   line-clamp: 2;
   overflow: hidden;
 }
-.card.is-idle h3 { color: var(--muted); }
+.card.is-idle h3 {
+  color: var(--muted);
+  font-size: 1.12rem;
+  line-height: 1.22;
+}
 .handle-btn { min-width: 7.5rem; }
 .plan {
   display: grid;
