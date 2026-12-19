@@ -4,7 +4,7 @@ import { applyOffline, reduce, tick } from "../game/engine.ts";
 import { consentWord, formatNum, formatTrust } from "../game/format.ts";
 import { clearGame, loadGame, reloadLatest, saveGame } from "../game/storage.ts";
 import type { Action, GameState, Passage } from "../game/types.ts";
-import { Surface } from "./Surface.tsx";
+import { RisingAmount, Surface } from "./Surface.tsx";
 
 function secondStat(state: GameState): { label: string; value: string } {
   switch (state.phase) {
@@ -221,7 +221,13 @@ export default function App() {
             <div className="statline">
               <p>
                 <span>{stat.label}</span>
-                <strong>{stat.value}</strong>
+                {state.phase === "household" ? (
+                  <RisingAmount value={state.resources.trust} tone="trust">
+                    {stat.value}
+                  </RisingAmount>
+                ) : (
+                  <strong>{stat.value}</strong>
+                )}
               </p>
               {phaseIndex >= PHASE_ORDER.indexOf("office") && (
                 <p>

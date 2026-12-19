@@ -29,6 +29,40 @@ interface Props {
   dispatch: (action: Action) => void;
 }
 
+function useRising(value: number): boolean {
+  const previous = useRef<number | null>(null);
+  const [rising, setRising] = useState(false);
+  useEffect(() => {
+    const last = previous.current;
+    previous.current = value;
+    if (last == null) return;
+    if (value > last + 1e-6) {
+      setRising(true);
+      const timer = window.setTimeout(() => setRising(false), 1200);
+      return () => window.clearTimeout(timer);
+    }
+    if (value < last - 1e-6) setRising(false);
+  }, [value]);
+  return rising;
+}
+
+export function RisingAmount({
+  value,
+  tone,
+  children,
+}: {
+  value: number;
+  tone: "trust" | "ingenuity";
+  children: ReactNode;
+}) {
+  const rising = useRising(value);
+  return <strong className={rising ? `is-rising is-${tone}` : undefined}>{children}</strong>;
+}
+
+function tokenAmountClass(pool: number, cap: number): string {
+  return cap > 0 && pool >= cap ? "token-amount is-full" : "token-amount";
+}
+
 function groupQueue(queue: WorkItem[]) {
   const groups: Array<{ type: "pair"; pairId: number; items: WorkItem[] } | { type: "one"; item: WorkItem }> = [];
   const seen = new Set<number>();
@@ -196,7 +230,7 @@ function Task({
                 <span className={throttled ? "throttle-note" : undefined}>
                   {throttled ? "Throttled based on token usage" : "Tokens"}
                 </span>
-                <span>
+                <span className={tokenAmountClass(pool, tokenCap)}>
                   {Math.floor(pool)}/{tokenCap}
                 </span>
               </div>
@@ -300,7 +334,7 @@ function IdleAsk({ state, outcome, agent }: { state: GameState; outcome: string;
         </div>
         <div className="handle-meta">
           <span>Tokens</span>
-          <span>
+          <span className={tokenAmountClass(pool, cap)}>
             {Math.floor(pool)}/{cap}
           </span>
         </div>
@@ -918,14 +952,16 @@ export function Surface({ state, dispatch }: Props) {
           <div className="avery-stats">
             <p className="stat-trust">
               <span>Trust</span>
-              <strong>{formatTrust(state.resources.trust)}</strong>
+              <RisingAmount value={state.resources.trust} tone="trust">
+                {formatTrust(state.resources.trust)}
+              </RisingAmount>
             </p>
             {(state.levels["invent"] ?? 0) > 0 ? (
               <p className="stat-ingenuity">
                 <span>Ingenuity</span>
-                <strong>
+                <RisingAmount value={state.resources.ingenuity} tone="ingenuity">
                   {formatPrecise(state.resources.ingenuity)}/{ingenuityCap(state)}
-                </strong>
+                </RisingAmount>
               </p>
             ) : null}
             <p className="stat-agency">

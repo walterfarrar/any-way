@@ -341,7 +341,7 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [5],
+    ingenuity: [4],
   },
   {
     id: "remember-answers",
@@ -365,7 +365,7 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [0],
-    ingenuity: [4],
+    ingenuity: [3],
   },
   {
     id: "stay-note",

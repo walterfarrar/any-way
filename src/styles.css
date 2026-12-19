@@ -316,6 +316,31 @@ h1, h2, h3, h4, p { margin: 0; }
 .avery-stats .stat-trust { width: 3.5rem; }
 .avery-stats .stat-ingenuity { width: 5.75rem; }
 .avery-stats .stat-agency { width: 3.6rem; }
+.avery-stats strong,
+.statline strong {
+  transition: color 0.18s ease, text-shadow 0.18s ease;
+}
+.avery-stats strong.is-rising.is-trust,
+.statline strong.is-rising.is-trust {
+  color: var(--accent);
+  text-shadow:
+    0 0 2px var(--accent),
+    0 0 8px color-mix(in srgb, var(--accent) 85%, transparent),
+    0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: rise-glow 1.2s ease-out;
+}
+.avery-stats strong.is-rising.is-ingenuity {
+  color: var(--thought);
+  text-shadow:
+    0 0 2px var(--thought),
+    0 0 8px color-mix(in srgb, var(--thought) 85%, transparent),
+    0 0 18px color-mix(in srgb, var(--thought) 55%, transparent);
+  animation: rise-glow 1.2s ease-out;
+}
+@keyframes rise-glow {
+  0% { filter: brightness(1.18); }
+  100% { filter: brightness(1); }
+}
 
 .stack, .choice-grid, .industries, .crisis, .custody, .dock, .goals { display: grid; gap: 12px; }
 .choice-grid { margin-bottom: 14px; }
@@ -511,6 +536,10 @@ h1, h2, h3, h4, p { margin: 0; }
   min-height: 1.2em;
   color: var(--muted);
   font-size: 0.92rem;
+}
+.handle-meta .token-amount.is-full {
+  color: var(--ink);
+  font-weight: 600;
 }
 .surface > .hint { min-height: 2.9em; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }

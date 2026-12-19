@@ -76,7 +76,7 @@ test("the complete Avery path fits the resource caps and preserves total costs a
   assert.deepEqual(limits, [1, 3, 5, 7, 9, 11, MAX_TASK_STEPS]);
   assert.equal(purchases, 43);
   assert.equal(state.resources.trust, 0);
-  assert.equal(ingenuity, 495);
+  assert.equal(ingenuity, 493);
   assert.equal(tokens, 5400);
   assert.equal(ingenuityCap(state), 170);
   assert.equal(ingenuityRate(state), 0.36);
@@ -93,7 +93,7 @@ test("Basic can afford both analysis effects and the first familiarity bundle", 
   assert.equal(analyzed.tokens, 0);
   assert.ok(canSeeTokenCost(analyzed) && canSeeTrustGain(analyzed));
   const familiar = reduce(analyzed, { type: "buy", id: "avery-prefer" });
-  assert.equal(familiar.resources.ingenuity, 0);
+  assert.equal(familiar.resources.ingenuity, 1);
   assert.equal(familiarTrust(familiar), 1.16);
 });
 
