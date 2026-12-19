@@ -536,6 +536,9 @@ h1, h2, h3, h4, p { margin: 0; }
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .task-window[data-plan="ultra"] .card.is-idle .card-actions {
+    min-height: calc(2 * var(--effort-height) + 4px);
+  }
 }
 .mini.pool span { background: var(--ink); opacity: 0.45; }
 .card.is-throttled .throttle-note { color: var(--drift); }
@@ -564,6 +567,15 @@ h1, h2, h3, h4, p { margin: 0; }
   font-size: 1.12rem;
   line-height: 1.22;
 }
+@media (max-width: 610px) {
+  .task-window .task-copy h3 {
+    display: grid;
+    align-items: center;
+    min-height: 2lh;
+    font-size: clamp(1rem, 4.5vw, 1.12rem);
+    line-height: 1.375rem;
+  }
+}
 .handle-foot { display: grid; gap: 4px; margin-top: 5px; }
 .task-progress {
   display: flex;
@@ -575,34 +587,25 @@ h1, h2, h3, h4, p { margin: 0; }
   line-height: 1.2;
 }
 .task-progress .meter-pair { flex: 1; }
-.task-progress .step-status {
-  min-width: 7rem;
-  text-align: right;
-}
+/* Keep the task track fixed even when a separate step track is visible. */
 .meter-pair {
   display: grid;
-  grid-template-rows: 1fr 1fr;
-  gap: 1px;
-  height: 10px;
-  border-radius: 99px;
-  overflow: hidden;
-  background: var(--line);
+  grid-template-rows: 10px 3px;
+  gap: 2px;
 }
-.meter-pair.is-one { grid-template-rows: 1fr; }
-.meter-pair .mini {
-  height: auto;
-  border-radius: 0;
-  background: transparent;
-}
-.meter-pair .mini span { border-radius: 0; }
+.meter-pair .mini { height: auto; }
+.meter-pair .step { grid-row: 2; }
 .handle-meta {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  align-items: center;
+  gap: 6px;
   min-height: 1.2em;
   color: var(--muted);
-  font-size: 0.92rem;
+  font-size: clamp(0.75rem, 3.55vw, 0.92rem);
 }
+.task-status { font-size: min(1em, 0.83rem); }
+.task-status span + span::before { content: " · "; }
 .handle-meta .token-amount.is-full {
   color: var(--ink);
   font-weight: 600;

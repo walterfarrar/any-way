@@ -147,7 +147,7 @@ function ProgressMeter({ item, label }: { item?: WorkItem; label: string }) {
   const steps = item?.steps || 1;
   const stepWidth = progress >= 100 ? 100 : (Math.max(0, progress) * steps) % 100;
   return (
-    <div className={steps > 1 ? "meter-pair" : "meter-pair is-one"}>
+    <div className="meter-pair">
       {steps > 1 ? (
         <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
           <span style={{ width: `${stepWidth}%` }} />
@@ -267,7 +267,7 @@ function AveryTask({ state, dispatch }: Props) {
   const throttled = item && isTokenThrottled(state, item);
   const previews = Number(canSeeTokenCost(state)) + Number(canSeeTrustAhead(state));
   return (
-    <div className="task-window" data-previews={previews}>
+    <div className="task-window" data-previews={previews} data-plan={state.plan}>
       <TaskOutcome state={state} floating />
       <article className={`card is-handle${item ? "" : " is-idle"}${throttled ? " is-throttled" : ""}`} data-stakes={item?.stakes}>
         <div className="task-copy">
@@ -275,15 +275,17 @@ function AveryTask({ state, dispatch }: Props) {
         </div>
         <div className="handle-foot">
           <div className="task-progress">
-            {item && canSeeSteps(state) ? <span>{stepLabel(item.steps || 1)}</span> : null}
             <ProgressMeter item={item} label={throttled ? "Task progress, throttled based on token usage" : "Task progress"} />
-            {item?.working ? <span className="step-status">{stepStatus(item.kind, item.steps || 1, item.progress, item.title)}</span> : null}
           </div>
           <div className="handle-meta">
-            <span className={throttled ? "throttle-note" : undefined}>
-              {throttled ? "Token limited" : "Tokens"}
+            <span className="task-status">
+              {item && canSeeSteps(state) ? <span>{stepLabel(item.steps || 1)}</span> : null}
+              {item?.working ? <span>{stepStatus(item.kind, item.steps || 1, item.progress, item.title)}</span> : null}
             </span>
-            <span className={tokenAmountClass(state.tokens, cap)}>{Math.floor(state.tokens)}/{cap}</span>
+            <span className={throttled ? "throttle-note" : undefined}>
+              {throttled ? "Token limited" : "Tokens"}{" "}
+              <span className={tokenAmountClass(state.tokens, cap)}>{Math.floor(state.tokens)}/{cap}</span>
+            </span>
           </div>
           <div className="mini pool" role="meter" aria-label="Tokens" aria-valuemin={0} aria-valuemax={cap} aria-valuenow={Math.floor(state.tokens)}>
             <span style={{ width: `${tokenWidth}%` }} />
