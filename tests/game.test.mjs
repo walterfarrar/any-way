@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_TASK_STEPS, PHASE_ORDER } from "../src/game/content.ts";
-import { UPGRADES, ingenuityCap, upgradeCost, upgradeLevel, upgradeVisible } from "../src/game/upgrades.ts";
+import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER } from "../src/game/content.ts";
+import { UPGRADES, ingenuityCap, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
 import {
-  applyOffline, canSeeTokenCost, canSeeTrustGain, createGame, familiarTrust, ingenuityRate,
+  EFFORTS, applyOffline, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate,
   reduce, tick, tokenRate, tokenSupply,
 } from "../src/game/engine.ts";
 import { loadGame, saveGame } from "../src/game/storage.ts";
@@ -46,6 +46,40 @@ test("checking visibility is pure and a half-price offer survives spending", () 
   assert.equal(upgradeVisible(next, upgrade), true);
 });
 
+test("upgrade copy only refers to models the player can choose", () => {
+  const state = jump("agent");
+  for (const plan of PLAN_ORDER) {
+    state.plan = plan;
+    for (const def of UPGRADES) {
+      if (plan === "basic" && ["read-back", "token-balance"].includes(def.id)) {
+        assert.equal(upgradeVisible(state, def), false);
+        continue;
+      }
+      for (let level = 0; level < def.max; level++) {
+        state.levels = { [def.id]: level };
+        const offer = upgradeOffer(def, state);
+        const copy = [offer.name, offer.detail, offer.voice].join(" ");
+        if (plan === "basic") assert.doesNotMatch(copy, /\bmodels?\b/i, def.id);
+        for (const effort of EFFORTS) {
+          const available = plan !== "basic" && effortUnlocked(plan, effort.id);
+          if (!available) assert.ok(!copy.includes(effort.name), `${def.id} on ${plan}`);
+          if (available && def.id === "read-back") assert.ok(offer.detail.includes(effort.name));
+        }
+      }
+    }
+  }
+});
+
+test("partly owned upgrades describe only the remaining benefits", () => {
+  const state = jump("principal");
+  state.levels = { "quick-light": 1, "think-wait": 1, "note-worked": 1 };
+  const detail = (id) => upgradeOffer(UPGRADES.find((def) => def.id === id), state).detail;
+  assert.doesNotMatch(detail("gate-research"), /less time/);
+  assert.match(detail("think-wait"), /5 more ingenuity/);
+  assert.doesNotMatch(detail("think-wait"), /per second/);
+  assert.match(detail("avery-prefer"), /8%/);
+});
+
 test("the complete Avery path fits the resource caps and preserves total costs and bonuses", () => {
   let state = reduce(createGame(), { type: "start" });
   state.plan = "ultra";
@@ -66,7 +100,11 @@ test("the complete Avery path fits the resource caps and preserves total costs a
     if (!offer) break;
     const next = reduce(state, { type: "buy", id: offer.id });
     assert.notStrictEqual(next, state, offer.id);
-    if (offer.id === "auto") limits.push(next.levels.auto);
+    if (offer.id === "auto") {
+      const { name } = upgradeOffer(offer, state);
+      assert.ok(name.includes(next.levels.auto === 1 ? "one-step" : `${next.levels.auto} steps`));
+      limits.push(next.levels.auto);
+    }
     ingenuity += state.resources.ingenuity - next.resources.ingenuity;
     tokens += state.tokens - next.tokens;
     state = next;

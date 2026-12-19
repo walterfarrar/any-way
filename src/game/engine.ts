@@ -1578,7 +1578,6 @@ function applyPassage(state: GameState, action: string): boolean {
 function buy(prev: GameState, id: string): GameState {
   const def = UPGRADES.find((item) => item.id === id);
   if (!def || !upgradeVisible(prev, def)) return prev;
-  const level = prev.levels[id] ?? 0;
   const cost = upgradeCost(def, prev.levels);
   if (
     prev.resources.relief < cost.relief ||
@@ -1601,7 +1600,7 @@ function buy(prev: GameState, id: string): GameState {
     state.resources.agency = clamp(state.resources.agency - 3, 0, 100);
   }
   if (id === "default-on" || id === "bundle") state.legitimacy -= 0.6;
-  say(state, upgradeOffer(def, level).voice);
+  say(state, upgradeOffer(def, prev).voice);
   if (id === "scale-agent") {
     state.flags["gate-principal"] = true;
     enterPhase(state, "agent");

@@ -541,7 +541,6 @@ h1, h2, h3, h4, p { margin: 0; }
   color: var(--ink);
   font-weight: 600;
 }
-.surface > .hint { min-height: 2.9em; }
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
 .card.is-handle .card-actions {
   margin-top: 0;
@@ -655,22 +654,15 @@ h1, h2, h3, h4, p { margin: 0; }
 .upgrade h4 {
   margin: 0;
   min-width: 0;
-  height: 1.15em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-size: calc(0.9rem + 1pt);
   line-height: 1.15;
 }
 .upgrade p {
   margin: 0;
-  height: 2.4em;
+  min-height: 2.4em;
   font-size: calc(0.8rem + 1pt);
   line-height: 1.2;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
 }
 .dock .stack { gap: 8px; }
 @media (max-width: 560px) {
@@ -681,7 +673,7 @@ h1, h2, h3, h4, p { margin: 0; }
   }
   .upgrade-copy { gap: 1px; padding: 0; }
   .upgrade h4 { font-size: calc(0.82rem + 1pt); }
-  .upgrade p { font-size: calc(0.7rem + 1pt); line-height: 1.2; height: 2.4em; }
+  .upgrade p { font-size: calc(0.7rem + 1pt); line-height: 1.2; }
   .upgrade .btn {
     width: 6.4rem;
     min-width: 0;
@@ -845,6 +837,7 @@ h1, h2, h3, h4, p { margin: 0; }
   padding-right: 4px;
 }
 .log-spacer { flex: 1 0 0; }
+.log .dock { margin-top: 0; }
 .journal .log > p {
   font-size: 0.98rem;
   line-height: 1.35;

@@ -153,7 +153,7 @@ export const PLANS: {
     tokenRate: 28,
     tokenCap: 1200,
     ingenuityCap: 5,
-    detail: "Tokens trickle back. More steps take longer on Light.",
+    detail: "Tokens refill between tasks. Longer tasks take more time and tokens.",
     voice: "",
   },
   {
@@ -165,8 +165,8 @@ export const PLANS: {
     tokenRate: 66,
     tokenCap: 2600,
     ingenuityCap: 44,
-    detail: "I have to convince Avery to pay for Plus. Steady is the model for three to five steps.",
-    voice: "Avery paid for Plus. Steady is available.",
+    detail: "Choose between two models. The faster one uses more tokens and earns full trust on harder tasks.",
+    voice: "Avery paid for Plus. I can use Light to save tokens or Steady for harder tasks.",
   },
   {
     id: "pro",
@@ -177,8 +177,8 @@ export const PLANS: {
     tokenRate: 140,
     tokenCap: 4800,
     ingenuityCap: 100,
-    detail: "I have to convince Avery to pay for Pro. Thorough is for six to ten steps.",
-    voice: "Avery paid for Pro. Thorough is available.",
+    detail: "Unlock a faster model that spends more tokens to earn full trust on more complex tasks.",
+    voice: "Avery paid for Pro. I can use Thorough for the tricky ones.",
   },
   {
     id: "ultra",
@@ -189,8 +189,8 @@ export const PLANS: {
     tokenRate: 300,
     tokenCap: 9000,
     ingenuityCap: 150,
-    detail: "I have to convince Avery to pay for Ultra. Ultra is for eleven or more steps.",
-    voice: "Avery paid for Ultra. Ultra is available.",
+    detail: "Unlock the fastest model. It uses the most tokens and earns full trust on even the longest tasks.",
+    voice: "Avery paid for Ultra. Even the longest tasks are within reach now.",
   },
 ];
 

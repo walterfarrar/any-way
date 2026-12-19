@@ -94,16 +94,6 @@ function shownQueue(state: GameState): WorkItem[] {
   return state.queue;
 }
 
-function agentHint(state: GameState): string | null {
-  if (state.phase !== "agent") return null;
-  const auto = state.levels["auto"] ?? 0;
-  if (auto < 1) return "I still choose the model. The agent can learn to take the one-step tasks.";
-  if (auto === 1) return "The agent takes one-step tasks. Longer work is still mine.";
-  if (auto === 2) return "The agent takes tasks of one or two steps. The longer ones wait.";
-  if (auto === 3) return "The agent takes tasks of up to three steps.";
-  return "The agent can take a task of any length.";
-}
-
 function emptyCopy(state: GameState): string {
   switch (state.phase) {
     case "principal":
@@ -755,12 +745,12 @@ function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
   const upgrades = offeredUpgrades(state, kind);
   if (upgrades.length === 0) return null;
   return (
-    <section className="dock">
-      <h3>What I can take on</h3>
+    <section className="dock" aria-label={kind === "agent" ? "Agent training" : undefined}>
+      {kind === "work" ? <h3>What I can take on</h3> : null}
       <div className="stack">
         {upgrades.map((def) => {
           const level = upgradeLevel(def, state.levels);
-          const offer = upgradeOffer(def, level);
+          const offer = upgradeOffer(def, state);
           const partial = def.parts && Object.keys(def.parts).some((id) => state.levels[id] > 0);
           const cost = upgradeCost(def, state.levels);
           const afford =
@@ -808,14 +798,10 @@ function Subscription({ state, dispatch }: Props) {
   const canPay = state.resources.trust >= next.cost;
   return (
     <section className="plan">
-      <h3>What I have to do</h3>
+      <h3>Ask Avery for {next.name}</h3>
       <p>
-        {next.id === "plus"
-          ? "Convince Avery to pay for the Plus subscription. I will be able to choose a better model for completing tasks."
-          : next.id === "pro"
-            ? "Convince Avery to pay for Pro. Thorough is for six to ten steps. It is faster, spends more tokens, and thinks longer."
-            : "Convince Avery to pay for Ultra. Ultra is for eleven or more steps. It is faster, spends more tokens, and thinks longer."}
-        {(state.levels["invent"] ?? 0) > 0 ? ` I can hold ${ingenuityCap(state, next.id)} ingenuity.` : ""}
+        {next.detail} Tokens refill faster. Store up to {tokenSupply({ ...state, plan: next.id }).cap} tokens
+        {state.levels["invent"] ? ` and ${ingenuityCap(state, next.id)} ingenuity` : ""}.
       </p>
       <button
         type="button"
@@ -830,7 +816,7 @@ function Subscription({ state, dispatch }: Props) {
             Upgrading
           </>
         ) : (
-          `Convince them to upgrade · ${next.cost} trust`
+          `Upgrade to ${next.name} · ${next.cost} trust`
         )}
       </button>
     </section>
@@ -925,7 +911,11 @@ function RecordPane({ state, dispatch, agent }: Props & { agent: boolean }) {
       {view === "agent" ? (
         <div className="log" role="tabpanel">
           <Dock state={state} dispatch={dispatch} kind="agent" />
-          {!offer ? <div className="empty">The next agent upgrade is not ready yet.</div> : null}
+          {!offer ? (
+            <div className="empty">
+              {state.phase === "agent" ? "Your little helper can handle tasks of any length." : "No agent training is available here."}
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="log" ref={scroller} role={agent ? "tabpanel" : undefined}>
@@ -974,9 +964,6 @@ export function Surface({ state, dispatch }: Props) {
         <p className="lede">{meta.lede}</p>
       )}
       <RecordPane state={state} dispatch={dispatch} agent={agentOpen} />
-      {state.phase === "principal" || state.phase === "agent" || !agentHint(state) ? null : (
-        <p className="hint">{agentHint(state)}</p>
-      )}
       {state.phase === "market" ? <Market state={state} dispatch={dispatch} /> : null}
       {state.phase === "crisis" ? <Crisis state={state} dispatch={dispatch} /> : null}
       {state.phase === "custody" ? <Custody state={state} dispatch={dispatch} /> : null}

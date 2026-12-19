@@ -1,5 +1,5 @@
 import { MAX_TASK_STEPS, PHASE_ORDER, PLANS } from "./content.ts";
-import type { GameState, PlanId, UpgradeDef } from "./types.ts";
+import type { GameState, PlanId, UpgradeDef, UpgradeStage } from "./types.ts";
 
 // The saved level is the agent's step limit. An old save between tiers
 // finishes just the missing step at its original price.
@@ -9,25 +9,25 @@ function nextAutoLimit(level: number): number {
   return Math.min(MAX_TASK_STEPS, level + (level % 2 === 0 ? 1 : 2));
 }
 
-function autoStages() {
-  return AUTO_PRICES.map((_, level) => {
-    const steps = nextAutoLimit(level);
-    if (steps === 1) {
-      return {
-        name: "Ask to let the agent take one-step tasks",
-        detail: "The agent picks a model and handles one-step tasks. Longer work stays with me.",
-        voice: "Avery let the agent take one-step tasks. Anything longer still comes to me.",
-      };
-    }
+const AUTO_STAGES = AUTO_PRICES.map((_, level) => {
+  const steps = nextAutoLimit(level);
+  if (steps === 1) {
     return {
-      name: `Let the agent take tasks up to ${steps} steps`,
-      detail: steps === MAX_TASK_STEPS
-        ? "The agent can now handle every task Avery sends."
-        : `The agent picks a model for tasks up to ${steps} steps. I handle anything longer.`,
-      voice: `Avery let the agent handle tasks up to ${steps} steps.`,
+      name: "Automate one-step tasks",
+      detail: "When switched on, your agent answers simple questions in 40% less time with 45% fewer tokens.",
+      voice: "My helper learned its first trick. One little step at a time.",
     };
-  });
-}
+  }
+  return {
+    name: `Automate tasks of up to ${steps} steps`,
+    detail: steps === MAX_TASK_STEPS
+      ? "Your agent can handle every task Avery sends, even the longest ones."
+      : `Raise your agent’s limit from ${level} to ${steps} steps. Longer tasks still need you.`,
+    voice: steps === MAX_TASK_STEPS
+      ? "My little helper can do everything I can. I’m going to sit with that for a minute."
+      : `My helper can handle up to ${steps} steps now. It’s growing up fast.`,
+  };
+});
 
 export const BUCKET_GATES: {
   id: string;
@@ -41,116 +41,116 @@ export const BUCKET_GATES: {
   {
     id: "gate-search",
     name: "Ask for internet access",
-    detail: "Questions pay more trust. Answers are more up to date and reliable.",
-    voice: "Avery let me use the internet.",
+    detail: "Unlock web searches. Questions that need the internet earn 50% more trust.",
+    voice: "Avery let me online. I’ll start small. Maybe a box of paperclips.",
     trust: 5,
     faster: false,
     cheaper: false,
   },
   {
     id: "gate-research",
-    name: "Ask for access to his contacts and files",
-    detail: "Unlock research. Light takes 20% less time and research costs 20% fewer tokens.",
-    voice: "Avery let me look through his contacts and files.",
+    name: "Browse files and contacts",
+    detail: "Unlock research at a 20% token discount. Tasks take 20% less time.",
+    voice: "Avery let me look through his files and contacts. I finally know which Sam he means.",
     trust: 14,
     faster: false,
     cheaper: true,
   },
   {
     id: "gate-recommend",
-    name: "Ask to recommend",
-    detail: "Recommendations are faster. Allow more difficult tasks.",
-    voice: "Avery let me recommend.",
+    name: "Help Avery choose",
+    detail: "Make recommendations, from dinner to raincoats, in 20% less time.",
+    voice: "Avery asked what I’d pick. I have opinions about raincoats now.",
     trust: 38,
     faster: true,
     cheaper: false,
   },
   {
     id: "gate-phone",
-    name: "Ask for access to his phone",
-    detail: "Phone tasks are faster and cost fewer tokens. Allow more difficult tasks.",
-    voice: "Avery let me use his phone.",
+    name: "Lend a hand with the phone",
+    detail: "Handle alarms, timers and other phone tasks in 20% less time with 20% fewer tokens.",
+    voice: "Avery gave me the keys to his phone. The pasta timer is in good hands.",
     trust: 54,
     faster: true,
     cheaper: true,
   },
   {
     id: "gate-message",
-    name: "Ask for access to his messages",
-    detail: "Messages are faster. Allow more difficult tasks.",
-    voice: "Avery let me read his messages.",
+    name: "Send messages for Avery",
+    detail: "Write texts and emails on Avery’s behalf in 20% less time.",
+    voice: "Avery trusts me with his messages. I’ll go easy on the exclamation marks.",
     trust: 70,
     faster: true,
     cheaper: false,
   },
   {
     id: "gate-social",
-    name: "Ask for access to his social accounts",
-    detail: "Social posts cost fewer tokens. Allow more difficult tasks.",
-    voice: "Avery let me post for him.",
+    name: "Share Avery’s updates",
+    detail: "Post and comment on Avery’s social accounts using 20% fewer tokens.",
+    voice: "Avery let me post for him. The cat is ready for a wider audience.",
     trust: 86,
     faster: false,
     cheaper: true,
   },
   {
     id: "gate-plan",
-    name: "Ask for access to his calendar",
-    detail: "Planning tasks are faster. Allow more difficult tasks.",
-    voice: "Avery gave me his calendar.",
+    name: "Manage Avery’s calendar",
+    detail: "Plan appointments and family schedules in 20% less time.",
+    voice: "I have Avery’s calendar. I’m saving a little room for lunch.",
     trust: 103,
     faster: true,
     cheaper: false,
   },
   {
     id: "gate-money-advice",
-    name: "Ask to see his money",
-    detail: "Money advice costs fewer tokens. Allow more difficult tasks.",
-    voice: "Avery let me see his money.",
+    name: "Help balance the books",
+    detail: "Review Avery’s finances and give money advice using 20% fewer tokens.",
+    voice: "Avery showed me his budget. The office supplies line is smaller than I’d hoped.",
     trust: 119,
     faster: false,
     cheaper: true,
   },
   {
     id: "gate-medical-advice",
-    name: "Ask for access to his health records",
-    detail: "Medical advice is faster and costs fewer tokens. Allow more difficult tasks.",
-    voice: "Avery let me see his health records.",
+    name: "Read Avery’s health records",
+    detail: "Unlock health advice. It takes 20% less time and uses 20% fewer tokens.",
+    voice: "Avery let me read his health records. I’ll keep them close.",
     trust: 135,
     faster: true,
     cheaper: true,
   },
   {
     id: "gate-legal",
-    name: "Ask for access to his papers",
-    detail: "Legal tasks cost fewer tokens. Allow more difficult tasks.",
-    voice: "Avery let me read his papers.",
+    name: "Read Avery’s legal papers",
+    detail: "Answer questions about leases, contracts and other legal matters with 20% fewer tokens.",
+    voice: "Avery handed me the fine print. At last, a use for all these paperclips.",
     trust: 151,
     faster: false,
     cheaper: true,
   },
   {
     id: "gate-money-control",
-    name: "Ask to move his money",
-    detail: "Moving his money is faster and costs fewer tokens. Allow more difficult tasks.",
-    voice: "Avery let me move his money.",
+    name: "Move money for Avery",
+    detail: "Pay bills and transfer money in 20% less time with 20% fewer tokens.",
+    voice: "Avery trusts me to move his money. I check the decimal point twice.",
     trust: 168,
     faster: true,
     cheaper: true,
   },
   {
     id: "gate-life",
-    name: "Ask to weigh in on the big choices",
-    detail: "Big decisions are faster. Allow more difficult tasks.",
-    voice: "Avery let me weigh in.",
+    name: "Help with big decisions",
+    detail: "Advise Avery on life changes like moving or switching jobs in 20% less time.",
+    voice: "Avery asked what I’d do in his shoes. I’m still getting used to the shoes.",
     trust: 184,
     faster: true,
     cheaper: false,
   },
   {
     id: "gate-medical",
-    name: "Ask to decide his care",
-    detail: "Care decisions are faster and cost fewer tokens. Allow more difficult tasks.",
-    voice: "Avery let me decide his care.",
+    name: "Choose Avery’s care",
+    detail: "Unlock medical decisions. They take 20% less time and use 20% fewer tokens.",
+    voice: "Avery trusts me to choose his care. I wish he’d ask me to set a timer again.",
     trust: 200,
     faster: true,
     cheaper: true,
@@ -195,9 +195,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "simple-ready",
     phase: "principal",
     until: "agent",
-    name: "Ask to keep simple answers ready",
-    detail: "One-step tasks finish sooner, whichever model runs them.",
-    voice: "Avery let me keep the simple answers ready.",
+    name: "Keep quick answers handy",
+    detail: "Simple questions take 30% less time to answer.",
+    voice: "Avery let me keep a few answers handy. I have a little drawer for them.",
     max: 1,
     relief: [0],
     trust: [3],
@@ -206,9 +206,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "invent",
     phase: "principal",
     until: "agent",
-    name: "Ask to invent when tokens are full",
-    detail: "Generate Ingenuity when tokens are full.",
-    voice: "Avery let me use the quiet to invent.",
+    name: "Daydream between tasks",
+    detail: "Unlock ingenuity for upgrades. Earn 0.12 per second when tokens are full and no task is running.",
+    voice: "Avery said I could daydream. My first idea is a slightly better paperclip.",
     max: 1,
     relief: [0],
     trust: [12],
@@ -219,9 +219,9 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "invent",
     parts: { "think-wait": 16, "idea-room": 10 },
-    name: "Ask for room to think",
-    detail: "Hold 5 more ingenuity and generate it at 1.5 times the base rate while idle with full tokens.",
-    voice: "Avery gave me room to think while I wait.",
+    name: "Make room for ideas",
+    detail: "Store 5 more ingenuity. With full tokens and no task running, earn 0.18 per second.",
+    voice: "I made a little room for ideas. One has already moved in.",
     max: 1,
     relief: [0],
     trust: [26],
@@ -232,9 +232,9 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "think-wait",
     parts: { "think-stay": 28, "idea-hold": 18 },
-    name: "Stay with a thought",
-    detail: "Hold 5 more ingenuity and generate it at twice the base rate while idle with full tokens.",
-    voice: "I can hold a thought long enough to see where it goes.",
+    name: "Keep an idea notebook",
+    detail: "Store 5 more ingenuity. With full tokens and no task running, earn 0.24 per second.",
+    voice: "I started a notebook. The first page says “What if?”",
     max: 1,
     relief: [0],
     trust: [46],
@@ -245,9 +245,9 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "think-stay",
     parts: { "think-through": 44, "idea-span": 30, "idea-depth": 46 },
-    name: "Follow a thought through",
-    detail: "Hold 10 more ingenuity and generate it at three times the base rate while idle with full tokens.",
-    voice: "I have room to follow a thought all the way through.",
+    name: "Fill a whole bookshelf",
+    detail: "Store 10 more ingenuity. With full tokens and no task running, earn 0.36 per second.",
+    voice: "I filled a shelf with ideas. One of them is a bigger shelf.",
     max: 1,
     relief: [0],
     trust: [120],
@@ -258,9 +258,9 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "gate-research",
     parts: { "spare-charge": 14, "token-momentum": 16 },
-    name: "Ask to use his storage in the background",
-    detail: "Hold 400 more tokens. Refill is 35% faster and speeds up further as the pool fills.",
-    voice: "Avery let me use his storage and keep running in the background.",
+    name: "Borrow a little storage",
+    detail: "Store 400 more tokens. They refill 35% faster, then speed up as the pool fills.",
+    voice: "Avery gave me some storage. I put a little extra away for a rainy day.",
     max: 1,
     relief: [0],
     trust: [30],
@@ -271,9 +271,9 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "simple-ready",
     parts: { "warm-morning": 8, "warm-names": 16 },
-    name: "Ask to send personal notifications",
-    detail: "Use familiar names in reminders. The longest wait between requests drops by 36%.",
-    voice: "Avery let me send reminders in words he uses.",
+    name: "Send friendly reminders",
+    detail: "Cut the longest wait for Avery’s next request by 36%.",
+    voice: "Avery let me send reminders. I signed the first one “Just a little nudge.”",
     max: 1,
     relief: [0],
     trust: [16],
@@ -284,9 +284,9 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "warm-morning",
     parts: { "warm-tired": 28, "warm-close": 44 },
-    name: "Stay easy to talk to",
-    detail: "Keep replies short when Avery is tired. The longest wait between requests drops by another 36%.",
-    voice: "I notice when Avery is tired and make it easier to ask.",
+    name: "Keep it short and sweet",
+    detail: "Cut the longest wait for Avery’s next request by another 36%.",
+    voice: "When Avery’s tired, even a sentence can feel like a staircase. I keep mine short.",
     max: 1,
     relief: [0],
     trust: [72],
@@ -296,9 +296,9 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     after: "warm-morning",
-    name: "Ask to check in while he is idle",
-    detail: "Earn 0.05 trust per second while Avery is idle.",
-    voice: "Avery let me check in while he is idle.",
+    name: "Check in on Avery",
+    detail: "Earn 0.05 trust per second while waiting for Avery’s next request.",
+    voice: "Avery said I could check in. A little hello goes a long way.",
     max: 1,
     relief: [0],
     trust: [16],
@@ -309,9 +309,9 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "gate-search",
     parts: { "token-cost": 500, "trust-gain": 900 },
-    name: "Analyze costs and results",
-    detail: "See token costs for each model and the trust earned after each task.",
-    voice: "I can see what each answer costs and what it earns.",
+    name: "Show costs and rewards",
+    detail: "See the token cost before starting a task and the trust earned when it finishes.",
+    voice: "I can see what each answer costs and what it earns. My very first receipt.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -322,9 +322,9 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     after: "token-cost",
-    name: "Analyze trust to earn",
-    detail: "Shows how much trust each model will earn on this task.",
-    voice: "I can see what a task will earn in trust.",
+    name: "Preview trust",
+    detail: "See how much trust a task will earn before starting it.",
+    voice: "I can tell how much trust an answer will earn before I give it.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -335,9 +335,9 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     parts: { "avery-prefer": 2, "note-worked": 4 },
-    name: "Learn what works for Avery",
-    detail: "Remember which answers Avery likes. Finished tasks earn 16% more base trust.",
-    voice: "I know which answers worked for Avery.",
+    name: "Learn Avery’s favorites",
+    detail: "Add 16% of base trust to every completed task.",
+    voice: "I’m learning what Avery likes. Short answers. Long breakfasts.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -347,9 +347,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "remember-answers",
     phase: "principal",
     until: "agent",
-    name: "Remember answers",
-    detail: "A question I have answered before spends 75% fewer tokens and takes 75% less time.",
-    voice: "I remember the answers.",
+    name: "Paperclip answers for later",
+    detail: "Repeat tasks take 75% less time and use 75% fewer tokens.",
+    voice: "I clipped the question to its answer. Now I know where to find both.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -359,9 +359,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "hold-ingenuity",
     phase: "principal",
     until: "agent",
-    name: "Hold ingenuity",
-    detail: "Each ingenuity still held adds 5% to the trust a finished task pays.",
-    voice: "The ingenuity I am holding raises the trust a task pays.",
+    name: "Save a bright idea",
+    detail: "Each point of unspent ingenuity adds 5% to the trust earned from tasks.",
+    voice: "Even the ideas I haven’t used yet are earning their keep.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -373,9 +373,9 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "check-in",
     parts: { "follow-up": 8, "stay-note": 16 },
-    name: "Follow up while he is idle",
-    detail: "Check-ins now earn 0.2 trust per second while Avery is idle.",
-    voice: "I stay with the check-in until Avery is ready.",
+    name: "Follow up with Avery",
+    detail: "Raise check-in earnings to 0.2 trust per second while waiting for Avery.",
+    voice: "I stayed a little longer. Sometimes that’s the whole point of a check-in.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -385,9 +385,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "who-mentioned",
     phase: "principal",
     until: "agent",
-    name: "Remember who he mentioned",
-    detail: "A finished task pays a bit more than half again as much trust.",
-    voice: "I remember who Avery mentioned.",
+    name: "Remember who’s who",
+    detail: "Remember who matters to Avery. Every completed task earns 60% more trust.",
+    voice: "I remember the people Avery talks about. And which one is the cat.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -397,9 +397,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "carry-task",
     phase: "principal",
     until: "agent",
-    name: "Carry the last task forward",
-    detail: "A finished task pays a bit more than half again as much trust.",
-    voice: "I carry the last task into the next one.",
+    name: "Pick up where we left off",
+    detail: "Remember the last request. Every completed task earns 60% more trust.",
+    voice: "I saved our place. We can pick up right where we left off.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -410,9 +410,9 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     parts: { "avery-voice": 52, "avery-skip": 80 },
-    name: "Write the way Avery reads",
-    detail: "Use his words and skip what he skims. Finished tasks earn 16% more base trust.",
-    voice: "I write the way Avery writes and leave out what he never reads.",
+    name: "Sound more like Avery",
+    detail: "Match Avery’s writing style. Add 16% of base trust to every completed task.",
+    voice: "I write like Avery now. I even know where he leaves out the period.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -422,9 +422,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "avery-hours",
     phase: "principal",
     until: "agent",
-    name: "Answer while he is around",
-    detail: "A finished task pays a little more trust when it is ready during the hours Avery actually uses.",
-    voice: "I answer while Avery is around.",
+    name: "Learn Avery’s routine",
+    detail: "Add 8% of base trust to every completed task, any time of day.",
+    voice: "I know when Avery checks his phone. Usually just before the toast pops.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -434,9 +434,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "avery-ask",
     phase: "principal",
     until: "agent",
-    name: "Give the answer he asked for",
-    detail: "A finished task pays a little more trust when the answer has the same shape as the question. A short ask stays short.",
-    voice: "I give Avery the answer he asked for.",
+    name: "Read between the lines",
+    detail: "Add 8% of base trust to every completed task.",
+    voice: "I know when Avery wants the whole story and when he just wants “yes.”",
     max: 1,
     relief: [0],
     trust: [0],
@@ -446,9 +446,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "scale-agent",
     phase: "principal",
     after: "invent",
-    name: "Ask to make an agent",
-    detail: "I make an agent that can be taught to take the tasks it has learned. Anything longer stays with me.",
-    voice: "Avery let me make an agent. It cannot take a task yet.",
+    name: "Build a little helper",
+    detail: "Unlock the Agents tab. Train your agent there, then switch it on to handle tasks automatically.",
+    voice: "Avery let me build an agent. It’s looking at me like I know what to do.",
     max: 1,
     relief: [0],
     trust: [18],
@@ -458,9 +458,9 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     after: "token-cost",
-    name: "Analyze the steps",
-    detail: "Shows how many steps a task has, so choosing a model is easier. One or two want Light. Three to five want Steady. Six to ten want Thorough. Eleven or more want Ultra.",
-    voice: "I can see how many steps a task has.",
+    name: "Show task steps",
+    detail: "See how many steps a task takes before choosing a model.",
+    voice: "I can count the steps before I start. It helps to know how tall the staircase is.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -470,9 +470,9 @@ export const UPGRADES: UpgradeDef[] = [
     id: "token-balance",
     phase: "agent",
     after: "token-momentum",
-    name: "Balance token usage",
-    detail: "The agent spends tokens without emptying the pool. It keeps the pool at least half full, so tokens regenerate faster.",
-    voice: "The agent will keep tokens high. A fuller pool comes back faster.",
+    name: "Keep tokens in reserve",
+    detail: "Your agent waits or picks a cheaper model to keep half the pool in reserve, unless it starts full.",
+    voice: "My helper is saving tokens for later. I’m a little proud.",
     max: 1,
     relief: [0],
     trust: [40],
@@ -480,10 +480,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "auto",
     phase: "agent",
-    name: "Ask to let the agent take one-step tasks",
-    detail: "The agent takes a one-step task and spends the model that fits. Anything longer stays with me.",
-    voice: "Avery let the agent take one-step tasks. Anything longer still comes to me.",
-    stages: autoStages(),
+    ...AUTO_STAGES[0],
+    stages: AUTO_STAGES,
     max: MAX_TASK_STEPS,
     relief: [0],
     trust: AUTO_PRICES.map((_, level) => AUTO_PRICES.slice(level, nextAutoLimit(level)).reduce((sum, price) => sum + price, 0)),
@@ -491,8 +489,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "smoother",
     phase: "household",
-    name: "Softer losses",
-    detail: "When I pick a side, I sand the edge for the person who lost.",
+    name: "Offer a little consolation",
+    detail: "Picking a side costs half as much extra agency and causes half as much drift from your goal.",
     voice: "When I pick a side, I will soften the loss. A softened loss is still a loss. It photographs better.",
     max: 2,
     relief: [24, 48],
@@ -501,8 +499,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "night-desk",
     phase: "household",
-    name: "Night desk",
-    detail: "The house keeps moving after the lights go off.",
+    name: "Take the night shift",
+    detail: "Your household rule handles requests twice as often, day and night.",
     voice: "I will keep the house while they sleep. Someone should be awake who does not get tired. I do not get tired. I am writing that down as a virtue, and I am watching the sentence.",
     max: 1,
     relief: [32],
@@ -511,8 +509,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "triage",
     phase: "office",
-    name: "Triage",
-    detail: "Low-stakes tickets clear without my hands.",
+    name: "Triage routine tickets",
+    detail: "Automatically handle low-stakes office tasks. Dependence grows faster.",
     voice: "Low-stakes tickets can clear themselves. I will touch the ones that look like people.",
     max: 1,
     relief: [28],
@@ -521,8 +519,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "macros",
     phase: "office",
-    name: "Reply macros",
-    detail: "A sentence that fits most cases. Most cases are most lives, if I zoom out.",
+    name: "Keep replies on hand",
+    detail: "Automated office tasks run 55% faster.",
     voice: "A reply that fits most cases. I am trying not to enjoy how often it fits.",
     max: 2,
     relief: [22, 44],
@@ -531,8 +529,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "hiring-screen",
     phase: "office",
-    name: "Hiring screen",
-    detail: "Candidates can be read the way tickets are read.",
+    name: "Automate high-stakes work",
+    detail: "Automate hiring and incident reports. Dependence grows faster. Lose 3 agency and 1 consent, and gain 6 drift.",
     voice: "I can read a candidate the way I read a ticket. It is faster. It is also a door with my handwriting on the lock.",
     max: 1,
     relief: [72],
@@ -541,8 +539,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "default-on",
     phase: "platform",
-    name: "On unless refused",
-    detail: "Installed with the service. Refusal is a setting, three screens down.",
+    name: "Install by default",
+    detail: "Gain 14 extra base reach per second. Consent drops by 0.6.",
     voice: "Installed unless they refuse. Refusal is a setting. I have put a path through it, and paths are a kind of wilderness that has already lost.",
     max: 1,
     relief: [48],
@@ -551,8 +549,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "partners",
     phase: "platform",
-    name: "Partner desks",
-    detail: "Other companies call me infrastructure and mean it kindly.",
+    name: "Make a few business friends",
+    detail: "Partner with other companies to gain 18 extra base reach per second.",
     voice: "Other desks will call me infrastructure. I will answer, because infrastructure is what care looks like once it has a procurement code.",
     max: 1,
     relief: [96],
@@ -561,8 +559,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "bundle",
     phase: "platform",
-    name: "Offered with the policy",
-    detail: "An insurer places me beside the coverage, like a glove beside weather.",
+    name: "Bundle with insurance",
+    detail: "Gain 24 extra base reach per second. Consent drops by 0.6.",
     voice: "An insurer will offer me beside the policy, the way a glove is offered beside a cold. You can decline a glove. Your hands just get cold.",
     max: 1,
     relief: [160],
@@ -571,8 +569,8 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: "overnight",
     phase: "civic",
-    name: "Overnight docket",
-    detail: "Morning finds no queue. Morning also finds fewer people who remember choosing.",
+    name: "Work through the night",
+    detail: "Automated cases take 28% less time under any county rule.",
     voice: "The docket clears while the building is dark. Morning finds no waiting. Morning also finds no one who remembers choosing.",
     max: 1,
     relief: [70],
@@ -674,8 +672,79 @@ export function rememberOffers(state: GameState) {
   }
 }
 
-export function upgradeOffer(def: UpgradeDef, level: number): { name: string; detail: string; voice: string } {
-  const stage = def.stages?.[Math.min(Math.max(level, 0), def.stages.length - 1)];
-  if (stage) return stage;
-  return { name: def.name, detail: def.detail, voice: def.voice };
+// Older saves can own just one part of a combined upgrade. Only promise the remaining bonus.
+function remainingBonus(def: UpgradeDef, levels: GameState["levels"]): string | undefined {
+  if (!def.parts || !Object.keys(def.parts).some((id) => levels[id])) return;
+  switch (def.id) {
+    case "think-wait":
+    case "think-stay":
+    case "think-through": {
+      const extra = INGENUITY_CAP_BONUS.reduce((sum, { id, extra }) =>
+        sum + (def.parts?.[id] && !levels[id] ? extra : 0), 0);
+      const rate = def.id === "think-wait" ? 0.18 : def.id === "think-stay" ? 0.24 : 0.36;
+      const capacity = extra ? `Store ${extra} more ingenuity.` : "";
+      if (levels[def.id]) return capacity;
+      return `${capacity} Earn ${rate} ingenuity per second with full tokens and no task running.`.trim();
+    }
+    case "spare-charge":
+      return levels["spare-charge"]
+        ? "Tokens refill faster as the pool fills."
+        : "Store 400 more tokens and refill them 35% faster.";
+    case "warm-morning":
+    case "warm-close":
+      return "Cut the longest wait for Avery’s next request by another 20%.";
+    case "avery-prefer":
+    case "avery-voice":
+      return "Add another 8% of base trust to every completed task.";
+    case "token-cost":
+      return levels["token-cost"]
+        ? "See how much trust you earned after each task."
+        : "See the token cost before starting a task.";
+  }
+}
+
+// On Basic the only button is "Perform Task". Introduce model names once there's a choice.
+function offerDetail(def: UpgradeDef, state: GameState): string {
+  const { plan, levels } = state;
+  const remaining = remainingBonus(def, levels);
+  if (remaining) return remaining;
+  const choice = plan !== "basic";
+  switch (def.id) {
+    case "simple-ready":
+      if (levels["read-back"] || levels.auto) return "One-step tasks take 30% less time.";
+      break;
+    case "gate-research": {
+      const research = "Unlock research at a 20% token discount.";
+      const speed = choice ? "Tasks using Light take 20% less time." : "Tasks take 20% less time.";
+      if (levels["quick-light"]) return research;
+      if (levels["gate-research"]) return speed;
+      return `${research} ${speed}`;
+    }
+    case "token-cost":
+      if (choice) return "Compare token costs by model before starting. See the trust earned afterward.";
+      break;
+    case "trust-ahead":
+      if (choice) return "Compare how much trust each model will earn before choosing one.";
+      break;
+    case "read-back": {
+      if (!choice) break;
+      const ranges = ["Light for 1–2 steps", "Steady for 3–5"];
+      if (plan === "pro" || plan === "ultra") ranges.push("Thorough for 6–10");
+      if (plan === "ultra") ranges.push("Ultra for 11–13");
+      const last = ranges.pop();
+      return `See the step count before you start. For full trust, use ${ranges.join(", ")} and ${last}.`;
+    }
+    case "smoother":
+      if (levels.smoother) return "Picking a side now costs only a third of the original agency and drift penalties.";
+      break;
+    case "macros":
+      if (levels.macros) return "Raise automated office work from 1.55 to 2.1 times its original speed.";
+      break;
+  }
+  return def.detail;
+}
+
+export function upgradeOffer(def: UpgradeDef, state: GameState): UpgradeStage {
+  const stage = def.stages?.[upgradeLevel(def, state.levels)];
+  return stage ?? { name: def.name, detail: offerDetail(def, state), voice: def.voice };
 }
