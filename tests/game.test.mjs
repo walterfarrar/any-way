@@ -46,6 +46,24 @@ test("checking visibility is pure and a half-price offer survives spending", () 
   assert.equal(upgradeVisible(next, upgrade), true);
 });
 
+test("upgrade descriptions stay short across plans, levels and partial purchases", () => {
+  const state = jump("agent");
+  for (const def of UPGRADES) {
+    const parts = Object.keys(def.parts ?? {});
+    for (const plan of PLAN_ORDER) {
+      state.plan = plan;
+      for (let level = 0; level < def.max; level++) {
+        for (const part of [null, ...parts]) {
+          state.levels = { [def.id]: level };
+          if (part) state.levels[part] = 1;
+          const { detail } = upgradeOffer(def, state);
+          assert.ok(detail.length <= 52, `${def.id} on ${plan}: ${detail}`);
+        }
+      }
+    }
+  }
+});
+
 test("upgrade copy only refers to models the player can choose", () => {
   const state = jump("agent");
   for (const plan of PLAN_ORDER) {

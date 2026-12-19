@@ -640,7 +640,9 @@ h1, h2, h3, h4, p { margin: 0; }
 .industry-top { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .upgrade {
   display: grid;
+  height: 4.75rem;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   align-items: stretch;
   column-gap: 10px;
   padding: 6px 6px 6px 12px;
@@ -666,6 +668,7 @@ h1, h2, h3, h4, p { margin: 0; }
   font-size: calc(0.8rem + 1pt);
   white-space: nowrap;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
 }
@@ -678,7 +681,6 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .upgrade p {
   margin: 0;
-  min-height: 2.4em;
   font-size: calc(0.8rem + 1pt);
   line-height: 1.2;
 }
@@ -703,6 +705,12 @@ h1, h2, h3, h4, p { margin: 0; }
     font-size: calc(0.68rem + 1pt);
   }
   .dock .stack { gap: 6px; }
+}
+@media (max-width: 374px) {
+  .upgrade .btn {
+    width: 4.75rem;
+    white-space: normal;
+  }
 }
 .upgrade.is-ready.is-trust {
   border-color: var(--accent);

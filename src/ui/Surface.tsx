@@ -778,10 +778,10 @@ function Dock({ state, dispatch, kind }: Props & { kind: "agent" | "work" }) {
                   {def.max > 1 && def.id !== "auto" ? ` · ${level}/${def.max}` : ""}
                 </h4>
                 <p>{offer.detail}</p>
-                {partial ? <p>Previous purchases count toward this price.</p> : null}
               </div>
               <button type="button" className={`btn pay-${kind}`} disabled={!afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
-                {price}
+                <span>{price}</span>
+                {partial ? <small>With credit</small> : null}
               </button>
             </article>
           );
