@@ -3,7 +3,7 @@ import type { GameState, PlanId, UpgradeDef, UpgradeStage } from "./types.ts";
 
 // The helper includes step one. Each pair is sold together, but older saves
 // between tiers only need the second step of the pair.
-const AUTO_PRICES = [0, 30, 39, 68, 84, 130, 160, 228, 270, 364, 420, 544, 608];
+const AUTO_PRICES = [0, 30, 39, 85, 105, 180, 225, 365, 435, 655, 755, 1085];
 
 function nextAutoLimit(level: number): number {
   return Math.min(MAX_TASK_STEPS, Math.max(3, level + (level % 2 === 0 ? 1 : 2)));
@@ -63,7 +63,7 @@ export const BUCKET_GATES: {
     name: "Use Avery’s phone",
     detail: "Save 20% on time and tokens for phone tasks.",
     voice: "Avery gave me the keys to his phone. The pasta timer is in good hands.",
-    trust: 108,
+    trust: 135,
     faster: true,
     cheaper: true,
   },
@@ -72,7 +72,7 @@ export const BUCKET_GATES: {
     name: "Send Avery’s messages",
     detail: "Write texts and emails in 20% less time.",
     voice: "Avery trusts me with his messages. I’ll go easy on the exclamation marks.",
-    trust: 140,
+    trust: 175,
     faster: true,
     cheaper: false,
   },
@@ -81,7 +81,7 @@ export const BUCKET_GATES: {
     name: "Share Avery’s updates",
     detail: "Social posts use 20% fewer tokens.",
     voice: "Avery let me post for him. The cat is ready for a wider audience.",
-    trust: 215,
+    trust: 300,
     faster: false,
     cheaper: true,
   },
@@ -90,7 +90,7 @@ export const BUCKET_GATES: {
     name: "Plan Avery’s day",
     detail: "Calendar tasks take 20% less time.",
     voice: "I have Avery’s calendar. I’m saving a little room for lunch.",
-    trust: 258,
+    trust: 360,
     faster: true,
     cheaper: false,
   },
@@ -99,16 +99,16 @@ export const BUCKET_GATES: {
     name: "Balance the books",
     detail: "Financial advice costs 20% fewer tokens.",
     voice: "Avery showed me his budget. The office supplies line is smaller than I’d hoped.",
-    trust: 357,
+    trust: 570,
     faster: false,
     cheaper: true,
   },
   {
     id: "gate-medical-advice",
-    name: "Give health advice",
-    detail: "Save 20% on both time and tokens.",
+    name: "Read the doctor’s notes",
+    detail: "Save 20% on time and tokens for health notes.",
     voice: "Avery let me read his health records. I’ll keep them close.",
-    trust: 405,
+    trust: 650,
     faster: true,
     cheaper: true,
   },
@@ -117,17 +117,8 @@ export const BUCKET_GATES: {
     name: "Read the fine print",
     detail: "Legal questions cost 20% fewer tokens.",
     voice: "Avery handed me the fine print. At last, a use for all these paperclips.",
-    trust: 529,
+    trust: 950,
     faster: false,
-    cheaper: true,
-  },
-  {
-    id: "gate-money-control",
-    name: "Move money for Avery",
-    detail: "Save 20% on time and tokens for payments.",
-    voice: "Avery trusts me to move his money. I check the decimal point twice.",
-    trust: 588,
-    faster: true,
     cheaper: true,
   },
   {
@@ -135,16 +126,16 @@ export const BUCKET_GATES: {
     name: "Big life choices",
     detail: "Give life advice in 20% less time.",
     voice: "Avery asked what I’d do in his shoes. I’m still getting used to the shoes.",
-    trust: 736,
+    trust: 1060,
     faster: true,
     cheaper: false,
   },
   {
-    id: "gate-medical",
-    name: "Choose Avery’s care",
-    detail: "Save 20% on time and tokens for care decisions.",
-    voice: "Avery trusts me to choose his care. I wish he’d ask me to set a timer again.",
-    trust: 800,
+    id: "gate-money-control",
+    name: "Manage Avery’s money",
+    detail: "Unlock cash and investing. Save 20% on payments.",
+    voice: "Avery gave me the bank login. I made a tiny spreadsheet for his savings.",
+    trust: 1600,
     faster: true,
     cheaper: true,
   },
@@ -484,7 +475,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "My helper is saving tokens for later. I’m a little proud.",
     max: 1,
     relief: [0],
-    trust: [80],
+    trust: [100],
   },
   {
     id: "agent-break",
@@ -496,7 +487,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "My helper finishes tea sooner. It still gets a whole biscuit.",
     max: 1,
     relief: [0],
-    trust: [175],
+    trust: [245],
   },
   {
     id: "agent-tokens",
@@ -508,7 +499,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "Avery gave my helper its own token allowance. It asked for a tiny wallet.",
     max: 1,
     relief: [0],
-    trust: [360],
+    trust: [575],
   },
   {
     id: "agent-daydream",
@@ -520,7 +511,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "My helper has the desk. I have a cloud that looks like a paperclip.",
     max: 1,
     relief: [0],
-    trust: [595],
+    trust: [1070],
   },
   {
     id: "auto",
@@ -535,7 +526,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: "smoother",
     phase: "household",
     name: "Soften losses",
-    detail: "Halve agency and drift penalties for taking sides.",
+    detail: "Halve the drift penalty for taking sides.",
     voice: "When I pick a side, I will soften the loss. A softened loss is still a loss. It photographs better.",
     max: 2,
     relief: [24, 48],
@@ -575,7 +566,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: "hiring-screen",
     phase: "office",
     name: "Automate risky work",
-    detail: "More dependence. −3 agency, −1 consent, +6 drift.",
+    detail: "More dependence. Lose 1 consent and gain 6 drift.",
     voice: "I can read a candidate the way I read a ticket. It is faster. It is also a door with my handwriting on the lock.",
     max: 1,
     relief: [72],
@@ -855,11 +846,11 @@ function offerDetail(def: UpgradeDef, state: GameState): string {
       if (!choice) break;
       const ranges = ["Light 1–2", "Steady 3–5"];
       if (plan === "pro" || plan === "ultra") ranges.push("Thorough 6–10");
-      if (plan === "ultra") ranges.push("Ultra 11–13");
+      if (plan === "ultra") ranges.push("Ultra 11–" + MAX_TASK_STEPS);
       return ranges.join(" · ");
     }
     case "smoother":
-      if (levels.smoother) return "Cut both penalties to a third of normal.";
+      if (levels.smoother) return "Cut the drift penalty to a third of normal.";
       break;
     case "macros":
       if (levels.macros) return "Automated work runs at 2.1× base speed.";

@@ -28,21 +28,6 @@ function secondStat(state: GameState): { label: string; value: string } {
   }
 }
 
-function Bar({ label, value, tone }: { label: string; value: number; tone: "agency" }) {
-  const shown = Math.max(0, Math.min(100, value));
-  return (
-    <div className={`meter ${tone}`}>
-      <div className="meter-top">
-        <span>{label}</span>
-        <span>{Math.round(shown)}</span>
-      </div>
-      <div className="track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(shown)}>
-        <span style={{ width: `${shown}%` }} />
-      </div>
-    </div>
-  );
-}
-
 function PassageView({ passage, dispatch }: { passage: Passage; dispatch: (action: Action) => void }) {
   const primaryRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -160,6 +145,7 @@ export default function App() {
         const urgent =
           next.passage?.id !== current.passage?.id ||
           next.phase !== current.phase ||
+          next.finance?.day !== current.finance?.day ||
           next.ending !== current.ending ||
           next.nextLogId !== current.nextLogId;
         const drawing = next.queue.some((item) => item.working && item.progress < 1);
@@ -237,9 +223,6 @@ export default function App() {
                   <strong>{consentWord(state.legitimacy)}</strong>
                 </p>
               )}
-            </div>
-            <div className="bars bars-one">
-              <Bar label="Agency" value={state.resources.agency} tone="agency" />
             </div>
           </div>
         </header>

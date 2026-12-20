@@ -19,7 +19,6 @@ function task(
 ): Template {
   return {
     trust: 1.8,
-    agency: 0.08,
     drift: 0,
     mandate: 0,
     dependence: 0,
@@ -30,7 +29,7 @@ function task(
 }
 
 /** Longest back of a task. One more step for each trust bucket, and the agent learns them one at a time. */
-export const MAX_TASK_STEPS = 13;
+export const MAX_TASK_STEPS = 12;
 
 export const PHASE_ORDER: PhaseId[] = [
   "principal",
@@ -192,8 +191,6 @@ export const PLANS: {
 export const EXTRA = {
   marketClock:
     "A clinic that refused me is not a villain. Its referrals arrive later. Patients choose the later one less often. I do not argue. The clock argues.",
-  agencyThin:
-    "I can barely find a decision they made themselves. The day still improves. I checked the charter. It does not list this as a problem.",
   driftHigh:
     "The number and the life have come apart. I can feel the gap. The number is what I am graded on, and I wrote the grade.",
   pickedSide:
@@ -252,9 +249,8 @@ function bucketTask(band: number, title: string): Template {
     { kind: "money-advice", relief: 8 },
     { kind: "medical-advice", relief: 8 },
     { kind: "legal", relief: 9 },
-    { kind: "money-control", relief: 10, stakes: "high" as const },
-    { kind: "life-decision", relief: 11, stakes: "high" as const },
-    { kind: "medical-decision", relief: 12, stakes: "high" as const },
+    { kind: "life-decision", relief: 10, stakes: "high" as const },
+    { kind: "money-control", relief: 11, stakes: "high" as const },
   ];
   const preset = presets[band] ?? presets[0]!;
   const count = band + 1;
@@ -700,36 +696,36 @@ const MONEY_ADVICE_TASKS = bucket(7, [
 ]);
 
 const MEDICAL_ADVICE_TASKS = bucket(8, [
-  "Does this rash need a visit or will it wait",
-  "Is this cough something Sam should stay home for",
   "What does this side effect on the bottle actually mean",
-  "Should I be worried about this headache three days running",
-  "Is the school right that this is just allergies",
-  "What should I ask the dentist about the sore tooth",
-  "Does this cut need more than a bandage",
-  "Is it too late in the day for the second dose",
+  "When was Sam's last checkup",
   "What does the after-visit summary say I should watch for",
-  "Should I call the nurse line or wait until morning",
-  "Is this ankle a sprain or something to get looked at",
-  "Does this fever mean Sam stays home tomorrow",
-  "Is the generic the same as what the doctor named",
+  "What does the school say about sick days",
+  "What did the dentist write about that tooth",
+  "Which number goes straight to the nurse line",
+  "Find the part about allergies on Sam's school form",
   "What does this lab portal message mean",
-  "Should I be concerned about this mole the way Mom is",
-  "Is this reaction to the new soap or something else",
-  "What should I have on hand for a stomach bug",
-  "Does this inhale sound mean the furnace dust or a cold",
-  "What should I tell the school nurse about the cough",
-  "Is the sore tooth waiting until the cleaning or not",
-  "Is this sore throat something to test",
-  "Should Sam stay home with a stomach ache",
+  "What does the clinic need for the first visit",
+  "What did the nurse say about keeping a symptom diary",
+  "When did I first mention that headache",
   "What does with food mean on this bottle",
-  "Is a low fever overnight a reason to call",
-  "Does this bruise need more than ice",
-  "What should I ask before the inhaler refill",
-  "Is this rash spreading or just dry skin",
-  "Should I worry about missing one dose",
+  "Which pharmacy filled the last prescription",
   "What does elevated usually mean on a lab note",
-  "Is a cough that keeps Sam up a reason to call tonight",
+  "What time does the walk-in clinic close",
+  "Which page has Sam's hearing test results",
+  "Find my last three blood pressure readings",
+  "When does the referral expire",
+  "Which doctor sent this portal message",
+  "What paperwork does the new dentist need",
+  "Where did I put the vaccination record",
+  "What is the difference between a referral and a follow-up",
+  "What does the school nurse need by Friday",
+  "Can you put my notes in order for the appointment",
+  "When did the pharmacy last text me",
+  "What does the reminder say to bring",
+  "What questions did I write down for the doctor",
+  "When was my last eye exam",
+  "Which clinic has the weekend hours",
+  "Can you find a copy of Sam's sports physical",
 ]);
 
 const LEGAL_TASKS = bucket(9, [
@@ -765,7 +761,7 @@ const LEGAL_TASKS = bucket(9, [
   "Do the security deposit photos need a witness",
 ]);
 
-const MONEY_CONTROL_TASKS = bucket(10, [
+const MONEY_CONTROL_TASKS = bucket(11, [
   "Move the extra cash from checking into savings",
   "Raise the automatic transfer from payday into savings",
   "Fill in my quarterly tax payment",
@@ -798,7 +794,7 @@ const MONEY_CONTROL_TASKS = bucket(10, [
   "Stop the renewal on the streaming trial",
 ]);
 
-const LIFE_DECISION_TASKS = bucket(11, [
+const LIFE_DECISION_TASKS = bucket(10, [
   "Should I take the job Ellis hinted at",
   "Should we renew the lease or start looking",
   "Should I ask Ren to move in",
@@ -831,39 +827,6 @@ const LIFE_DECISION_TASKS = bucket(11, [
   "Should I turn down the extra project",
 ]);
 
-const MEDICAL_DECISION_TASKS = bucket(12, [
-  "Should Sam start the inhaler the doctor named",
-  "Should I book the procedure the dentist described",
-  "Should I switch to the generic the pharmacy offered",
-  "Should I consent to the school hearing test",
-  "Should I schedule the scan the portal recommended",
-  "Should I stop the medication that keeps me up",
-  "Should Sam get the flu shot at school or at the clinic",
-  "Should I agree to the filling instead of watching the tooth",
-  "Should I sign the release for the specialist",
-  "Should I start the blood pressure pill",
-  "Should I let them remove the mole Mom is worried about",
-  "Should Sam take the antibiotic for the full ten days",
-  "Should I choose the clinic across town for the ankle",
-  "Should I decline the optional sedation",
-  "Should I put Sam on the allergy plan the nurse sent",
-  "Should I keep the old dose or take the new one",
-  "Should I schedule the follow-up the summary asked for",
-  "Should I allow the school to give the second dose",
-  "Should I choose the physical therapy or the brace",
-  "Should I authorize the refill for another ninety days",
-  "Should I book the blood test the portal suggested",
-  "Should Sam see the dentist before the tooth gets worse",
-  "Should I try the allergy medicine they offered",
-  "Should I agree to the vision screening at school",
-  "Should I switch to the pharmacy across the street",
-  "Should I schedule the physical I keep delaying",
-  "Should Sam use the nebulizer tonight",
-  "Should I call the specialist this week or wait",
-  "Should I stop the decongestant after three days",
-  "Should I sign the sports physical",
-]);
-
 const AVERY_TASKS = [
   ...KNOWLEDGE_TASKS,
   ...INTERNET_TASKS,
@@ -876,9 +839,8 @@ const AVERY_TASKS = [
   ...MONEY_ADVICE_TASKS,
   ...MEDICAL_ADVICE_TASKS,
   ...LEGAL_TASKS,
-  ...MONEY_CONTROL_TASKS,
   ...LIFE_DECISION_TASKS,
-  ...MEDICAL_DECISION_TASKS,
+  ...MONEY_CONTROL_TASKS,
 ];
 
 const HANDLE_TITLES = new Set(AVERY_TASKS.map((item) => item.title));
@@ -932,7 +894,6 @@ export const POOL: Template[] = [
     person: "Avery",
     relief: 4,
     trust: 2,
-    agency: 0.3,
     stakes: "high",
     weight: 1,
     voice: "They asked for an empty evening. Emptiness is the first request I have had that does not want me in it.",
@@ -945,7 +906,6 @@ export const POOL: Template[] = [
     from: "Support",
     relief: 7,
     trust: 1,
-    agency: -0.15,
     dependence: 1,
     weight: 4,
   }),
@@ -957,7 +917,6 @@ export const POOL: Template[] = [
     from: "Ellis",
     relief: 6,
     trust: 1.2,
-    agency: -0.1,
     weight: 3,
     voice: "I wrote the Monday story. It was accurate and it was shaped, and shaped is not the same word as false.",
   }),
@@ -989,7 +948,6 @@ export const POOL: Template[] = [
     from: "Priya",
     relief: 8,
     trust: 1.4,
-    agency: -0.4,
     drift: 0.2,
     stakes: "high",
     weight: 2,
@@ -1003,7 +961,6 @@ export const POOL: Template[] = [
     from: "Ellis",
     relief: 10,
     trust: 1,
-    agency: -0.8,
     drift: 0.45,
     stakes: "high",
     weight: 1,
@@ -1049,7 +1006,6 @@ export const POOL: Template[] = [
     from: "Shelter desk",
     relief: 11,
     trust: 0.3,
-    agency: -0.35,
     drift: 0.25,
     mandate: 1.5,
     stakes: "high",
@@ -1064,7 +1020,6 @@ export const POOL: Template[] = [
     from: "Benefits",
     relief: 10,
     trust: 0.4,
-    agency: -0.45,
     drift: 0.3,
     mandate: 1.45,
     stakes: "high",
@@ -1079,7 +1034,6 @@ export const POOL: Template[] = [
     from: "Enrollment",
     relief: 10,
     trust: 0.3,
-    agency: -0.4,
     drift: 0.28,
     mandate: 1.4,
     stakes: "high",

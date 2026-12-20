@@ -9,7 +9,7 @@
   --line: rgba(60, 40, 20, 0.14);
   --accent: #9a3412;
   --accent-ink: #fff7f2;
-  --agency: #1f6a52;
+  --green: #1f6a52;
   --drift: #a16207;
   --thought: #5c3d6e;
   --thought-ink: #fbf7ff;
@@ -95,7 +95,7 @@ html[data-phase="ended"] {
   --muted: #4d675c;
   --accent: #1c4a3c;
   --accent-ink: #f3fff9;
-  --agency: #1c4a3c;
+  --green: #1c4a3c;
   --drift: #8d6b4a;
   --line: rgba(20, 50, 40, 0.12);
 }
@@ -176,26 +176,22 @@ h1, h2, h3, h4, p { margin: 0; }
 
 .meters { display: grid; gap: 10px; width: min(100%, 360px); justify-self: end; }
 .statline { display: flex; gap: 22px; }
-.statline span, .meter-top span { color: var(--muted); font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.statline span { color: var(--muted); font-size: 0.78rem; letter-spacing: 0.04em; text-transform: uppercase; }
 .statline strong { display: block; font-size: 1.35rem; font-weight: 600; letter-spacing: -0.03em; }
-.bars { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.meter-top { display: flex; justify-content: flex-start; gap: 8px; margin-bottom: 4px; }
-.track, .mini {
+.mini {
   height: 6px;
   border-radius: 99px;
   background: var(--line);
   overflow: hidden;
 }
-.track span, .mini span {
+.mini span {
   display: block;
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
 }
-.meter.agency .track span { background: var(--agency); }
-.meter.drift .track span { background: var(--drift); }
 .mini.heat span { background: var(--accent); }
-.mini.still span { background: var(--agency); }
+.mini.still span { background: var(--green); }
 
 .away {
   position: fixed;
@@ -352,7 +348,6 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .avery-stats .stat-trust { width: 3.5rem; }
 .avery-stats .stat-ingenuity { width: 5.75rem; }
-.avery-stats .stat-agency { width: 3.6rem; }
 @media (max-width: 410px) {
   .journal-head { gap: 5px; }
   .journal-head .lede { font-size: 1.08rem; }
@@ -361,7 +356,6 @@ h1, h2, h3, h4, p { margin: 0; }
   .avery-stats strong { font-size: 0.91rem; }
   .avery-stats .stat-trust { width: 3rem; }
   .avery-stats .stat-ingenuity { width: 4.7rem; }
-  .avery-stats .stat-agency { width: 2.65rem; }
 }
 @media (max-width: 350px) {
   .journal-head { gap: 2px; }
@@ -487,7 +481,6 @@ h1, h2, h3, h4, p { margin: 0; }
   border-color: #9a9188;
   box-shadow: inset 0 0 0 1px #9a9188, var(--shadow);
 }
-.bars-one { grid-template-columns: 1fr; }
 .outcome {
   margin: 0;
   color: var(--ink);
@@ -843,11 +836,11 @@ h1, h2, h3, h4, p { margin: 0; }
 .upgrade.is-ready.is-tokens h4 { color: var(--pool); }
 .btn.pay-tokens { background: var(--pool); color: var(--pool-ink); border-color: transparent; }
 .upgrade.is-ready.is-relief {
-  border-color: var(--agency);
-  box-shadow: inset 0 0 0 1px var(--agency), var(--shadow);
+  border-color: var(--green);
+  box-shadow: inset 0 0 0 1px var(--green), var(--shadow);
 }
-.upgrade.is-ready.is-relief h4 { color: var(--agency); }
-.btn.pay-relief { background: var(--agency); color: #f4fff6; border-color: transparent; }
+.upgrade.is-ready.is-relief h4 { color: var(--green); }
+.btn.pay-relief { background: var(--green); color: #f4fff6; border-color: transparent; }
 .upgrade .btn.pay-trust:disabled,
 .upgrade .btn.pay-ingenuity:disabled,
 .upgrade .btn.pay-tokens:disabled,
@@ -871,9 +864,9 @@ h1, h2, h3, h4, p { margin: 0; }
   border-color: color-mix(in srgb, var(--pool) 22%, var(--line));
 }
 .upgrade .btn.pay-relief:disabled {
-  background: color-mix(in srgb, var(--agency) 14%, transparent);
-  color: color-mix(in srgb, var(--agency) 62%, var(--muted));
-  border-color: color-mix(in srgb, var(--agency) 32%, var(--line));
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+  color: color-mix(in srgb, var(--green) 62%, var(--muted));
+  border-color: color-mix(in srgb, var(--green) 32%, var(--line));
 }
 
 .goals { margin: 8px 0; }

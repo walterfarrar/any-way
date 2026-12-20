@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER } from "../src/game/content.ts";
+import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER, POOL } from "../src/game/content.ts";
+import { balance, cryptoOpen, value } from "../src/game/finance.ts";
 import { BUCKET_GATES, UPGRADES, agentTraining, ingenuityCap, storageUnlock, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
 import {
   EFFORTS, allTasksAutomated, applyOffline, canAuto, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate,
@@ -225,7 +226,7 @@ test("partly owned upgrades describe only the remaining benefits", () => {
 test("the complete Avery path fits the resource caps and upgrade budget", () => {
   let state = reduce(createGame(), { type: "start" });
   state.plan = "ultra";
-  state.resources.trust = 8753;
+  state.resources.trust = 12211;
   const upgrades = UPGRADES.filter((def) => def.phase === "principal" || def.phase === "agent");
   const limits = [];
   let ingenuity = 0;
@@ -254,7 +255,7 @@ test("the complete Avery path fits the resource caps and upgrade budget", () => 
   }
   for (const def of upgrades) assert.equal(upgradeLevel(def, state.levels), def.max, def.id);
   assert.deepEqual(limits, [3, 5, 7, 9, 11, MAX_TASK_STEPS]);
-  assert.equal(purchases, 46);
+  assert.equal(purchases, 45);
   assert.equal(state.resources.trust, 0);
   assert.equal(ingenuity, 116);
   assert.equal(tokens, 5400);
@@ -443,7 +444,7 @@ test("each training tier has a fixed price and leaves every other upgrade unchan
   const otherPrices = () => UPGRADES.filter((def) => def.id !== "auto").map((def) => upgradeCost(def, state.levels));
   const original = otherPrices();
   const ready = () => upgradeTabs(state).find((tab) => tab.name === "Agents").ready;
-  for (const [steps, trainingPrice] of [[1, 69], [3, 152], [5, 290], [7, 498], [9, 784], [11, 1152]]) {
+  for (const [steps, trainingPrice] of [[1, 69], [3, 190], [5, 405], [7, 800], [9, 1410], [11, 1085]]) {
     assert.equal(state.levels.auto, steps);
     assert.equal(upgradeCost(training, state.levels).trust, trainingPrice);
     state = reduce(state, { type: "agent", on: !state.agentOn });
@@ -465,7 +466,7 @@ test("later tasks cost more, but waiting to buy a task never raises its price", 
   state.levels.auto = MAX_TASK_STEPS;
   state.levels["spare-charge"] = 1;
   state.resources.trust = 10000;
-  const prices = [5, 14, 57, 108, 140, 215, 258, 357, 405, 529, 588, 736, 800];
+  const prices = [5, 14, 57, 135, 175, 300, 360, 570, 650, 950, 1060, 1600];
   const gates = UPGRADES.filter((def) => def.id.startsWith("gate-"));
   assert.equal(gates.length, prices.length);
   for (const [i, gate] of gates.entries()) {
@@ -489,6 +490,142 @@ test("a subscription keeps the same price before and after training", () => {
   state.resources.trust = 20;
   assert.equal(subscriptionOffer(state).ready, true);
   assert.equal(reduce(state, action).resources.trust, 0);
+});
+
+function beforeFinances() {
+  const state = jump("agent");
+  state.levels.auto = 11;
+  state.resources.trust = 1600;
+  state.levels["spare-charge"] = 1;
+  for (const gate of BUCKET_GATES.slice(0, -1)) state.levels[gate.id] = 1;
+  return state;
+}
+
+const finances = { type: "buy", id: "gate-money-control" };
+const openStocks = { type: "open-stocks" };
+const buyCoin = { type: "trade", symbol: "bit", side: "buy", percent: 50 };
+const sellFund = { type: "trade", symbol: "fund", side: "sell", percent: 100 };
+
+test("financial control follows life choices and ends the task ladder without medical decisions", () => {
+  assert.equal(MAX_TASK_STEPS, 12);
+  assert.deepEqual(BUCKET_GATES.slice(-2).map((gate) => gate.id), ["gate-life", "gate-money-control"]);
+  assert.ok(!POOL.some((item) => item.kind === "medical-decision"));
+  assert.ok(!UPGRADES.some((def) => def.id === "gate-medical"));
+  const state = beforeFinances();
+  assert.ok(!("agency" in state.resources));
+  assert.equal(state.finance, null);
+  assert.strictEqual(reduce(state, openStocks), state);
+  delete state.levels["gate-life"];
+  assert.strictEqual(reduce(state, finances), state);
+  state.levels["gate-life"] = 1;
+  const next = reduce(state, finances);
+  assert.equal(next.finance.cash, 100000);
+  assert.equal(next.resources.trust, 0);
+  assert.equal(next.finance.stocks, false);
+  const last = next.queue.find((item) => !canAuto(next, item));
+  assert.equal(last.kind, "money-control");
+  assert.equal(last.steps, 12);
+  assert.strictEqual(reduce(next, buyCoin), next);
+  assert.strictEqual(reduce(next, finances), next);
+});
+
+test("buying and selling fractional shares conserves cash less fees without mutating earlier snapshots", () => {
+  const start = reduce(beforeFinances(), finances);
+  const stocks = reduce(start, openStocks);
+  assert.equal(start.finance.cash, 100000);
+  assert.equal(stocks.finance.cash, 75000);
+  assert.equal(stocks.finance.fees, 25);
+  assert.equal(value(stocks.finance.positions.fund), 24975);
+  assert.strictEqual(reduce(stocks, openStocks), stocks);
+  for (const percent of [0, -25, 101, NaN]) {
+    assert.strictEqual(reduce(stocks, { ...sellFund, percent }), stocks);
+  }
+  const half = reduce(stocks, { ...sellFund, percent: 50 });
+  assert.equal(half.finance.positions.fund.basis, 12501);
+  const sold = reduce(half, sellFund);
+  assert.equal(sold.finance.positions.fund.units, 0);
+  assert.equal(sold.finance.positions.fund.basis, 0);
+  assert.equal(sold.finance.cash, 100000 - sold.finance.fees);
+  assert.strictEqual(reduce(sold, sellFund), sold);
+  const spent = reduce(sold, { ...sellFund, side: "buy" });
+  assert.equal(spent.finance.cash, 0);
+  assert.strictEqual(reduce(spent, { ...sellFund, side: "buy" }), spent);
+});
+
+test("crypto requires twenty invested days and paydays distinguish deposits from returns", (t) => {
+  const random = t.mock.method(Math, "random", () => 0.5);
+  const state = reduce(beforeFinances(), finances);
+  const idle = applyOffline(state, state.savedAt + 60000);
+  assert.equal(idle.finance.cash, 105000);
+  assert.equal(idle.finance.investedDays, 0);
+  const stocks = reduce(idle, openStocks);
+  const before = structuredClone(stocks.finance);
+  const almost = applyOffline(stocks, stocks.savedAt + 57000);
+  assert.equal(almost.finance.investedDays, 19);
+  assert.equal(almost.finance.dividends, 0);
+  assert.strictEqual(reduce(almost, buyCoin), almost);
+  assert.strictEqual(reduce(almost, { type: "strategy", plan: "bold" }), almost);
+  const ready = tick(almost, 3);
+  assert.deepEqual(stocks.finance, before);
+  assert.equal(almost.finance.investedDays, 19);
+  assert.ok(cryptoOpen(ready.finance));
+  assert.equal(ready.finance.deposits, 110000);
+  assert.ok(ready.finance.dividends > 0);
+  assert.ok(balance(ready.finance) > ready.finance.deposits);
+  const crypto = reduce(ready, buyCoin);
+  assert.ok(crypto.finance.positions.bit.units > 0);
+  assert.equal(crypto.finance.fees - ready.finance.fees, Math.ceil(Math.floor(ready.finance.cash / 2) / 200));
+  random.mock.mockImplementation(() => 0.25);
+  assert.ok(balance(tick(crypto, 3).finance) < balance(crypto.finance));
+  const off = reduce(crypto, sellFund);
+  assert.ok(cryptoOpen(off.finance));
+});
+
+test("auto-invest rebalances after deposits and trading by hand stops future orders", (t) => {
+  t.mock.method(Math, "random", () => 0.5);
+  let state = reduce(reduce(beforeFinances(), finances), openStocks);
+  const total = balance(state.finance);
+  state = reduce(state, { type: "strategy", plan: "steady" });
+  assert.equal(state.finance.cash, total * 0.4);
+  const after = applyOffline(state, state.savedAt + 60000);
+  assert.ok(after.finance.positions.fund.units > state.finance.positions.fund.units);
+  assert.equal(after.finance.positions.clip.units, state.finance.positions.clip.units, "skip trades below 1% of the account");
+  assert.match(after.awaySummary, /Avery saved \$50\.00/);
+  const manual = reduce(after, sellFund);
+  assert.equal(manual.finance.plan, "manual");
+  const paused = applyOffline(manual, manual.savedAt + 60000);
+  assert.equal(paused.finance.positions.fund.units, 0);
+  assert.equal(paused.finance.positions.clip.units, manual.finance.positions.clip.units);
+  assert.ok(paused.finance.positions.clip.history.length <= 61);
+  const bold = reduce(paused, { type: "strategy", plan: "bold" });
+  assert.ok(bold.finance.positions.yarn.units > 0);
+  assert.ok(bold.finance.cash > 0);
+});
+
+test("an old financial permission grants savings once and retires Agency and medical choices", (t) => {
+  mockSaves(t);
+  const old = beforeFinances();
+  delete old.finance;
+  delete old.levels["gate-life"];
+  old.levels["gate-money-control"] = 1;
+  old.levels["gate-medical"] = 1;
+  old.levels.auto = 13;
+  old.queue[0].kind = "medical-decision";
+  old.resources.agency = 88;
+  old.lastOutcome = [{ label: "Agency", amount: 1 }];
+  saveGame(old);
+  const updated = loadGame();
+  assert.equal(updated.finance.cash, 100000);
+  assert.equal(updated.levels.auto, 12);
+  assert.equal(updated.levels["gate-life"], 1);
+  assert.ok(!updated.queue.some((item) => item.kind === "medical-decision"));
+  assert.ok(!("agency" in updated.resources));
+  assert.deepEqual(updated.lastOutcome, []);
+  const stocks = tick(reduce(updated, openStocks), 4);
+  saveGame(stocks);
+  const loaded = loadGame();
+  assert.deepEqual(loaded.finance, stocks.finance);
+  assert.equal(reduce(loaded, { type: "reset" }).finance, null);
 });
 
 test("manual draws exclude every automated step, even when the helper covers all tasks", (t) => {
@@ -601,14 +738,14 @@ test("old helpers get one step for free without changing the saved switch or hig
 
 test("agent training keeps step and perk offers separate and enforces the previews", () => {
   let state = jump("agent");
-  state.resources.trust = 2500;
+  state.resources.trust = 3481;
   assert.deepEqual(agentTraining(state).map(({ def }) => def.id), ["auto", "agent-pace"]);
   for (const [id, steps, plan, cost] of [
     ["agent-pace", 1, "basic", 27],
-    ["token-balance", 3, "plus", 80],
-    ["agent-break", 5, "plus", 175],
-    ["agent-tokens", 7, "pro", 360],
-    ["agent-daydream", 9, "ultra", 595],
+    ["token-balance", 3, "plus", 100],
+    ["agent-break", 5, "plus", 245],
+    ["agent-tokens", 7, "pro", 575],
+    ["agent-daydream", 9, "ultra", 1070],
   ]) {
     const [training, perk] = agentTraining(state);
     assert.equal(training.def.id, "auto");
@@ -649,7 +786,7 @@ function workingAgent() {
   state.agentOn = true;
   state.plan = "pro";
   state.levels = { invent: 1, auto: 7, "agent-pace": 1, "token-balance": 1, "agent-break": 1 };
-  state.resources.trust = 360;
+  state.resources.trust = 575;
   state.askAfter = 100;
   state.queue = state.queue.filter((item) => canAuto(state, item));
   state.queue[0].steps = 1;

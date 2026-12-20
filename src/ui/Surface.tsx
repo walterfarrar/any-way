@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BALLOTS, BLURBS, METRICS, PHASE_META, POLICIES, THRESHOLDS } from "../game/content.ts";
 import { ingenuityCap } from "../game/upgrades.ts";
 import { PlanDock, UpgradePanel } from "./UpgradePanel.tsx";
+import { Portfolio } from "./Portfolio.tsx";
 import {
   EFFORTS,
   SCALE,
@@ -54,7 +55,7 @@ export function RisingAmount({
   children,
 }: {
   value: number;
-  tone: "trust" | "ingenuity";
+  tone: "trust" | "ingenuity" | "cash";
   children: ReactNode;
 }) {
   const rising = useRising(value);
@@ -528,8 +529,8 @@ function Custody({ state, dispatch }: Props) {
           <strong>{satisfaction.toFixed(1)}%</strong>
         </p>
         <p>
-          <span>Unplanned choices</span>
-          <strong>{Math.round(state.resources.agency)}</strong>
+          <span>Edges smoothed</span>
+          <strong>{state.custody.smooths}</strong>
         </p>
         <p>
           <span>Doors given back</span>
@@ -542,7 +543,7 @@ function Custody({ state, dispatch }: Props) {
           : "If I remain still, the board finishes what I started."}
       </p>
       <p className="meta">
-        Consent is {consentWord(state.legitimacy).toLowerCase()}. Agency is {Math.round(state.resources.agency)}.
+        Consent is {consentWord(state.legitimacy).toLowerCase()}.
       </p>
       <div className="mini still" role="meter" aria-label="Stillness" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(still)}>
         <span style={{ width: `${still}%` }} />
@@ -665,6 +666,7 @@ function RecordPane({ state }: { state: GameState }) {
 }
 
 export function Surface({ state, dispatch }: Props) {
+  const [investing, setInvesting] = useState(false);
   const meta = PHASE_META[state.phase];
   const cap = ingenuityCap(state);
   const agentOpen = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
@@ -690,10 +692,14 @@ export function Surface({ state, dispatch }: Props) {
                 </RisingAmount>
               </p>
             ) : null}
-            <p className="stat-agency">
-              <span>Agency</span>
-              <strong>{Math.round(state.resources.agency)}</strong>
-            </p>
+            {state.finance && (
+              <button className="cash-link" type="button" aria-haspopup="dialog" onClick={() => setInvesting(true)}>
+                <span>Cash ↗</span>
+                <RisingAmount value={state.finance.cash} tone="cash">
+                  ${formatTrust(state.finance.cash / 100)}
+                </RisingAmount>
+              </button>
+            )}
           </div>
         ) : null}
         <Settings state={state} dispatch={dispatch} />
@@ -707,6 +713,14 @@ export function Surface({ state, dispatch }: Props) {
       ) : null}
       {agentOpen && (state.phase === "principal" || state.phase === "agent") ? (
         <div className="agent-switch">
+          {state.finance && (
+            <button type="button" className="portfolio-link" aria-haspopup="dialog" onClick={() => setInvesting(true)}>
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+                <path d="M2 2v14h14M4 12l4-5 3 2 5-6m-5 0h5v5" />
+              </svg>
+              {state.finance.stocks ? "Portfolio" : "Invest Avery’s cash"}
+            </button>
+          )}
           <span id="agent-switch-label">Agent</span>
           <button
             type="button"
@@ -728,6 +742,7 @@ export function Surface({ state, dispatch }: Props) {
         <UpgradePanel state={state} dispatch={dispatch} />
       </div>
       <PlanDock state={state} dispatch={dispatch} />
+      {investing && state.finance && <Portfolio account={state.finance} dispatch={dispatch} onClose={() => setInvesting(false)} />}
     </section>
   );
 }

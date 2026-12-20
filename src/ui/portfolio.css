@@ -1,0 +1,157 @@
+.portfolio-link, .cash-link {
+  cursor: pointer;
+  color: var(--green);
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+.cash-link { min-width: 3.9rem; text-align: right; }
+.currency.is-cash { --gain-ink: var(--green); --gain-light: #68df9d; }
+.portfolio-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: auto;
+  font-size: .94rem;
+  font-weight: 600;
+  min-height: 32px;
+}
+.portfolio-link:hover { text-decoration: underline; }
+
+.portfolio {
+  width: min(32rem, calc(100% - 20px));
+  max-width: none;
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border: none;
+  padding: 0;
+  border-radius: 22px;
+  color: var(--ink);
+  background: #fffaf1;
+  box-shadow: 0 24px 70px #20140838;
+  font-variant-numeric: tabular-nums;
+  font-size: .86rem;
+  overscroll-behavior: contain;
+  --gutter: clamp(13px, 4vw, 22px);
+}
+.portfolio::backdrop { background: #21190f73; backdrop-filter: blur(4px); }
+.portfolio button { cursor: pointer; }
+.portfolio button:disabled { cursor: not-allowed; opacity: .52; }
+.portfolio button:not(.btn) { background: transparent; border: 0; }
+.portfolio button:not(.btn):hover:enabled { text-decoration: underline; }
+.portfolio button:focus-visible { outline-color: currentColor; }
+.portfolio header {
+  background: radial-gradient(ellipse at 90% 0%, #38755d, transparent 70%), #143e33;
+  padding: 12px var(--gutter) 18px;
+  color: #fffaf1;
+}
+.portfolio h2 { font-weight: 500; font-size: 1rem; }
+.portfolio h3 { font: 600 1.65rem/1.1 Newsreader, Georgia, serif; letter-spacing: -.03em; }
+.finance-row, .portfolio figcaption, .targets p {
+  display: flex;
+  justify-content: space-between;
+  gap: 5px;
+  align-items: center;
+}
+.portfolio .close-account {
+  font: 1.6rem/1 sans-serif;
+  width: 38px;
+  height: 38px;
+  margin-right: -9px;
+  border-radius: 50%;
+}
+.portfolio .net-worth { font: 500 clamp(1.8rem, 8vw, 2.5rem)/1.15 Newsreader, Georgia, serif; letter-spacing: -.035em; }
+.portfolio header span, .portfolio dt { font-size: .78rem; color: #d8e8dd; }
+.portfolio dl { display: flex; justify-content: space-between; margin: 12px 0 0; padding-top: 10px; border-top: 1px solid #fffaed38; }
+.portfolio dd { margin: 0; font-size: 1rem; font-weight: 500; }
+.portfolio .gain { color: var(--green); }
+.portfolio .loss { color: #ab3925; }
+.portfolio header .gain { color: #adf0be; font-size: inherit; }
+.portfolio header .loss { color: #ffbba5; font-size: inherit; }
+.portfolio-body { padding: 0 var(--gutter) 16px; }
+.payday, .crypto-progress, .receipt { font-size: .8rem; text-align: center; color: var(--muted); }
+.payday { padding: 10px 0 6px; }
+.crypto-progress { margin-top: 10px; color: var(--thought); }
+.invest-tabs, .securities, .trade-controls, .trade-controls > div, .range {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+.invest-tabs { border-bottom: 1px solid var(--line); }
+.invest-tabs button, .securities button, .trade-controls button, .trade-controls > div {
+  flex: 1;
+  padding: 0;
+  min-width: 0;
+}
+.invest-tabs button { min-height: 41px; font-size: .95rem; font-weight: 600; }
+.invest-tabs button[aria-pressed="true"] { color: var(--green); box-shadow: 0 2px var(--green); }
+.securities { margin: 12px 0 6px; }
+.portfolio .securities button {
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  min-height: 85px;
+  padding: 6px 2px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: .78rem;
+}
+.securities button span:first-of-type { font-size: 1rem; }
+.portfolio .securities button[aria-pressed="true"] {
+  background: #eaf2e7;
+  border-color: var(--green);
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+.portfolio-body .finance-row { color: var(--muted); font-size: .8rem; flex-wrap: wrap; }
+.range { gap: 1px; }
+.range button { padding: 5px 7px; min-height: 33px; border-radius: 9px; }
+.portfolio .range [aria-pressed="true"] { background: #eee6d9; color: var(--ink); }
+.portfolio figure { margin: 5px 0 10px; }
+.portfolio figure svg { width: 100%; height: clamp(60px, 10vh, 100px); overflow: visible; display: block; }
+.portfolio figcaption { font-size: .78rem; margin-top: 4px; }
+.portfolio figcaption span { color: var(--muted); }
+.holding { border-block: 1px solid var(--line); padding: 9px 0; }
+.holding strong { color: var(--ink); }
+.trade-controls { margin: 12px 0 6px; gap: 12px; }
+.trade-controls > div { border-radius: 12px; background: #efe9dd; padding: 3px; gap: 2px; }
+.trade-controls button { min-height: 36px; border-radius: 10px; font-weight: 600; }
+.portfolio .trade-controls [aria-pressed="true"] { background: #fffdf8; color: var(--green); box-shadow: 0 1px 4px #38200522; }
+.portfolio .invest { width: 100%; background: var(--green); border-color: transparent; color: white; font-weight: 600; font-size: .98rem; margin-top: 10px; }
+.portfolio .invest:hover:enabled { background: #164535; }
+.portfolio .receipt:not(:empty) { margin-top: 6px; color: var(--green); }
+.portfolio details { margin-top: 10px; color: var(--muted); }
+.portfolio summary { padding: 4px 0; cursor: pointer; }
+.invest-plan { margin: 18px 0 5px; display: grid; gap: 10px; }
+.invest-plan .trade-controls { margin: 4px 0; }
+.targets { display: grid; gap: 6px; margin: 8px 0; }
+.targets p { border-bottom: 1px dotted var(--line); padding: 3px 0; }
+@media (max-width: 450px) {
+  .journal-head:has(.cash-link) { gap: 5px; }
+  .journal-head:has(.cash-link) .avery-stats { gap: 8px; }
+  .cash-link { min-width: 3.3rem; }
+  .portfolio .securities button { font-size: .72rem; }
+  .portfolio .securities button span:first-of-type { font-size: .9rem; }
+  .trade-controls { gap: 6px; }
+  .portfolio dd { font-size: .92rem; }
+}
+@media (max-width: 370px) {
+  .journal-head:has(.cash-link) .avery-stats { gap: 4px; }
+  .journal-head:has(.cash-link) .lede { font-size: .94rem; }
+  .journal-head:has(.cash-link) .settings-toggle { width: 30px; }
+  .portfolio { font-size: .8rem; }
+  .portfolio dd, .invest-tabs button { font-size: .83rem; }
+  .portfolio .securities button { font-size: .66rem; }
+  .payday, .portfolio-body .finance-row { font-size: .73rem; }
+  .range button { padding-inline: 5px; }
+}
+@media (max-height: 790px) {
+  .portfolio header { padding-block: 4px 10px; }
+  .portfolio .net-worth { font-size: 1.85rem; }
+  .portfolio dl { margin-top: 5px; padding-top: 5px; }
+  .payday { padding: 6px 0 1px; }
+  .crypto-progress { margin-top: 5px; }
+  .securities { margin: 6px 0 2px; }
+  .portfolio .securities button { min-height: 70px; }
+  .portfolio figure svg { height: 54px; }
+  .holding { padding-block: 5px; }
+  .trade-controls { margin-block: 7px 3px; }
+}

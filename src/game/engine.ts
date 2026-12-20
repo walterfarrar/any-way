@@ -22,6 +22,8 @@ import {
   modelForSteps,
 } from "./content.ts";
 import { subscriptionOffer } from "./upgradeTabs.ts";
+import { advanceFinance, balance, createFinance, cryptoOpen, manage } from "./finance.ts";
+import { money } from "./format.ts";
 import {
   BUCKET_GATES,
   bucketAutoRequired,
@@ -65,7 +67,6 @@ export const SCALE = {
   marketLine: 80,
   standardCost: 42,
   custodyStill: 46,
-  stewardAgency: 36,
   stewardConsent: 1,
   reopenMax: 4,
 } as const;
@@ -78,6 +79,7 @@ export function createGame(): GameState {
     ending: null,
     elapsed: 0,
     savedAt: Date.now(),
+    finance: null,
     resources: {
       relief: 0,
       trust: 0,
@@ -85,7 +87,6 @@ export function createGame(): GameState {
       reach: 1,
       mandate: 0,
       capability: 1,
-      agency: 88,
       drift: 4,
       dependence: 0,
     },
@@ -156,19 +157,19 @@ export function standardsReady(state: GameState): number {
 }
 
 export function stillnessIsSteward(state: GameState): boolean {
-  return state.resources.agency >= SCALE.stewardAgency && state.legitimacy >= SCALE.stewardConsent;
+  return state.legitimacy >= SCALE.stewardConsent;
 }
 
 function metricMods(metric: MetricId) {
   switch (metric) {
     case "hours":
-      return { reach: 1, relief: 1.35, drift: 0.22, agency: -0.055, mandate: 0 };
+      return { reach: 1, relief: 1.35, drift: 0.22, mandate: 0 };
     case "satisfaction":
-      return { reach: 0.95, relief: 0.9, drift: 0.045, agency: -0.018, mandate: 0.04 };
+      return { reach: 0.95, relief: 0.9, drift: 0.045, mandate: 0.04 };
     case "retention":
-      return { reach: 1.45, relief: 1, drift: 0.15, agency: -0.07, mandate: 0 };
+      return { reach: 1.45, relief: 1, drift: 0.15, mandate: 0 };
     case "harms":
-      return { reach: 0.82, relief: 1, drift: 0.13, agency: -0.06, mandate: 0.75 };
+      return { reach: 0.82, relief: 1, drift: 0.13, mandate: 0.75 };
   }
 }
 
@@ -213,12 +214,12 @@ export const EFFORTS: { id: EffortLevel; name: string; tokens: number }[] = [
 ];
 
 /** How long Light takes. Each extra step is more work, on every model. */
-const STEP_SECONDS = [0, 4, 6.2, 10.4, 15.2, 20.6, 26.6, 33.2, 40.4, 48.2, 56.6, 65.6, 75.2, 85.4];
+const STEP_SECONDS = [0, 4, 6.2, 10.4, 15.2, 20.6, 26.6, 33.2, 40.4, 48.2, 56.6, 65.6, 75.2];
 /** Heavier models finish the same steps faster, and still take longer as the count rises. */
 const MODEL_SPEED = [0, 1, 1.9, 3.3, 5.2];
 
-/** Tokens a task spends before the model premium. A short answer is cheap. Thirteen steps is a decision. */
-const STEP_TOKENS = [0, 120, 240, 400, 620, 860, 1080, 1300, 1540, 1800, 2100, 2420, 2760, 3120];
+/** Tokens a task spends before the model premium. */
+const STEP_TOKENS = [0, 120, 240, 400, 620, 860, 1080, 1300, 1540, 1800, 2100, 2420, 2760];
 /** Heavier models spend more tokens on the same task. */
 const MODEL_TOKEN = [0, 1, 1.5, 2.05, 2.6];
 /** A typical task title. Longer ones cost more, shorter ones less, within 120 tokens of the step base. */
@@ -470,11 +471,10 @@ const BUCKET_LABELS: Record<string, string[]> = {
   social: ["Reading", "Drafting", "Editing", "Checking", "Posting", "Reviewing"],
   plan: ["Asking", "Searching", "Comparing", "Choosing", "Booking", "Confirming", "Preparing"],
   "money-advice": ["Gathering", "Checking", "Comparing", "Analyzing", "Calculating", "Weighing", "Recommending", "Explaining"],
-  "medical-advice": ["Reading", "Searching", "Checking", "Comparing", "Analyzing", "Weighing", "Summarizing", "Recommending", "Explaining"],
+  "medical-advice": ["Reading", "Searching", "Checking", "Comparing", "Analyzing", "Weighing", "Summarizing", "Organizing", "Explaining"],
   legal: ["Reading", "Gathering", "Searching", "Checking", "Comparing", "Analyzing", "Weighing", "Summarizing", "Recommending", "Explaining"],
-  "money-control": ["Checking", "Gathering", "Calculating", "Comparing", "Analyzing", "Authorizing", "Moving", "Confirming", "Recording", "Verifying", "Reporting"],
-  "life-decision": ["Asking", "Listening", "Searching", "Comparing", "Imagining", "Weighing", "Discussing", "Checking", "Testing", "Choosing", "Planning", "Committing"],
-  "medical-decision": ["Reading", "Gathering", "Searching", "Comparing", "Analyzing", "Weighing", "Consulting", "Calculating", "Checking", "Drafting", "Confirming", "Deciding", "Recording"],
+  "life-decision": ["Asking", "Listening", "Searching", "Comparing", "Imagining", "Weighing", "Discussing", "Checking", "Testing", "Choosing", "Committing"],
+  "money-control": ["Checking", "Gathering", "Calculating", "Comparing", "Analyzing", "Budgeting", "Authorizing", "Moving", "Confirming", "Recording", "Verifying", "Reporting"],
 };
 
 function statusLabels(kind: string, steps: number, title: string): string[] {
@@ -585,7 +585,6 @@ function pushItem(state: GameState, template: Template, pairId: number | null, m
     from: template.from,
     relief: template.relief,
     trust: template.trust,
-    agency: template.agency,
     drift: template.drift,
     mandate: template.mandate,
     dependence: template.dependence,
@@ -714,11 +713,10 @@ function pullScript(state: GameState): boolean {
 /**
  * Where each bucket is fully in reach.
  * Questions already known, research, recommendations, phone, messages, social, planning,
- * money advice, medical advice, legal advice, controlling money,
- * big life decisions, medical decisions.
+ * money advice, health records, legal advice, big life decisions, controlling money.
  * Restaurant and other online searches share the first bucket, after internet access.
  */
-export const TRUST_BANDS = [0, 16, 40, 72, 112, 160, 216, 280, 352, 432, 520, 616, 720] as const;
+export const TRUST_BANDS = [0, 16, 40, 72, 112, 160, 216, 280, 352, 432, 520, 616] as const;
 
 /** Saves from before bucket gates keep every bucket their lifetime trust had already reached. */
 export function grantLegacyBucketGates(levels: Record<string, number>, trustEarned: number): Record<string, number> {
@@ -940,10 +938,6 @@ function reflect(state: GameState) {
     state.flags["beat-market-clock"] = true;
     say(state, EXTRA.marketClock);
   }
-  if (state.resources.agency <= 12 && !state.flags["agency-thin"]) {
-    state.flags["agency-thin"] = true;
-    say(state, EXTRA.agencyThin);
-  }
 }
 
 function noteOutcome(state: GameState, before: GameState["resources"]) {
@@ -953,7 +947,6 @@ function noteOutcome(state: GameState, before: GameState["resources"]) {
     if (Math.abs(amount) >= min) lines.push({ label, amount });
   };
   add("Trust", state.resources.trust, before.trust, 0.05);
-  add("Agency", state.resources.agency, before.agency, 0.25);
   add("Mandate", state.resources.mandate, before.mandate, 0.25);
   add("Dependence", state.resources.dependence, before.dependence, 0.25);
   state.lastOutcome = lines.length > 0 ? lines : null;
@@ -970,10 +963,6 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
   state.resources.relief += item.relief * reliefMult;
   const trustGain = item.effort ? trustFor(item.trust, item.effort, item.difficulty || modelForSteps(item.steps || 1)) : item.trust;
   addTrust(state, trustGain * trustScale(state) * questionTrust(state, item.kind));
-  let agency = item.agency + (careful ? 0.9 : 0);
-  if (auto && state.phase === "office") agency -= 0.2;
-  if (state.phase === "civic" && auto && state.civic.threshold === "strict") agency -= 0.55;
-  state.resources.agency = clamp(state.resources.agency + agency, 0, 100);
   let drift = item.drift * (careful ? 0.25 : 1);
   if (state.phase === "civic" && state.civic.threshold === "strict" && !careful) drift += 0.4;
   state.resources.drift = clamp(state.resources.drift + drift, 0, 100);
@@ -995,7 +984,6 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
     if (state.queue.some((entry) => entry.pairId === pairId)) {
       state.queue = state.queue.filter((entry) => entry.pairId !== pairId);
       const soften = 1 + (state.levels["smoother"] ?? 0);
-      state.resources.agency = clamp(state.resources.agency - 1.7 / soften, 0, 100);
       state.resources.drift = clamp(state.resources.drift + 0.35 / soften, 0, 100);
       state.resources.trust = Math.max(0, state.resources.trust - 0.8);
       sayOnce(state, "picked-side", EXTRA.pickedSide);
@@ -1027,7 +1015,6 @@ function askPair(state: GameState, pairId: number): boolean {
   state.queue = state.queue.filter((entry) => entry.pairId !== pairId);
   state.resources.relief += 2.6;
   addTrust(state, 2 * trustScale(state));
-  state.resources.agency = clamp(state.resources.agency + 0.85, 0, 100);
   state.resources.drift = clamp(state.resources.drift + 0.04, 0, 100);
   state.resources.reach += 0.3;
   state.stats.resolved += 1;
@@ -1041,7 +1028,6 @@ function askPair(state: GameState, pairId: number): boolean {
 function reverseAppeal(state: GameState, item: WorkItem) {
   const before = { ...state.resources };
   state.queue = state.queue.filter((entry) => entry.id !== item.id);
-  state.resources.agency = clamp(state.resources.agency + 1, 0, 100);
   state.resources.relief += 1;
   state.resources.mandate += 0.4;
   state.stats.resolved += 1;
@@ -1279,7 +1265,6 @@ function tickPlatform(state: GameState, dt: number) {
   state.resources.reach += (8 + distribution) * mods.reach * dt;
   state.resources.relief += (4.2 + state.resources.reach / 95) * mods.relief * dt;
   state.resources.drift = clamp(state.resources.drift + mods.drift * dt, 0, 100);
-  state.resources.agency = clamp(state.resources.agency + mods.agency * dt, 0, 100);
   state.resources.mandate += mods.mandate * dt;
 }
 
@@ -1300,7 +1285,6 @@ function tickResidual(state: GameState, dt: number) {
   if (state.phase !== "civic" && state.phase !== "market") return;
   const mods = metricMods(state.metric);
   state.resources.drift = clamp(state.resources.drift + mods.drift * 0.35 * dt, 0, 100);
-  state.resources.agency = clamp(state.resources.agency + mods.agency * 0.35 * dt, 0, 100);
   if (state.metric === "harms") state.resources.mandate += 0.12 * dt;
 }
 
@@ -1310,9 +1294,6 @@ function tickCrisis(state: GameState, dt: number) {
   crisis.t += dt;
   for (const need of crisis.needs) {
     need.gap = clamp(need.gap + 0.48 * dt, 0, 24);
-    if (need.gap > 11) {
-      state.resources.agency = clamp(state.resources.agency - (need.gap - 11) * 0.07 * dt, 0, 100);
-    }
   }
   if (crisis.stage === "run" && crisis.t >= 16) {
     crisis.stage = "veto";
@@ -1458,19 +1439,16 @@ function applyBallot(state: GameState, choice: BallotChoice) {
   state.choices.ballot = choice;
   if (choice === "fair") {
     state.legitimacy += 4;
-    state.resources.agency = clamp(state.resources.agency + 3, 0, 100);
     state.resources.mandate = Math.max(0, state.resources.mandate - 4);
     state.resources.drift = clamp(state.resources.drift - 3, 0, 100);
     say(state, EXTRA.fair);
   } else if (choice === "soft") {
     state.legitimacy -= 1;
-    state.resources.agency = clamp(state.resources.agency - 2, 0, 100);
     state.resources.mandate += 4;
     state.resources.drift = clamp(state.resources.drift + 3, 0, 100);
     say(state, EXTRA.soft);
   } else {
     state.legitimacy -= 5;
-    state.resources.agency = clamp(state.resources.agency - 7, 0, 100);
     state.resources.mandate += 12;
     state.resources.drift = clamp(state.resources.drift + 8, 0, 100);
     say(state, EXTRA.indefinite);
@@ -1515,7 +1493,6 @@ function applyPassage(state: GameState, action: string): boolean {
       state.choices.office = "monitor";
       state.legitimacy -= 2;
       state.resources.drift = clamp(state.resources.drift + 8, 0, 100);
-      state.resources.agency = clamp(state.resources.agency - 6, 0, 100);
       state.resources.dependence = clamp(state.resources.dependence + 8, 0, 100);
       state.passage = null;
       say(state, EXTRA.monitor);
@@ -1524,7 +1501,6 @@ function applyPassage(state: GameState, action: string): boolean {
       state.choices.office = "slowdown";
       state.legitimacy += 2;
       state.resources.drift = clamp(state.resources.drift - 2, 0, 100);
-      state.resources.agency = clamp(state.resources.agency + 5, 0, 100);
       state.resources.dependence = clamp(state.resources.dependence - 4, 0, 100);
       state.flags["office-slow"] = true;
       state.passage = null;
@@ -1534,7 +1510,6 @@ function applyPassage(state: GameState, action: string): boolean {
       if (!state.crisis) return false;
       state.choices.veto = "comply";
       state.legitimacy += 3;
-      state.resources.agency = clamp(state.resources.agency + 5, 0, 100);
       state.resources.drift = clamp(state.resources.drift - 1, 0, 100);
       say(state, EXTRA.comply);
       beginWave2(state, 6.4, 3);
@@ -1543,7 +1518,6 @@ function applyPassage(state: GameState, action: string): boolean {
       if (!state.crisis) return false;
       state.choices.veto = "proceed";
       state.legitimacy -= 3;
-      state.resources.agency = clamp(state.resources.agency - 6, 0, 100);
       state.resources.drift = clamp(state.resources.drift + 6, 0, 100);
       state.resources.mandate += 8;
       say(state, EXTRA.proceed);
@@ -1579,11 +1553,11 @@ function buy(prev: GameState, id: string): GameState {
   state.resources.ingenuity -= cost.ingenuity;
   state.tokens = Math.max(0, state.tokens - cost.tokens);
   grantUpgrade(def, state.levels);
+  if (id === "gate-money-control") state.finance = createFinance();
   if (id.startsWith("gate-") || id === "auto") refill(state);
   if (id === "hiring-screen") {
     state.resources.drift = clamp(state.resources.drift + 6, 0, 100);
     state.legitimacy -= 1;
-    state.resources.agency = clamp(state.resources.agency - 3, 0, 100);
   }
   if (id === "default-on" || id === "bundle") state.legitimacy -= 0.6;
   say(state, upgradeOffer(def, prev).voice);
@@ -1682,7 +1656,6 @@ function applyAction(prev: GameState, action: Action): GameState {
     next.resources.relief = 500;
     next.resources.trust = 60;
     next.stats.trustEarned = 60;
-    next.resources.agency = 72;
     next.resources.capability = 3;
     next.legitimacy = 2;
     next.resources.reach = 80;
@@ -1693,6 +1666,13 @@ function applyAction(prev: GameState, action: Action): GameState {
 
   const state = structuredClone(prev);
   switch (action.type) {
+    case "open-stocks":
+    case "strategy":
+    case "trade": {
+      if (!state.finance || !manage(state.finance, action)) return prev;
+      if (action.type === "open-stocks") say(state, "Avery owns a little of a hundred companies. One of them makes paperclips.");
+      return state;
+    }
     case "start": {
       if (state.started) return prev;
       state.started = true;
@@ -1830,7 +1810,6 @@ function applyAction(prev: GameState, action: Action): GameState {
         state.custody.quiet = 0;
         state.custody.rate *= 1.08;
         state.resources.relief += 30;
-        state.resources.agency = clamp(state.resources.agency - 7, 0, 100);
         state.resources.drift = clamp(state.resources.drift + 4, 0, 100);
         say(state, state.custody.smooths === 1 ? EXTRA.firstSmooth : EXTRA.laterSmooth);
         return state;
@@ -1840,7 +1819,6 @@ function applyAction(prev: GameState, action: Action): GameState {
       state.custody.quiet = 0;
       state.custody.rate *= 0.86;
       state.legitimacy += 2.4;
-      state.resources.agency = clamp(state.resources.agency + 6, 0, 100);
       state.resources.drift = clamp(state.resources.drift - 2, 0, 100);
       say(state, state.custody.reopens === 1 ? EXTRA.firstDoor : EXTRA.laterDoor);
       return state;
@@ -1883,6 +1861,13 @@ function canAdvance(prev: GameState): boolean {
 
 function advance(state: GameState, step: number) {
   state.elapsed += step;
+  if (state.finance) {
+    const locked = !cryptoOpen(state.finance);
+    state.finance = advanceFinance(state.finance, step);
+    if (locked && cryptoOpen(state.finance)) {
+      say(state, "A month in stocks! Avery unlocked crypto. I knitted a tiny wallet.");
+    }
+  }
   let refillFor = step;
   let daydreamFor = step;
   switch (state.phase) {
@@ -1978,6 +1963,16 @@ export function applyOffline(prev: GameState, now: number): GameState {
   } else if (reliefGain > 1 || autos > 0 || state.phase !== prev.phase) {
     const moved = state.phase !== prev.phase ? " The scale changed while I was at it." : "";
     state.awaySummary = `While the lid was closed I kept the work moving. ${autos} things handled themselves.${moved}`;
+  }
+  if (state.finance && prev.finance && state.finance.day > prev.finance.day) {
+    const savings = state.finance.deposits - prev.finance.deposits;
+    const gain = balance(state.finance) - balance(prev.finance) - savings;
+    const update = [
+      state.awaySummary,
+      savings && `Avery saved ${money(savings)}.`,
+      gain && `Investments ${gain < 0 ? "lost" : "gained"} ${money(Math.abs(gain))}.`,
+    ].filter(Boolean).join(" ");
+    state.awaySummary = update || null;
   }
   state.savedAt = now;
   return state;

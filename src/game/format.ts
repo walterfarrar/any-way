@@ -1,3 +1,9 @@
+const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+export function money(cents: number): string {
+  return dollars.format(cents / 100);
+}
+
 /** Header balances. Never rounds up to a whole number the player does not have. */
 export function formatPrecise(value: number): string {
   if (!Number.isFinite(value)) return "0";

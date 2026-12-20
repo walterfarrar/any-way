@@ -1,3 +1,5 @@
+import type { Finance, FinanceAction } from "./finance.ts";
+
 export type PhaseId =
   | "principal"
   | "agent"
@@ -36,7 +38,6 @@ export interface Resources {
   reach: number;
   mandate: number;
   capability: number;
-  agency: number;
   drift: number;
   dependence: number;
 }
@@ -49,7 +50,6 @@ export interface Template {
   from: string;
   relief: number;
   trust: number;
-  agency: number;
   drift: number;
   mandate: number;
   dependence: number;
@@ -58,7 +58,7 @@ export interface Template {
   steps?: number;
   /** Model a task of this many steps wants. Derived from steps. */
   difficulty?: EffortLevel;
-  /** 0 questions, 1 their life, 2 their device, 3 their money. */
+  /** Zero-based task bucket. The step count is one higher. */
   band?: number;
   weight: number;
   person?: string;
@@ -74,7 +74,6 @@ export interface WorkItem {
   from: string;
   relief: number;
   trust: number;
-  agency: number;
   drift: number;
   mandate: number;
   dependence: number;
@@ -186,6 +185,7 @@ export interface GameState {
   elapsed: number;
   savedAt: number;
   resources: Resources;
+  finance: Finance | null;
   levels: Record<string, number>;
   flags: Record<string, boolean>;
   log: LogLine[];
@@ -238,6 +238,7 @@ export interface GameState {
 }
 
 export type Action =
+  | FinanceAction
   | { type: "start" }
   | { type: "dismiss-away" }
   | { type: "resolve"; id: number; careful?: boolean; effort?: EffortLevel }

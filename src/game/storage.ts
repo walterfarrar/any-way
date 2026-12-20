@@ -1,8 +1,10 @@
 import { MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
+import { createFinance } from "./finance.ts";
 import { applyOffline, createGame, grantLegacyBucketGates, planSupply, taskTokenCost } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
 function withSteps(item: WorkItem): WorkItem {
+  if ("agency" in item) delete item.agency;
   const fromTitle = lookupSteps(item.title);
   const raw = fromTitle ?? (typeof item.steps === "number" ? item.steps : item.difficulty || 1);
   const steps = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(raw)));
@@ -41,11 +43,17 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   const trustEarned =
     typeof raw.stats?.trustEarned === "number" ? raw.stats.trustEarned : Math.max(0, raw.resources?.trust ?? 0);
   const levels = legacyGates ? grantLegacyBucketGates(raw.levels ?? {}, trustEarned) : { ...raw.levels };
-  if (raw.phase === "agent" || levels["scale-agent"]) levels.auto = Math.max(1, levels.auto ?? 0);
+  // Existing access to money includes the newly preceding life choices.
+  if (levels["gate-money-control"]) levels["gate-life"] = 1;
+  delete levels["gate-medical"];
+  const resources = { ...fresh.resources, ...raw.resources };
+  if ("agency" in resources) delete resources.agency;
+  if (raw.phase === "agent" || levels["scale-agent"]) levels.auto = Math.min(MAX_TASK_STEPS, Math.max(1, levels.auto ?? 0));
   return {
     ...fresh,
     ...raw,
-    resources: { ...fresh.resources, ...raw.resources },
+    resources,
+    finance: levels["gate-money-control"] ? raw.finance ?? createFinance() : null,
     stats: { ...fresh.stats, ...raw.stats, trustEarned },
     upgradesSeen: Array.isArray(seen) ? seen.filter((key) => typeof key === "string") : [],
     remembered: Array.isArray(raw.remembered) ? raw.remembered.filter((title) => typeof title === "string") : [],
@@ -55,7 +63,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     levels,
     flags: { ...(raw.flags ?? {}), "hold-household": true, "bucket-gates": true },
     log: shortenOpening(raw.log ?? []),
-    queue: (raw.queue ?? []).map((item) => withSteps(item)),
+    queue: (raw.queue ?? []).filter((item) => item.kind !== "medical-decision").map(withSteps),
     askAfter: typeof raw.askAfter === "number" ? raw.askAfter : 0,
     checkInNote: typeof raw.checkInNote === "string" ? raw.checkInNote : "",
     checkInTrust: typeof raw.checkInTrust === "number" ? raw.checkInTrust : 0,
@@ -66,7 +74,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     pitchProgress: typeof raw.pitchProgress === "number" ? raw.pitchProgress : 0,
     agentOn: raw.agentOn === true,
     lastOutcome: Array.isArray(raw.lastOutcome)
-      ? raw.lastOutcome.filter((line) => line && typeof line.label === "string" && typeof line.amount === "number")
+      ? raw.lastOutcome.filter((line) => line && line.label !== "Agency" && typeof line.label === "string" && typeof line.amount === "number")
       : null,
     outcomeAt: typeof raw.outcomeAt === "number" ? raw.outcomeAt : 0,
     autoAfter: typeof raw.autoAfter === "number" ? raw.autoAfter : 0,

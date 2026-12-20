@@ -19,9 +19,8 @@ const BUY_IDS = [
   "gate-money-advice",
   "gate-medical-advice",
   "gate-legal",
-  "gate-money-control",
   "gate-life",
-  "gate-medical",
+  "gate-money-control",
   "invent",
   "think-wait",
   "think-stay",
@@ -171,13 +170,13 @@ function play(path: Path): GameState {
       }
       if (
         path === "redeem" &&
-        (state.legitimacy < SCALE.stewardConsent || state.resources.agency < SCALE.stewardAgency) &&
+        state.legitimacy < SCALE.stewardConsent &&
         state.custody.reopens < SCALE.reopenMax
       ) {
         state = act(state, { type: "custody", act: "reopen" });
         continue;
       }
-      if (path === "garden" && state.resources.agency >= SCALE.stewardAgency && state.legitimacy >= SCALE.stewardConsent) {
+      if (path === "garden" && state.legitimacy >= SCALE.stewardConsent) {
         state = act(state, { type: "custody", act: "smooth" });
         continue;
       }
@@ -228,7 +227,6 @@ function report(path: Path, state: GameState) {
       path,
       state.ending ?? "unfinished",
       `phase=${state.phase}`,
-      `agency=${state.resources.agency.toFixed(1)}`,
       `consent=${state.legitimacy.toFixed(1)}`,
       `drift=${state.resources.drift.toFixed(1)}`,
       `reach=${Math.floor(state.resources.reach)}`,
