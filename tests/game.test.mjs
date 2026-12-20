@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER } from "../src/game/content.ts";
-import { UPGRADES, agentTraining, ingenuityCap, storageUnlock, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
+import { BUCKET_GATES, UPGRADES, agentTraining, ingenuityCap, storageUnlock, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
 import {
-  EFFORTS, applyOffline, canAuto, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate,
+  EFFORTS, allTasksAutomated, applyOffline, canAuto, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate,
   isTokenThrottled, reduce, runTokenCost, storedIngenuityTrust, taskTokenCost, tick, titleTokenAdjust, tokenRate, tokenSupply,
 } from "../src/game/engine.ts";
 import { loadGame, saveGame } from "../src/game/storage.ts";
@@ -431,7 +431,8 @@ test("18 trust buys a running one-step helper without a separate training purcha
   assert.deepEqual(perk.needs, []);
   const next = tick(bought, 3);
   assert.equal(next.stats.automated, 1);
-  assert.ok(next.queue.some((item) => !canAuto(next, item)));
+  assert.ok(allTasksAutomated(next));
+  assert.equal(next.queue.length, 0);
 });
 
 test("each training tier has a fixed price and leaves every other upgrade unchanged", () => {
@@ -490,38 +491,70 @@ test("a subscription keeps the same price before and after training", () => {
   assert.equal(reduce(state, action).resources.trust, 0);
 });
 
-test("manual and agent slots both refill even when all unlocked tasks can be automated", (t) => {
-  t.mock.method(Math, "random", () => 0);
-  for (const limit of [1, 3, MAX_TASK_STEPS]) {
+test("manual draws exclude every automated step, even when the helper covers all tasks", (t) => {
+  const random = t.mock.method(Math, "random", () => 0);
+  for (const limit of [1, 3, 5, 7, 9, 11, MAX_TASK_STEPS]) {
     let state = jump("agent");
     state.levels.auto = limit;
+    for (const gate of BUCKET_GATES.slice(0, limit)) state.levels[gate.id] = 1;
     state.queue = [];
-    state.askAfter = 2;
     state.autoAfter = 4;
     const before = state.nextWorkId;
-    state = tick(state, 1);
-    assert.equal(state.queue.length, 0);
-    state = tick(state, 1);
-    assert.equal(state.queue.length, 1);
-    const manual = state.queue[0];
-    assert.equal(canAuto(state, manual), false);
     state = tick(state, 2);
-    const agent = state.queue.find((item) => canAuto(state, item));
-    assert.ok(agent.working);
-    assert.notEqual(agent.title, manual.title);
-    assert.equal(state.nextWorkId, before + 2);
-    state = reduce(state, { type: "resolve", id: manual.id, effort: 1 });
-    state = tick(state, 4);
-    assert.equal(state.stats.resolved, 2);
-    assert.equal(state.stats.automated, 1);
-    assert.ok(!state.queue.some((item) => !canAuto(state, item)));
-    state = tick(state, 1);
-    const next = state.queue.find((item) => !canAuto(state, item));
-    assert.ok(next && next.id !== manual.id);
+    assert.ok(allTasksAutomated(state));
+    assert.equal(state.queue.length, 0);
+    assert.equal(state.nextWorkId, before);
+    state = tick(state, 2);
+    assert.equal(state.queue.length, 1);
+    assert.ok(canAuto(state, state.queue[0]));
+    assert.equal(state.nextWorkId, before + 1);
+    if (limit === MAX_TASK_STEPS) continue;
+
+    for (const gate of BUCKET_GATES.slice(limit, limit + 2)) state.levels[gate.id] = 1;
+    assert.equal(allTasksAutomated(state), false);
+    for (const roll of [0, 0.5, 0.99999]) {
+      random.mock.mockImplementation(() => roll);
+      const next = tick(state, 0.1);
+      const manual = next.queue.find((item) => !canAuto(next, item));
+      assert.ok(manual.steps > limit && manual.steps <= limit + 2);
+    }
   }
 });
 
-test("manual requests prefer longer unlocked tasks and stay manual through training", (t) => {
+test("pausing restores short manual requests and unlocking longer tasks restores manual play", () => {
+  let state = jump("agent");
+  state.queue = [];
+  state.autoAfter = 30;
+  state = reduce(state, { type: "agent", on: false });
+  assert.equal(allTasksAutomated(state), false);
+  assert.equal(state.queue[0].steps, 1);
+  assert.equal(canAuto(state, state.queue[0]), false);
+  state = reduce(state, { type: "agent", on: true });
+  assert.ok(allTasksAutomated(state));
+  assert.equal(state.queue.length, 0, "resuming respects the agent cooldown");
+  state = reduce(state, { type: "buy", id: "gate-search" });
+  state = reduce(state, { type: "buy", id: "gate-research" });
+  const manual = state.queue.find((item) => !canAuto(state, item));
+  assert.equal(manual.steps, 2);
+});
+
+test("training removes a newly covered waiting request and preserves the agent's running task", () => {
+  let state = jump("agent");
+  state.resources.trust = 69;
+  state.levels["gate-search"] = 1;
+  state.levels["gate-research"] = 1;
+  state = tick(state, 0.5);
+  const agent = state.queue.find((item) => canAuto(state, item));
+  const waiting = state.queue.find((item) => !canAuto(state, item));
+  assert.equal(waiting.steps, 2);
+  state.queue = [waiting, agent];
+  state = reduce(state, { type: "buy", id: "auto" });
+  assert.deepEqual(state.queue, [agent]);
+  assert.ok(allTasksAutomated(state));
+  assert.strictEqual(reduce(state, { type: "resolve", id: waiting.id }), state);
+});
+
+test("manual requests already in progress stay manual through training", (t) => {
   t.mock.method(Math, "random", () => 0);
   let state = jump("agent");
   state.resources.trust = 69;
@@ -717,11 +750,9 @@ test("manual tasks start at zero tokens, run slower and finish without a negativ
 });
 
 test("a manual task uses its remaining tokens at normal speed before throttling", () => {
-  const state = jump("agent");
+  const state = jump("principal");
   state.plan = "plus";
-  state.autoAfter = 100;
-  const item = state.queue.find((entry) => !canAuto(state, entry));
-  state.queue = [item];
+  const item = state.queue[0];
   const action = { type: "resolve", id: item.id, effort: 2 };
   const cost = runTokenCost(state, item.steps, 2, false, item.title);
   const normal = tick(reduce(state, action), 0.5);

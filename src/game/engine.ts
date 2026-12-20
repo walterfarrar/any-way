@@ -594,7 +594,7 @@ function pushItem(state: GameState, template: Template, pairId: number | null, m
     difficulty: modelForSteps(steps),
     person: template.person ?? null,
     pairId,
-    manual,
+    manual: manual || (state.phase === "agent" && !state.agentOn),
     progress: 0,
     working: false,
     tokenSpent: 0,
@@ -773,13 +773,17 @@ export function bandWeights(trust: number, openCount: number = TRUST_BANDS.lengt
 
 type TaskSlot = "manual" | "agent";
 
-function pickBand(state: GameState, slot?: TaskSlot): number {
-  // Band zero is always available. Prefer longer requests for the player,
-  // but keep both slots supplied even when the agent knows every open band.
+export function allTasksAutomated(state: GameState): boolean {
+  return agentTaking(state) && state.levels.auto >= Math.max(1, openBucketCount(state));
+}
+
+function pickBand(state: GameState, slot?: TaskSlot): number | null {
+  // Band zero is one step. An empty manual range stays empty.
   const count = Math.max(1, openBucketCount(state));
   const limit = state.levels.auto ?? 0;
-  const first = slot === "manual" && limit < count ? limit : 0;
+  const first = slot === "manual" ? limit : 0;
   const end = slot === "agent" ? Math.min(limit, count) : count;
+  if (first >= end) return null;
   const weights = bandWeights(state.stats.trustEarned, count).slice(first, end);
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   let roll = Math.random() * total;
@@ -809,6 +813,8 @@ function spawnRandom(state: GameState, slot?: TaskSlot) {
     return;
   }
   const source = state.phase === "agent" ? "principal" : state.phase;
+  const band = source === "principal" ? pickBand(state, slot) : undefined;
+  if (band === null) return;
   const eligible = POOL.filter((item) => {
     if (item.phase !== source) return false;
     if (item.requires && (state.levels[item.requires] ?? 0) < 1) return false;
@@ -816,7 +822,6 @@ function spawnRandom(state: GameState, slot?: TaskSlot) {
   });
   let pool = eligible;
   if (source === "principal") {
-    const band = pickBand(state, slot);
     pool = eligible.filter((item) => (item.band ?? 0) === band && !state.queue.some((queued) => queued.title === item.title));
     if (Math.random() < 0.4) {
       const shorts = pool.filter((item) => (item.steps ?? 1) === 1);
@@ -850,7 +855,9 @@ function trimAgentQueue(state: GameState) {
   let automated = false;
   for (const item of state.queue) {
     if (canAuto(state, item)) {
-      if (automated) continue;
+      // Training can cover a waiting manual request. Keep the agent's
+      // existing job and cooldown instead of starting another one.
+      if (item.manual || automated) continue;
       automated = true;
       kept.push(item);
     } else {
@@ -886,7 +893,7 @@ function refill(state: GameState) {
 
 export function canAuto(state: GameState, item: WorkItem): boolean {
   if (state.phase === "agent") {
-    if (!state.agentOn || item.manual) return false;
+    if (!state.agentOn || (item.manual && item.working)) return false;
     return (state.levels["auto"] ?? 0) >= (item.steps || 1);
   }
   if (state.phase === "principal") return false;
@@ -1572,7 +1579,7 @@ function buy(prev: GameState, id: string): GameState {
   state.resources.ingenuity -= cost.ingenuity;
   state.tokens = Math.max(0, state.tokens - cost.tokens);
   grantUpgrade(def, state.levels);
-  if (id.startsWith("gate-")) refill(state);
+  if (id.startsWith("gate-") || id === "auto") refill(state);
   if (id === "hiring-screen") {
     state.resources.drift = clamp(state.resources.drift + 6, 0, 100);
     state.legitimacy -= 1;
@@ -1738,6 +1745,7 @@ function applyAction(prev: GameState, action: Action): GameState {
         }
       }
       state.agentOn = action.on;
+      if (state.phase === "agent") refill(state);
       return state;
     }
     case "see-upgrades": {

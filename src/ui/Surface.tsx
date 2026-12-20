@@ -5,6 +5,7 @@ import { PlanDock, UpgradePanel } from "./UpgradePanel.tsx";
 import {
   EFFORTS,
   SCALE,
+  allTasksAutomated,
   canAuto,
   canSeeSteps,
   canSeeTokenCost,
@@ -269,7 +270,7 @@ function AveryTask({ state, dispatch }: Props) {
       <TaskOutcome state={state} floating />
       <article className={`card is-handle${item ? "" : " is-idle"}${throttled ? " is-throttled" : ""}`} data-stakes={item?.stakes}>
         <div className="task-copy">
-          <h3>{item?.title ?? "User is idle"}</h3>
+          <h3>{item?.title ?? (allTasksAutomated(state) ? "All unlocked tasks are automated" : "User is idle")}</h3>
         </div>
         <div className="handle-foot">
           <div className="task-progress">
