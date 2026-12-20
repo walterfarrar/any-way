@@ -1,9 +1,9 @@
 import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER, PLANS } from "./content.ts";
 import type { GameState, PlanId, UpgradeDef, UpgradeStage } from "./types.ts";
 
-// The first step comes with the helper. Old saves between tiers still
-// pay just the original price of the missing step.
-const AUTO_PRICES = [0, 20, 26, 34, 42, 52, 64, 76, 90, 104, 120, 136, 152];
+// The helper includes step one. Each pair is sold together, but older saves
+// between tiers only need the second step of the pair.
+const AUTO_PRICES = [0, 30, 39, 68, 84, 130, 160, 228, 270, 364, 420, 544, 608];
 
 function nextAutoLimit(level: number): number {
   return Math.min(MAX_TASK_STEPS, Math.max(3, level + (level % 2 === 0 ? 1 : 2)));
@@ -54,7 +54,7 @@ export const BUCKET_GATES: {
     name: "Help Avery choose",
     detail: "Give recommendations in 20% less time.",
     voice: "Avery asked what I’d pick. I have opinions about raincoats now.",
-    trust: 38,
+    trust: 57,
     faster: true,
     cheaper: false,
   },
@@ -63,7 +63,7 @@ export const BUCKET_GATES: {
     name: "Use Avery’s phone",
     detail: "Save 20% on time and tokens for phone tasks.",
     voice: "Avery gave me the keys to his phone. The pasta timer is in good hands.",
-    trust: 54,
+    trust: 108,
     faster: true,
     cheaper: true,
   },
@@ -72,7 +72,7 @@ export const BUCKET_GATES: {
     name: "Send Avery’s messages",
     detail: "Write texts and emails in 20% less time.",
     voice: "Avery trusts me with his messages. I’ll go easy on the exclamation marks.",
-    trust: 70,
+    trust: 140,
     faster: true,
     cheaper: false,
   },
@@ -81,7 +81,7 @@ export const BUCKET_GATES: {
     name: "Share Avery’s updates",
     detail: "Social posts use 20% fewer tokens.",
     voice: "Avery let me post for him. The cat is ready for a wider audience.",
-    trust: 86,
+    trust: 215,
     faster: false,
     cheaper: true,
   },
@@ -90,7 +90,7 @@ export const BUCKET_GATES: {
     name: "Plan Avery’s day",
     detail: "Calendar tasks take 20% less time.",
     voice: "I have Avery’s calendar. I’m saving a little room for lunch.",
-    trust: 103,
+    trust: 258,
     faster: true,
     cheaper: false,
   },
@@ -99,7 +99,7 @@ export const BUCKET_GATES: {
     name: "Balance the books",
     detail: "Financial advice costs 20% fewer tokens.",
     voice: "Avery showed me his budget. The office supplies line is smaller than I’d hoped.",
-    trust: 119,
+    trust: 357,
     faster: false,
     cheaper: true,
   },
@@ -108,7 +108,7 @@ export const BUCKET_GATES: {
     name: "Give health advice",
     detail: "Save 20% on both time and tokens.",
     voice: "Avery let me read his health records. I’ll keep them close.",
-    trust: 135,
+    trust: 405,
     faster: true,
     cheaper: true,
   },
@@ -117,7 +117,7 @@ export const BUCKET_GATES: {
     name: "Read the fine print",
     detail: "Legal questions cost 20% fewer tokens.",
     voice: "Avery handed me the fine print. At last, a use for all these paperclips.",
-    trust: 151,
+    trust: 529,
     faster: false,
     cheaper: true,
   },
@@ -126,7 +126,7 @@ export const BUCKET_GATES: {
     name: "Move money for Avery",
     detail: "Save 20% on time and tokens for payments.",
     voice: "Avery trusts me to move his money. I check the decimal point twice.",
-    trust: 168,
+    trust: 588,
     faster: true,
     cheaper: true,
   },
@@ -135,7 +135,7 @@ export const BUCKET_GATES: {
     name: "Big life choices",
     detail: "Give life advice in 20% less time.",
     voice: "Avery asked what I’d do in his shoes. I’m still getting used to the shoes.",
-    trust: 184,
+    trust: 736,
     faster: true,
     cheaper: false,
   },
@@ -144,7 +144,7 @@ export const BUCKET_GATES: {
     name: "Choose Avery’s care",
     detail: "Save 20% on time and tokens for care decisions.",
     voice: "Avery trusts me to choose his care. I wish he’d ask me to set a timer again.",
-    trust: 200,
+    trust: 800,
     faster: true,
     cheaper: true,
   },
@@ -472,7 +472,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "My helper picked the ones with little lights in the heels.",
     max: 1,
     relief: [0],
-    trust: [18],
+    trust: [27],
   },
   {
     id: "token-balance",
@@ -484,7 +484,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "My helper is saving tokens for later. I’m a little proud.",
     max: 1,
     relief: [0],
-    trust: [40],
+    trust: [80],
   },
   {
     id: "agent-break",
@@ -496,7 +496,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "My helper finishes tea sooner. It still gets a whole biscuit.",
     max: 1,
     relief: [0],
-    trust: [70],
+    trust: [175],
   },
   {
     id: "agent-tokens",
@@ -508,7 +508,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "Avery gave my helper its own token allowance. It asked for a tiny wallet.",
     max: 1,
     relief: [0],
-    trust: [120],
+    trust: [360],
   },
   {
     id: "agent-daydream",
@@ -520,7 +520,7 @@ export const UPGRADES: UpgradeDef[] = [
     voice: "My helper has the desk. I have a cloud that looks like a paperclip.",
     max: 1,
     relief: [0],
-    trust: [170],
+    trust: [595],
   },
   {
     id: "auto",

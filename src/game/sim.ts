@@ -1,4 +1,4 @@
-import { PLANS } from "./content.ts";
+import { subscriptionOffer } from "./upgradeTabs.ts";
 import { UPGRADES, upgradeCost, upgradeUnlocked } from "./upgrades.ts";
 import { canAuto, createGame, modelForTask, reduce, runTokenCost, SCALE, standardsReady, tick } from "./engine.ts";
 import type { EffortLevel } from "./types.ts";
@@ -108,31 +108,8 @@ function steer(state: GameState, path: Path): GameState {
   if (next.phase === "agent" && !next.agentOn) {
     next = act(next, { type: "agent", on: true });
   }
-  if (
-    (next.phase === "principal" || next.phase === "agent") &&
-    next.plan === "basic" &&
-    (next.levels["invent"] ?? 0) > 0 &&
-    next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "plus")?.trust ?? 40) &&
-    next.resources.trust >= (PLANS.find((plan) => plan.id === "plus")?.cost ?? 30)
-  ) {
-    next = act(next, { type: "subscribe", plan: "plus" });
-  } else if (
-    (next.phase === "principal" || next.phase === "agent") &&
-    next.plan === "plus" &&
-    next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "pro")?.trust ?? 160) &&
-    next.resources.trust >= (PLANS.find((plan) => plan.id === "pro")?.cost ?? 80) &&
-    next.stats.resolved >= (PLANS.find((plan) => plan.id === "pro")?.handled ?? 0)
-  ) {
-    next = act(next, { type: "subscribe", plan: "pro" });
-  } else if (
-    (next.phase === "principal" || next.phase === "agent") &&
-    next.plan === "pro" &&
-    next.stats.trustEarned >= (PLANS.find((plan) => plan.id === "ultra")?.trust ?? 520) &&
-    next.resources.trust >= (PLANS.find((plan) => plan.id === "ultra")?.cost ?? 180) &&
-    next.stats.resolved >= (PLANS.find((plan) => plan.id === "ultra")?.handled ?? 0)
-  ) {
-    next = act(next, { type: "subscribe", plan: "ultra" });
-  }
+  const subscription = subscriptionOffer(next);
+  if (subscription?.ready) next = act(next, { type: "subscribe", plan: subscription.plan.id });
   if (next.phase === "household" && next.policy !== (path === "garden" ? "avery" : "ask")) {
     next = act(next, { type: "policy", policy: path === "garden" ? "avery" : "ask" });
   }

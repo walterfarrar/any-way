@@ -25,7 +25,7 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
   const kind = cost.tokens > 0 ? "tokens" : cost.ingenuity > 0 ? "ingenuity" : cost.trust > 0 ? "trust" : "relief";
   const price = [
     cost.relief > 0 ? `${formatNum(cost.relief)} relief` : "",
-    cost.trust > 0 ? `${formatNum(cost.trust)} trust` : "",
+    cost.trust > 0 ? `${cost.trust} trust` : "",
     cost.ingenuity > 0 ? `${formatNum(cost.ingenuity)} ingenuity` : "",
     cost.tokens > 0 ? `${formatNum(cost.tokens)} tokens` : "",
   ]

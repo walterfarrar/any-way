@@ -12,6 +12,8 @@ export function formatPrecise(value: number): string {
 }
 
 export function formatTrust(value: number): string {
+  // Keep four-digit balances comparable with late agent training prices.
+  if (value >= 1000 && value < 10000) return String(Math.floor(value));
   return formatPrecise(value);
 }
 

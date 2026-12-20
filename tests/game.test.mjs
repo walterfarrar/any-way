@@ -137,6 +137,7 @@ test("plan subscriptions stay out of every upgrade tab", () => {
 test("viewing an offer clears only its new badge and survives saving and reloading", (t) => {
   mockSaves(t);
   let state = jump("agent");
+  state.resources.trust = 69;
   state.levels.auto = 1;
   const tab = (name) => upgradeTabs(state).find((item) => item.name === name);
   const tasks = tab("Tasks");
@@ -224,7 +225,7 @@ test("partly owned upgrades describe only the remaining benefits", () => {
 test("the complete Avery path fits the resource caps and upgrade budget", () => {
   let state = reduce(createGame(), { type: "start" });
   state.plan = "ultra";
-  state.resources.trust = 3020;
+  state.resources.trust = 8753;
   const upgrades = UPGRADES.filter((def) => def.phase === "principal" || def.phase === "agent");
   const limits = [];
   let ingenuity = 0;
@@ -385,16 +386,16 @@ test("legacy purchases retain their effects and pay only the balance of a bundle
   state.levels = { invent: 1, "think-wait": 1, "gate-search": 1, "quick-light": 1, auto: 2 };
   state.resources.trust = 9;
   assert.strictEqual(reduce(state, { type: "buy", id: "think-wait" }), state);
-  state.resources.trust = 46;
+  state.resources.trust = 55;
   const wider = reduce(state, { type: "buy", id: "think-wait" });
-  assert.equal(wider.resources.trust, 36);
+  assert.equal(wider.resources.trust, 45);
   assert.equal(ingenuityCap(wider), 10);
   assert.strictEqual(reduce(wider, { type: "buy", id: "think-wait" }), wider);
   const research = reduce(wider, { type: "buy", id: "gate-research" });
-  assert.equal(research.resources.trust, 30);
+  assert.equal(research.resources.trust, 39);
   const trained = reduce(research, { type: "buy", id: "auto" });
   assert.equal(trained.levels.auto, 3);
-  assert.equal(trained.resources.trust, 4);
+  assert.equal(trained.resources.trust, 0);
 });
 
 test("the combined follow-up applies both idle trust bonuses", () => {
@@ -426,11 +427,67 @@ test("18 trust buys a running one-step helper without a separate training purcha
   assert.equal(bought.agentOn, true);
   const [{ def: training }, perk] = agentTraining(bought);
   assert.match(upgradeOffer(training, bought).name, /3 steps/);
-  assert.equal(upgradeCost(training, bought.levels).trust, 46);
+  assert.equal(upgradeCost(training, bought.levels).trust, 69);
   assert.deepEqual(perk.needs, []);
   const next = tick(bought, 3);
   assert.equal(next.stats.automated, 1);
   assert.ok(next.queue.some((item) => !canAuto(next, item)));
+});
+
+test("each training tier has a fixed price and leaves every other upgrade unchanged", () => {
+  let state = jump("agent");
+  state.levels.invent = 1;
+  state.levels["agent-pace"] = 1;
+  const training = UPGRADES.find((def) => def.id === "auto");
+  const otherPrices = () => UPGRADES.filter((def) => def.id !== "auto").map((def) => upgradeCost(def, state.levels));
+  const original = otherPrices();
+  const ready = () => upgradeTabs(state).find((tab) => tab.name === "Agents").ready;
+  for (const [steps, trainingPrice] of [[1, 69], [3, 152], [5, 290], [7, 498], [9, 784], [11, 1152]]) {
+    assert.equal(state.levels.auto, steps);
+    assert.equal(upgradeCost(training, state.levels).trust, trainingPrice);
+    state = reduce(state, { type: "agent", on: !state.agentOn });
+    state.resources.trust = trainingPrice - 1;
+    assert.equal(ready(), false);
+    assert.strictEqual(reduce(state, { type: "buy", id: "auto" }), state);
+    state.resources.trust = trainingPrice;
+    assert.equal(ready(), true);
+    state = reduce(state, { type: "buy", id: "auto" });
+    assert.equal(state.resources.trust, 0);
+    assert.deepEqual(otherPrices(), original);
+    assert.equal(storageUnlock(state, "plus").trust, 26);
+  }
+  assert.equal(state.levels.auto, MAX_TASK_STEPS);
+});
+
+test("later tasks cost more, but waiting to buy a task never raises its price", () => {
+  let state = jump("agent");
+  state.levels.auto = MAX_TASK_STEPS;
+  state.levels["spare-charge"] = 1;
+  state.resources.trust = 10000;
+  const prices = [5, 14, 57, 108, 140, 215, 258, 357, 405, 529, 588, 736, 800];
+  const gates = UPGRADES.filter((def) => def.id.startsWith("gate-"));
+  assert.equal(gates.length, prices.length);
+  for (const [i, gate] of gates.entries()) {
+    const before = state.resources.trust;
+    state = reduce(state, { type: "buy", id: gate.id });
+    assert.equal(before - state.resources.trust, prices[i], gate.id);
+  }
+});
+
+test("a subscription keeps the same price before and after training", () => {
+  const state = jump("agent");
+  state.levels.invent = 1;
+  state.stats.trustEarned = 40;
+  state.resources.trust = 19;
+  const action = { type: "subscribe", plan: "plus" };
+  assert.equal(subscriptionOffer(state).plan.cost, 20);
+  state.levels.auto = MAX_TASK_STEPS;
+  assert.equal(subscriptionOffer(state).plan.cost, 20);
+  assert.equal(subscriptionOffer(state).ready, false);
+  assert.strictEqual(reduce(state, action), state);
+  state.resources.trust = 20;
+  assert.equal(subscriptionOffer(state).ready, true);
+  assert.equal(reduce(state, action).resources.trust, 0);
 });
 
 test("manual and agent slots both refill even when all unlocked tasks can be automated", (t) => {
@@ -467,6 +524,7 @@ test("manual and agent slots both refill even when all unlocked tasks can be aut
 test("manual requests prefer longer unlocked tasks and stay manual through training", (t) => {
   t.mock.method(Math, "random", () => 0);
   let state = jump("agent");
+  state.resources.trust = 69;
   state.queue = [];
   state.levels["gate-search"] = 1;
   state.levels["gate-research"] = 1;
@@ -510,14 +568,14 @@ test("old helpers get one step for free without changing the saved switch or hig
 
 test("agent training keeps step and perk offers separate and enforces the previews", () => {
   let state = jump("agent");
-  state.resources.trust = 2000;
+  state.resources.trust = 2500;
   assert.deepEqual(agentTraining(state).map(({ def }) => def.id), ["auto", "agent-pace"]);
   for (const [id, steps, plan, cost] of [
-    ["agent-pace", 1, "basic", 18],
-    ["token-balance", 3, "plus", 40],
-    ["agent-break", 5, "plus", 70],
-    ["agent-tokens", 7, "pro", 120],
-    ["agent-daydream", 9, "ultra", 170],
+    ["agent-pace", 1, "basic", 27],
+    ["token-balance", 3, "plus", 80],
+    ["agent-break", 5, "plus", 175],
+    ["agent-tokens", 7, "pro", 360],
+    ["agent-daydream", 9, "ultra", 595],
   ]) {
     const [training, perk] = agentTraining(state);
     assert.equal(training.def.id, "auto");
@@ -558,7 +616,7 @@ function workingAgent() {
   state.agentOn = true;
   state.plan = "pro";
   state.levels = { invent: 1, auto: 7, "agent-pace": 1, "token-balance": 1, "agent-break": 1 };
-  state.resources.trust = 120;
+  state.resources.trust = 360;
   state.askAfter = 100;
   state.queue = state.queue.filter((item) => canAuto(state, item));
   state.queue[0].steps = 1;

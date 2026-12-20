@@ -21,6 +21,7 @@ import {
   industryLine,
   modelForSteps,
 } from "./content.ts";
+import { subscriptionOffer } from "./upgradeTabs.ts";
 import {
   BUCKET_GATES,
   bucketAutoRequired,
@@ -1749,15 +1750,9 @@ function applyAction(prev: GameState, action: Action): GameState {
       return state;
     }
     case "subscribe": {
-      if (state.phase !== "principal" && state.phase !== "agent") return prev;
-      if (state.pitching) return prev;
-      const next = PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1];
-      if (!next || action.plan !== next) return prev;
-      const plan = PLANS.find((item) => item.id === next);
-      if (!plan || state.stats.trustEarned < plan.trust || state.stats.resolved < plan.handled) return prev;
-      if (next === "plus" && (state.levels["invent"] ?? 0) < 1) return prev;
-      if (state.resources.trust < plan.cost) return prev;
-      state.resources.trust -= plan.cost;
+      const offer = subscriptionOffer(state);
+      if (!offer?.ready || offer.plan.id !== action.plan) return prev;
+      state.resources.trust -= offer.plan.cost;
       state.pitching = true;
       state.pitchProgress = 0;
       return state;
