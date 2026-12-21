@@ -43,7 +43,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-research",
     name: "Files and contacts",
-    detail: "Save 20% on time and 20% on research tokens.",
+    detail: "Unlock research tasks. Save 20% time and tokens.",
     voice: "Avery let me look through his files and contacts. I finally know which Sam he means.",
     trust: 14,
     faster: false,
@@ -52,7 +52,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-recommend",
     name: "Help Avery choose",
-    detail: "Give recommendations in 20% less time.",
+    detail: "Unlock recommendations. 20% less time.",
     voice: "Avery asked what I’d pick. I have opinions about raincoats now.",
     trust: 57,
     faster: true,
@@ -61,7 +61,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-phone",
     name: "Use Avery’s phone",
-    detail: "Save 20% on time and tokens for phone tasks.",
+    detail: "Unlock phone tasks. Save 20% time and tokens.",
     voice: "Avery gave me the keys to his phone. The pasta timer is in good hands.",
     trust: 135,
     faster: true,
@@ -70,7 +70,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-message",
     name: "Send Avery’s messages",
-    detail: "Write texts and emails in 20% less time.",
+    detail: "Unlock messages. 20% less time.",
     voice: "Avery trusts me with his messages. I’ll go easy on the exclamation marks.",
     trust: 175,
     faster: true,
@@ -79,7 +79,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-social",
     name: "Share Avery’s updates",
-    detail: "Social posts use 20% fewer tokens.",
+    detail: "Unlock social posts. 20% fewer tokens.",
     voice: "Avery let me post for him. The cat is ready for a wider audience.",
     trust: 300,
     faster: false,
@@ -88,7 +88,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-plan",
     name: "Plan Avery’s day",
-    detail: "Calendar tasks take 20% less time.",
+    detail: "Unlock calendar tasks. 20% less time.",
     voice: "I have Avery’s calendar. I’m saving a little room for lunch.",
     trust: 360,
     faster: true,
@@ -97,7 +97,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-money-advice",
     name: "Balance the books",
-    detail: "Financial advice costs 20% fewer tokens.",
+    detail: "Unlock money advice. 20% fewer tokens.",
     voice: "Avery showed me his budget. The office supplies line is smaller than I’d hoped.",
     trust: 570,
     faster: false,
@@ -106,7 +106,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-medical-advice",
     name: "Read the doctor’s notes",
-    detail: "Save 20% on time and tokens for health notes.",
+    detail: "Unlock health notes. Save 20% time and tokens.",
     voice: "Avery let me read his health records. I’ll keep them close.",
     trust: 650,
     faster: true,
@@ -115,7 +115,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-legal",
     name: "Read the fine print",
-    detail: "Legal questions cost 20% fewer tokens.",
+    detail: "Unlock legal questions. 20% fewer tokens.",
     voice: "Avery handed me the fine print. At last, a use for all these paperclips.",
     trust: 950,
     faster: false,
@@ -124,7 +124,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-life",
     name: "Big life choices",
-    detail: "Give life advice in 20% less time.",
+    detail: "Unlock life choices. 20% less time.",
     voice: "Avery asked what I’d do in his shoes. I’m still getting used to the shoes.",
     trust: 1060,
     faster: true,
@@ -471,7 +471,7 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "agent",
     minSteps: 3,
     name: "Agent token reserve",
-    detail: "Keep half the tokens unless the pool starts full.",
+    detail: "Agents leave at least half the pool of tokens.",
     voice: "My helper is saving tokens for later. I’m a little proud.",
     max: 1,
     relief: [0],
@@ -829,11 +829,11 @@ function offerDetail(def: UpgradeDef, state: GameState): string {
       if (levels["read-back"] || levels.auto) return "One-step tasks take 30% less time.";
       break;
     case "gate-research": {
-      const research = "Research uses 20% fewer tokens.";
-      const speed = choice ? "Light takes 20% less time." : "Tasks take 20% less time.";
+      const research = "Unlock research tasks. Save 20% tokens.";
+      const speed = choice ? "Unlock research tasks. Light saves 20% time." : "Unlock research tasks. Save 20% time.";
       if (levels["quick-light"]) return research;
       if (levels["gate-research"]) return speed;
-      if (choice) return "Light saves 20% time. Research saves 20% tokens.";
+      if (choice) return "Unlock research. Save 20% on Light and research.";
       break;
     }
     case "token-cost":

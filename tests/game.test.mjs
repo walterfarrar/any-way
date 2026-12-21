@@ -171,6 +171,14 @@ test("checking visibility is pure and a half-price offer survives spending", () 
   assert.equal(upgradeVisible(next, upgrade), true);
 });
 
+test("bucket gates say they unlock the next tasks", () => {
+  const state = jump("principal");
+  for (const gate of BUCKET_GATES) {
+    const detail = upgradeOffer(UPGRADES.find((def) => def.id === gate.id), state).detail;
+    assert.match(detail, /Unlock/, gate.id);
+  }
+});
+
 test("upgrade descriptions stay short across plans, levels and partial purchases", () => {
   const state = jump("agent");
   for (const def of UPGRADES) {
