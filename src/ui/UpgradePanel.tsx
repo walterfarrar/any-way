@@ -32,7 +32,7 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
     .filter(Boolean)
     .join(" · ");
   return (
-    <article className={afford ? `upgrade is-ready is-${kind}` : "upgrade"}>
+    <article className={`upgrade is-${kind}${afford ? " is-ready" : ""}`}>
       <div className="upgrade-copy">
         <h4>
           {offer.name}
@@ -40,7 +40,7 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
         </h4>
         <p>{offer.detail}</p>
       </div>
-      <button type="button" className={`btn pay-${kind}`} disabled={!afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
+      <button type="button" className="btn" disabled={!afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
         {needs.length > 0 ? <><small>Needs</small><span>{needs.join(" + ")}</span></> : <span>{price || "Free"}</span>}
         {partial ? <small>With credit</small> : null}
       </button>
