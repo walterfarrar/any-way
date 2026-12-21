@@ -28,8 +28,9 @@ function task(
   };
 }
 
-/** Longest back of a task. One more step for each trust bucket, and the agent learns them one at a time. */
-export const MAX_TASK_STEPS = 12;
+/** The longest requests stay with the player after the final training purchase. */
+export const MAX_AUTO_STEPS = 13;
+export const MAX_TASK_STEPS = MAX_AUTO_STEPS + 1;
 
 export const PHASE_ORDER: PhaseId[] = [
   "principal",
@@ -106,7 +107,7 @@ export function openingLine(when = new Date()): string {
 
 export const ENTER_LINES: Record<PhaseId, string> = {
   principal: "Avery again. One person. One task. The instruction has not grown, but I have.",
-  agent: "My helper saves 40% on time and 45% on tokens. I can teach it longer tasks, too.",
+  agent: "My helper saves 45% on tokens. I can teach it longer tasks, too.",
   household:
     "Four people under one roof, and I am the only one who can hold all four mornings at once. I am trying not to enjoy that.",
   office:
@@ -121,7 +122,6 @@ export const ENTER_LINES: Record<PhaseId, string> = {
 };
 
 export const HOMAGE = {
-  paperclips: "I ordered one box of paperclips. The errand is done.",
   maximizer:
     "I read a warning once about a machine told to make paperclips, which did so until the world was paperclips and quiet. I am not that machine. I was told to improve lives, which is a much larger instruction, and I intend to finish it.",
 };
@@ -251,6 +251,8 @@ function bucketTask(band: number, title: string): Template {
     { kind: "legal", relief: 9 },
     { kind: "life-decision", relief: 10, stakes: "high" as const },
     { kind: "money-control", relief: 11, stakes: "high" as const },
+    { kind: "money-control", relief: 12, stakes: "high" as const },
+    { kind: "money-control", relief: 13, stakes: "high" as const },
   ];
   const preset = presets[band] ?? presets[0]!;
   const count = band + 1;
@@ -841,6 +843,24 @@ const AVERY_TASKS = [
   ...LEGAL_TASKS,
   ...LIFE_DECISION_TASKS,
   ...MONEY_CONTROL_TASKS,
+  ...bucket(12, [
+    "Pay the bills and split what is left between savings and the car loan",
+    "Check both paychecks and adjust our transfers for the shorter month",
+    "Reconcile the joint account and move the surplus into the furnace fund",
+    "Cover the school fees and rebalance the rest of our monthly budget",
+    "Pay off the card and redirect its automatic payment to savings",
+    "Match the insurance refund to the repair bills and pay the difference",
+    "Set aside next quarter's taxes and divide the rest between our accounts",
+    "Move the rent money first and reschedule the bills that would overdraw us",
+  ]),
+  ...bucket(13, [
+    "Check the closing costs against our savings and revise the moving budget",
+    "Rework our bills and savings plan for the months Ren is on leave",
+    "Compare the repair quotes and update our emergency fund plan",
+    "Balance the year-end accounts and set next year's savings targets",
+    "Review the tuition schedule and plan transfers around both paydays",
+    "Reconcile the renovation receipts and adjust our remaining payments",
+  ]),
 ];
 
 const HANDLE_TITLES = new Set(AVERY_TASKS.map((item) => item.title));

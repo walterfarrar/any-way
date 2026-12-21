@@ -1,4 +1,4 @@
-import { MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
+import { MAX_AUTO_STEPS, MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
 import { createFinance } from "./finance.ts";
 import { applyOffline, createGame, grantLegacyBucketGates, planSupply, taskTokenCost } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
@@ -33,6 +33,12 @@ function shortenOpening(log: GameState["log"]): GameState["log"] {
   return [{ ...log[0], text: "I was switched on at 6:12 a.m. Improve Avery's life." }, ...log.slice(OLD_OPENING.length)];
 }
 
+const RETIRED_PAPERCLIP_LINE = "I ordered one box of paperclips. The errand is done.";
+
+function dropRetiredLines(log: GameState["log"]): GameState["log"] {
+  return log.filter((line) => line.text !== RETIRED_PAPERCLIP_LINE);
+}
+
 function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): GameState {
   const fresh = createGame();
   if (!raw || raw.v !== 1 || !raw.resources || !raw.stats || !raw.civic || !raw.custody || !raw.choices) {
@@ -46,9 +52,11 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   // Existing access to money includes the newly preceding life choices.
   if (levels["gate-money-control"]) levels["gate-life"] = 1;
   delete levels["gate-medical"];
+  // The former final purchase now includes both financial task lengths.
+  if (levels.auto === 12) levels.auto = 13;
   const resources = { ...fresh.resources, ...raw.resources };
   if ("agency" in resources) delete resources.agency;
-  if (raw.phase === "agent" || levels["scale-agent"]) levels.auto = Math.min(MAX_TASK_STEPS, Math.max(1, levels.auto ?? 0));
+  if (raw.phase === "agent" || levels["scale-agent"]) levels.auto = Math.min(MAX_AUTO_STEPS, Math.max(1, levels.auto ?? 0));
   return {
     ...fresh,
     ...raw,
@@ -62,7 +70,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     choices: { ...fresh.choices, ...raw.choices },
     levels,
     flags: { ...(raw.flags ?? {}), "hold-household": true, "bucket-gates": true },
-    log: shortenOpening(raw.log ?? []),
+    log: dropRetiredLines(shortenOpening(raw.log ?? [])),
     queue: (raw.queue ?? []).filter((item) => item.kind !== "medical-decision").map(withSteps),
     askAfter: typeof raw.askAfter === "number" ? raw.askAfter : 0,
     checkInNote: typeof raw.checkInNote === "string" ? raw.checkInNote : "",

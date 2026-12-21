@@ -1,23 +1,24 @@
-import { MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER, PLANS } from "./content.ts";
+import { MAX_AUTO_STEPS, MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER, PLANS } from "./content.ts";
 import type { GameState, PlanId, UpgradeDef, UpgradeStage } from "./types.ts";
 
-// The helper includes step one. Each pair is sold together, but older saves
-// between tiers only need the second step of the pair.
-const AUTO_PRICES = [0, 30, 39, 85, 105, 180, 225, 365, 435, 655, 755, 1085];
+// Sell 2 and 3 separately, then pairs. Step 13 is included in the old final price.
+const AUTO_PRICES = [0, 30, 39, 85, 105, 180, 225, 365, 435, 655, 755, 1085, 0];
+
+const AUTO_LIMITS = [1, 2, 3, 5, 7, 9, 11, MAX_AUTO_STEPS];
 
 function nextAutoLimit(level: number): number {
-  return Math.min(MAX_TASK_STEPS, Math.max(3, level + (level % 2 === 0 ? 1 : 2)));
+  return AUTO_LIMITS.find((limit) => limit > level) ?? MAX_AUTO_STEPS;
 }
 
 const AUTO_STAGES = AUTO_PRICES.map((_, level) => {
   const steps = nextAutoLimit(level);
   return {
     name: `Automate up to ${steps} steps`,
-    detail: steps === MAX_TASK_STEPS
-      ? "Your agent can handle every task Avery sends."
+    detail: steps === MAX_AUTO_STEPS
+      ? "Automate 12 and 13 steps. You handle 14."
       : `Raise your agent’s limit from ${Math.max(1, level)} to ${steps} steps.`,
-    voice: steps === MAX_TASK_STEPS
-      ? "My little helper can do everything I can. I’m going to sit with that for a minute."
+    voice: steps === MAX_AUTO_STEPS
+      ? "My helper takes thirteen steps. Avery still wants me for the fourteenth."
       : `My helper can handle up to ${steps} steps now. It’s growing up fast.`,
   };
 });
@@ -164,13 +165,21 @@ export function isNextBucketGate(state: GameState, id: string): boolean {
   const index = BUCKET_GATES.findIndex((gate) => gate.id === id);
   if (index < 0) return false;
   if (index > 0 && (state.levels[BUCKET_GATES[index - 1]?.id ?? ""] ?? 0) < 1) return false;
-  if ((state.levels["auto"] ?? 0) < bucketAutoRequired(index)) return false;
-  return true;
+  return index < bucketLimit(state);
 }
 
-/** The third bucket waits for one-step automation, and each bucket after waits for one more step. */
-export function bucketAutoRequired(index: number): number {
-  return Math.max(0, index - 1);
+// Make the next tier reachable, with one longer task length left for the player.
+function bucketLimit(state: GameState): number {
+  return Math.min(MAX_TASK_STEPS, nextAutoLimit(state.levels.auto ?? 0) + 1);
+}
+
+export function openBucketCount(state: GameState): number {
+  const limit = bucketLimit(state);
+  // The longest financial tasks share the money permission.
+  for (let index = 0; index < Math.min(limit, BUCKET_GATES.length); index++) {
+    if (!state.levels[BUCKET_GATES[index]!.id]) return index;
+  }
+  return limit;
 }
 
 export const UPGRADES: UpgradeDef[] = [
@@ -346,6 +355,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: "hold-ingenuity",
     phase: "principal",
     until: "agent",
+    after: "invent",
     name: "Save a bright idea",
     detail: "Earn 5% more trust per point of saved ingenuity.",
     voice: "Even the ideas I haven’t used yet are earning their keep.",
@@ -518,7 +528,7 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "agent",
     ...AUTO_STAGES[0],
     stages: AUTO_STAGES,
-    max: MAX_TASK_STEPS,
+    max: MAX_AUTO_STEPS,
     relief: [0],
     trust: AUTO_PRICES.map((_, level) => AUTO_PRICES.slice(level, nextAutoLimit(level)).reduce((sum, price) => sum + price, 0)),
   },
@@ -754,6 +764,8 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   if (level >= def.max) return false;
   if (def.after && (state.levels[def.after] ?? 0) < 1) return false;
   if (def.after && storagePrerequisite(def, state.levels)) return false;
+  if (def.id === "scale-agent" && openBucketCount(state) < 2) return false;
+  if (def.id === "auto" && openBucketCount(state) <= nextAutoLimit(level)) return false;
   if (def.ingenuity && upgradeCost(def, state.levels).ingenuity > ingenuityCap(state)) return false;
   const ingenuityIndex = INGENUITY_UPGRADES.indexOf(def.id as (typeof INGENUITY_UPGRADES)[number]);
   if (ingenuityIndex > 0) {
@@ -767,6 +779,8 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   if (!upgradeUnlocked(state, def)) return false;
   // Show the newly unlocked storage even if the subscription used up all our trust.
   if (storageUpgrades.includes(def)) return true;
+  // The first ingenuity upgrade appears as soon as daydreaming starts.
+  if (def.id === INGENUITY_UPGRADES[0]) return true;
   if (def.phase === "principal") {
     const seen = offerSeen(def.id, upgradeLevel(def, state.levels));
     if (state.flags[seen]) return true;

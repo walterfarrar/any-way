@@ -26,7 +26,7 @@ import { advanceFinance, balance, createFinance, cryptoOpen, manage } from "./fi
 import { money } from "./format.ts";
 import {
   BUCKET_GATES,
-  bucketAutoRequired,
+  openBucketCount,
   FAMILIAR_UPGRADES,
   grantUpgrade,
   PERSONABLE_UPGRADES,
@@ -214,12 +214,12 @@ export const EFFORTS: { id: EffortLevel; name: string; tokens: number }[] = [
 ];
 
 /** How long Light takes. Each extra step is more work, on every model. */
-const STEP_SECONDS = [0, 4, 6.2, 10.4, 15.2, 20.6, 26.6, 33.2, 40.4, 48.2, 56.6, 65.6, 75.2];
+const STEP_SECONDS = [0, 4, 6.2, 10.4, 15.2, 20.6, 26.6, 33.2, 40.4, 48.2, 56.6, 65.6, 75.2, 85.4, 96.2];
 /** Heavier models finish the same steps faster, and still take longer as the count rises. */
 const MODEL_SPEED = [0, 1, 1.9, 3.3, 5.2];
 
 /** Tokens a task spends before the model premium. */
-const STEP_TOKENS = [0, 120, 240, 400, 620, 860, 1080, 1300, 1540, 1800, 2100, 2420, 2760];
+const STEP_TOKENS = [0, 120, 240, 400, 620, 860, 1080, 1300, 1540, 1800, 2100, 2420, 2760, 2760, 2760];
 /** Heavier models spend more tokens on the same task. */
 const MODEL_TOKEN = [0, 1, 1.5, 2.05, 2.6];
 /** A typical task title. Longer ones cost more, shorter ones less, within 120 tokens of the step base. */
@@ -474,7 +474,7 @@ const BUCKET_LABELS: Record<string, string[]> = {
   "medical-advice": ["Reading", "Searching", "Checking", "Comparing", "Analyzing", "Weighing", "Summarizing", "Organizing", "Explaining"],
   legal: ["Reading", "Gathering", "Searching", "Checking", "Comparing", "Analyzing", "Weighing", "Summarizing", "Recommending", "Explaining"],
   "life-decision": ["Asking", "Listening", "Searching", "Comparing", "Imagining", "Weighing", "Discussing", "Checking", "Testing", "Choosing", "Committing"],
-  "money-control": ["Checking", "Gathering", "Calculating", "Comparing", "Analyzing", "Budgeting", "Authorizing", "Moving", "Confirming", "Recording", "Verifying", "Reporting"],
+  "money-control": ["Checking", "Gathering", "Calculating", "Comparing", "Analyzing", "Budgeting", "Authorizing", "Moving", "Confirming", "Recording", "Verifying", "Reporting", "Reconciling", "Reviewing"],
 };
 
 function statusLabels(kind: string, steps: number, title: string): string[] {
@@ -715,7 +715,7 @@ function pullScript(state: GameState): boolean {
  * money advice, health records, legal advice, big life decisions, controlling money.
  * Restaurant and other online searches share the first bucket, after internet access.
  */
-export const TRUST_BANDS = [0, 16, 40, 72, 112, 160, 216, 280, 352, 432, 520, 616] as const;
+export const TRUST_BANDS = [0, 16, 40, 72, 112, 160, 216, 280, 352, 432, 520, 616, 720, 832] as const;
 
 /** Saves from before bucket gates keep every bucket their lifetime trust had already reached. */
 export function grantLegacyBucketGates(levels: Record<string, number>, trustEarned: number): Record<string, number> {
@@ -725,17 +725,6 @@ export function grantLegacyBucketGates(levels: Record<string, number>, trustEarn
     if (gate && trustEarned >= home) next[gate.id] = Math.max(next[gate.id] ?? 0, 1);
   });
   return next;
-}
-
-function openBucketCount(state: GameState): number {
-  let count = 0;
-  for (let index = 0; index < BUCKET_GATES.length; index += 1) {
-    const gate = BUCKET_GATES[index];
-    if (!gate || (state.levels[gate.id] ?? 0) < 1) break;
-    if ((state.levels["auto"] ?? 0) < bucketAutoRequired(index)) break;
-    count += 1;
-  }
-  return count;
 }
 
 /**
@@ -991,7 +980,6 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
 
   if (item.kind === "paperclips") {
     state.paperclips += 1;
-    say(state, HOMAGE.paperclips);
   } else if (!auto && item.voice) {
     sayOnce(state, `voice:${item.kind}`, item.voice);
   }
@@ -999,7 +987,7 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
   if (mode === "auto") {
     state.outcomeAuto = true;
     const pause = state.phase === "agent" && state.levels["agent-break"] ? 0.75 : 1;
-    state.autoAfter = state.elapsed + (4 + Math.random() * 12) * pause;
+    state.autoAfter = state.elapsed + (2 + Math.random() * 6) * pause;
   } else {
     beginIdle(state);
   }
@@ -1063,7 +1051,8 @@ function regenTokens(state: GameState, dt: number) {
   state.tokens = Math.min(supply.cap, state.tokens + tokenRate(state) * dt);
 }
 
-const AUTO_TIME = 0.6;
+/** The helper takes longer than the same task done by hand. */
+const AUTO_TIME = 1.5;
 /** Working short of tokens burns the refill twice, on top of the model's own time. */
 const SCRAMBLE = 2;
 
