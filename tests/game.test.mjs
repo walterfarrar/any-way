@@ -418,6 +418,47 @@ test("the combined follow-up applies both idle trust bonuses", () => {
   assert.ok(Math.abs(tick(upgraded, 1).checkInTrust - 0.2) < 1e-8);
 });
 
+test("fully automated work and the helper's break count as one idle check-in", () => {
+  const state = workingAgent();
+  state.levels["check-in"] = 1;
+  state.askAfter = 0;
+  assert.ok(allTasksAutomated(state));
+
+  const working = tick(state, 0.5);
+  assert.ok(working.queue[0].progress > 0);
+  assert.ok(Math.abs(working.resources.trust - state.resources.trust - 0.025) < 1e-8);
+  const finished = tick(working, 3);
+  assert.equal(finished.stats.automated, 1);
+  const resting = tick(finished, 1);
+  assert.ok(resting.elapsed < resting.autoAfter);
+  assert.equal(resting.checkInNote, working.checkInNote);
+  assert.ok(Math.abs(resting.checkInTrust - 4.5 * 0.05) < 1e-8);
+  assert.ok(Math.abs(resting.resources.trust - finished.resources.trust - 0.05) < 1e-8);
+});
+
+test("check-ins during a helper break stop when manual work arrives and resume after it finishes", () => {
+  const state = jump("agent");
+  state.levels["check-in"] = 1;
+  state.levels["gate-search"] = 1;
+  state.levels["gate-research"] = 1;
+  state.queue = [];
+  state.autoAfter = 30;
+  state.askAfter = 2;
+  const idle = tick(state, 1);
+  assert.ok(Math.abs(idle.resources.trust - state.resources.trust - 0.05) < 1e-8);
+  const waiting = tick(idle, 1);
+  const manual = waiting.queue[0];
+  assert.ok(!canAuto(waiting, manual));
+  assert.equal(tick(waiting, 1).resources.trust, waiting.resources.trust);
+  const running = tick(reduce(waiting, { type: "resolve", id: manual.id, effort: 1 }), 0.5);
+  assert.ok(running.queue[0].working);
+  assert.equal(running.resources.trust, waiting.resources.trust);
+  let done = running;
+  for (let i = 0; i < 25 && !done.stats.resolved; i++) done = tick(done, 1);
+  assert.equal(done.stats.resolved, 1);
+  assert.ok(Math.abs(tick(done, 0.5).resources.trust - done.resources.trust - 0.025) < 1e-8);
+});
+
 test("18 trust buys a running one-step helper without a separate training purchase", () => {
   const state = jump("principal");
   state.levels.invent = 1;

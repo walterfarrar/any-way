@@ -669,9 +669,8 @@ const CHECK_INS = [
 function checkIn(state: GameState, dt: number) {
   if (state.phase !== "principal" && state.phase !== "agent") return;
   if ((state.levels["check-in"] ?? 0) < 1) return;
-  if (dt <= 0 || askIsDue(state)) return;
-  if (state.queue.some((item) => !canAuto(state, item))) return;
-  if (state.autoAfter > 0 && state.elapsed < state.autoAfter) return;
+  // After refill, only an actual manual request interrupts Avery's idle time.
+  if (dt <= 0 || state.queue.some((item) => !canAuto(state, item))) return;
   if (!state.checkInNote) {
     const note = CHECK_INS[Math.floor(Math.random() * CHECK_INS.length)] ?? CHECK_INS[0];
     state.checkInNote = note;
@@ -1001,8 +1000,6 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
     state.outcomeAuto = true;
     const pause = state.phase === "agent" && state.levels["agent-break"] ? 0.75 : 1;
     state.autoAfter = state.elapsed + (4 + Math.random() * 12) * pause;
-    state.checkInNote = "";
-    state.checkInTrust = 0;
   } else {
     beginIdle(state);
   }

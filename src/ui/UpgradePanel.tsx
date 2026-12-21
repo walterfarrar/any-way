@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { tokenSupply } from "../game/engine.ts";
 import { formatNum } from "../game/format.ts";
 import type { Action, GameState, UpgradeDef } from "../game/types.ts";
-import { storageUnlock, upgradeCost, upgradeLevel, upgradeOffer } from "../game/upgrades.ts";
+import { upgradeCost, upgradeLevel, upgradeOffer } from "../game/upgrades.ts";
 import { subscriptionOffer, upgradeTabs, type PlanOffer, type UpgradeTab } from "../game/upgradeTabs.ts";
 import type { PLANS } from "../game/content.ts";
 
@@ -50,15 +49,10 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
 
 function Subscription({ state, dispatch, next }: Props & { next: (typeof PLANS)[number] }) {
   const canPay = state.resources.trust >= next.cost;
-  const unlock = storageUnlock(state, next.id);
   return (
     <section className="plan">
-      <h3>Ask Avery for {next.name}</h3>
-      <p>
-        {next.detail} Tokens refill faster. Store up to {tokenSupply({ ...state, plan: next.id }).cap} tokens.
-        {unlock && <> Unlocks “{unlock.name}” ({unlock.extra > 0 && `+${unlock.extra} ingenuity capacity, `}{unlock.trust} trust).</>}
-        {unlock?.requires && ` Buy “${unlock.requires}” first.`}
-      </p>
+      <h3>Ask Avery to upgrade to the {next.name} subscription</h3>
+      <p>More tokens, better models.</p>
       <button
         type="button"
         className="btn primary"
