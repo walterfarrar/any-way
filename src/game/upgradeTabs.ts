@@ -47,10 +47,15 @@ function canBuy(state: GameState, offer: Offer) {
   );
 }
 
+function plusUnlocked(state: GameState): boolean {
+  const helper = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
+  return (state.levels["gate-research"] ?? 0) > 0 && helper && (state.levels["hold-ingenuity"] ?? 0) > 0;
+}
+
 export function subscriptionOffer(state: GameState): PlanOffer | null {
   if (state.phase !== "principal" && state.phase !== "agent") return null;
   const next = PLANS.find((plan) => plan.id === PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1]);
-  if (!next || (next.id === "plus" && !state.levels.invent)) return null;
+  if (!next || (next.id === "plus" && !plusUnlocked(state))) return null;
   if (!(state.pitching || (state.stats.trustEarned >= next.trust && state.stats.resolved >= next.handled))) return null;
   const key = `plan:${next.id}`;
   return {

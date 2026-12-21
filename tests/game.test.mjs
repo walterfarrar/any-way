@@ -18,6 +18,15 @@ function ownBuckets(state, count = BUCKET_GATES.length) {
   for (const gate of BUCKET_GATES.slice(0, count)) state.levels[gate.id] = 1;
 }
 
+function readyForPlus(state) {
+  state.levels.invent = 1;
+  state.levels["gate-search"] = 1;
+  state.levels["gate-research"] = 1;
+  state.levels["scale-agent"] = 1;
+  state.levels["hold-ingenuity"] = 1;
+  return state;
+}
+
 function mockSaves(t) {
   const storage = new Map();
   const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
@@ -56,19 +65,23 @@ test("tabs open with their first offers and keep purchased categories in place",
   assert.equal(tab("Analyze").count, 0);
   state = reduce(state, { type: "buy", id: "invent" });
   assert.deepEqual(tab("Mind").unseen, ["hold-ingenuity:0"]);
-  assert.equal(subscriptionOffer(state)?.key, "plan:plus");
+  assert.equal(subscriptionOffer(state), null);
   assert.deepEqual(names(), ["Tasks", "Analyze", "Mind"]);
   state = reduce(state, { type: "buy", id: "gate-research" });
   assert.deepEqual(names(), ["Tasks", "Analyze", "Mind", "Agents"]);
   assert.deepEqual(tab("Agents").unseen, ["scale-agent:0"]);
   state.resources.ingenuity = 1.5;
   assert.deepEqual(tab("Mind").unseen, ["hold-ingenuity:0", "spare-charge:0"]);
-  assert.equal(subscriptionOffer(state)?.key, "plan:plus");
+  assert.equal(subscriptionOffer(state), null);
   state = reduce(state, { type: "buy", id: "scale-agent" });
   assert.deepEqual(names(), ["Tasks", "Analyze", "Mind", "Agents"]);
   assert.equal(tab("Agents").offers.length, 1);
   assert.equal(tab("Agents").count, 1);
   assert.deepEqual(tab("Agents").unseen, ["agent-pace:0"]);
+  assert.equal(subscriptionOffer(state), null);
+  state.resources.ingenuity = 3;
+  state = reduce(state, { type: "buy", id: "hold-ingenuity" });
+  assert.equal(subscriptionOffer(state)?.key, "plan:plus");
 });
 
 test("Analyze contains exactly the token-priced upgrades and names each analysis", () => {
@@ -113,28 +126,28 @@ test("tab badges mark new offers and whether any offer can be bought", () => {
   state = reduce(state, { type: "buy", id: "invent" });
   assert.deepEqual(tab("Mind").unseen, ["hold-ingenuity:0"]);
   assert.equal(tab("Mind").ready, false);
-  assert.equal(subscriptionOffer(state)?.unseen, true);
-  assert.equal(subscriptionOffer(state)?.ready, false);
+  assert.equal(subscriptionOffer(state), null);
   state.resources.trust = 20;
   assert.equal(tab("Mind").ready, false);
-  assert.equal(subscriptionOffer(state)?.ready, true);
+  assert.equal(subscriptionOffer(state), null);
 });
 
 test("a pending subscription stays unready while another Mind offer can still outline the tab", () => {
-  const state = reduce(jump("principal"), { type: "buy", id: "invent" });
+  const state = readyForPlus(jump("principal"));
+  state.resources.trust = 25;
   const pending = reduce(state, { type: "subscribe", plan: "plus" });
   const mind = () => upgradeTabs(pending).find((tab) => tab.name === "Mind");
   assert.ok(pending.pitching);
-  assert.ok(pending.resources.trust >= 20);
+  assert.equal(pending.resources.trust, 5);
   assert.equal(subscriptionOffer(pending)?.ready, false);
   assert.equal(mind().ready, false);
-  pending.resources.ingenuity = 3;
+  pending.resources.trust = 30;
   assert.equal(mind().ready, true);
   assert.equal(subscriptionOffer(pending)?.ready, false);
 });
 
 test("plan subscriptions stay out of every upgrade tab", () => {
-  const state = reduce(jump("principal"), { type: "buy", id: "invent" });
+  const state = readyForPlus(jump("principal"));
   assert.equal(subscriptionOffer(state)?.plan.id, "plus");
   for (const tab of upgradeTabs(state)) {
     assert.equal(tab.offers.some((offer) => offer.key.startsWith("plan:")), false);
@@ -310,7 +323,7 @@ test("ingenuity upgrades appear one at a time in cost order", () => {
 
 test("plans unlock storage for trust, with a reachable run of ingenuity purchases at each cap", () => {
   let state = jump("principal");
-  state.levels = { invent: 1, "check-in": 1 };
+  state.levels = { invent: 1, "check-in": 1, "gate-search": 1, "gate-research": 1, "scale-agent": 1 };
   state.stats.trustEarned = 600;
   state.resources.trust = 600;
   const offers = () => UPGRADES.filter((def) => def.ingenuity && upgradeVisible(state, def));
@@ -360,8 +373,7 @@ test("plans unlock storage for trust, with a reachable run of ingenuity purchase
 });
 
 test("skipped storage stays available in order, even with no trust left after subscribing", () => {
-  let state = jump("principal");
-  state.levels = { invent: 1 };
+  let state = readyForPlus(jump("principal"));
   state.stats.trustEarned = 160;
   state.resources.trust = 100;
   state = tick(reduce(state, { type: "subscribe", plan: "plus" }), 5);
@@ -561,8 +573,7 @@ test("later tasks cost more, but waiting to buy a task never raises its price", 
 });
 
 test("a subscription keeps the same price before and after training", () => {
-  const state = jump("agent");
-  state.levels.invent = 1;
+  const state = readyForPlus(jump("agent"));
   state.stats.trustEarned = 40;
   state.resources.trust = 19;
   const action = { type: "subscribe", plan: "plus" };
