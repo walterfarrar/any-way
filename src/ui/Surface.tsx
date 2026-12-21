@@ -23,7 +23,7 @@ import {
   stepStatus,
   stillnessIsSteward,
 } from "../game/engine.ts";
-import { consentWord, formatNum, formatOutcome, formatPrecise, formatTrust } from "../game/format.ts";
+import { consentWord, formatNum, formatOutcome, formatPrecise, formatTrust, money } from "../game/format.ts";
 import { clearGame, reloadLatest, saveGame } from "../game/storage.ts";
 import type { Action, GameState, WorkItem } from "../game/types.ts";
 
@@ -666,7 +666,9 @@ function RecordPane({ state }: { state: GameState }) {
 }
 
 export function Surface({ state, dispatch }: Props) {
-  const [investing, setInvesting] = useState(false);
+  const [investing, setInvesting] = useState(true);
+  const account = state.phase === "principal" || state.phase === "agent" ? state.finance : null;
+  const taskWaiting = account && investing && state.queue.some((item) => !item.working && !canAuto(state, item));
   const meta = PHASE_META[state.phase];
   const cap = ingenuityCap(state);
   const agentOpen = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
@@ -692,11 +694,11 @@ export function Surface({ state, dispatch }: Props) {
                 </RisingAmount>
               </p>
             ) : null}
-            {state.finance && (
-              <button className="cash-link" type="button" aria-haspopup="dialog" onClick={() => setInvesting(true)}>
-                <span>Cash ↗</span>
-                <RisingAmount value={state.finance.cash} tone="cash">
-                  ${formatTrust(state.finance.cash / 100)}
+            {account && (
+              <button className="cash-link" type="button" title="Show investments" onClick={() => setInvesting(true)}>
+                <span>Cash</span>
+                <RisingAmount value={account.cash} tone="cash">
+                  {account.cash < 1_000_000 ? money(account.cash) : `$${formatNum(account.cash / 100)}`}
                 </RisingAmount>
               </button>
             )}
@@ -713,13 +715,13 @@ export function Surface({ state, dispatch }: Props) {
       ) : null}
       {agentOpen && (state.phase === "principal" || state.phase === "agent") ? (
         <div className="agent-switch">
-          {state.finance && (
-            <button type="button" className="portfolio-link" aria-haspopup="dialog" onClick={() => setInvesting(true)}>
-              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                <path d="M2 2v14h14M4 12l4-5 3 2 5-6m-5 0h5v5" />
-              </svg>
-              {state.finance.stocks ? "Portfolio" : "Invest Avery’s cash"}
-            </button>
+          {account && (
+            <div className="work-switch" role="group" aria-label="Main view">
+              <button type="button" aria-pressed={!investing} onClick={() => setInvesting(false)}>
+                Tasks{taskWaiting && <span role="img" aria-label="Task waiting" />}
+              </button>
+              <button type="button" aria-pressed={investing} onClick={() => setInvesting(true)}>Invest</button>
+            </div>
           )}
           <span id="agent-switch-label">Agent</span>
           <button
@@ -734,7 +736,9 @@ export function Surface({ state, dispatch }: Props) {
           </button>
         </div>
       ) : null}
-      {state.phase === "principal" || state.phase === "agent" || state.phase === "household" || state.phase === "office" || state.phase === "civic" ? (
+      {account && investing ? (
+        <Portfolio account={account} dispatch={dispatch} />
+      ) : state.phase === "principal" || state.phase === "agent" || state.phase === "household" || state.phase === "office" || state.phase === "civic" ? (
         <WorkQueue state={state} dispatch={dispatch} />
       ) : null}
       <div className="below">
@@ -742,7 +746,6 @@ export function Surface({ state, dispatch }: Props) {
         <UpgradePanel state={state} dispatch={dispatch} />
       </div>
       <PlanDock state={state} dispatch={dispatch} />
-      {investing && state.finance && <Portfolio account={state.finance} dispatch={dispatch} onClose={() => setInvesting(false)} />}
     </section>
   );
 }

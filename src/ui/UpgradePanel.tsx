@@ -140,6 +140,23 @@ export function PlanDock({ state, dispatch }: Props) {
   return <PlanArea state={state} dispatch={dispatch} offer={plan} />;
 }
 
+function UpgradeBadge({ count, unseen, ready }: Pick<UpgradeTab, "count" | "unseen" | "ready">) {
+  const badge = useRef<HTMLSpanElement>(null);
+  const previous = useRef<string[]>([]);
+  useEffect(() => {
+    const added = unseen.some((key) => !previous.current.includes(key));
+    previous.current = unseen;
+    if (!added || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    badge.current?.animate(
+      [{ transform: "scale(0.9)" }, { transform: "scale(1.15)", offset: 0.4 }, { transform: "scale(1)" }],
+      { duration: 300, easing: "ease-out" },
+    );
+  }, [unseen]);
+
+  const classes = ["tab-count", unseen.length ? "is-new" : "", ready ? "is-ready" : ""];
+  return <span ref={badge} className={classes.filter(Boolean).join(" ")}>{count}</span>;
+}
+
 export function UpgradePanel({ state, dispatch }: Props) {
   const tabs = upgradeTabs(state);
   const [selected, setSelected] = useState<UpgradeTab["name"]>(() => tabs.find((tab) => tab.count)?.name ?? "Tasks");
@@ -151,9 +168,7 @@ export function UpgradePanel({ state, dispatch }: Props) {
       <div className="tabs" role="tablist" aria-label="Upgrade types">
         {tabs.map(({ name, count, unseen, ready }, index) => {
           const current = active.name === name;
-          const fresh = unseen.length > 0;
-          const badge = ["tab-count", fresh ? "is-new" : "", ready ? "is-ready" : ""].filter(Boolean).join(" ");
-          const label = fresh
+          const label = unseen.length
             ? `${name}, ${unseen.length} new, ${count} available`
             : count
               ? `${name}, ${count} available`
@@ -180,7 +195,7 @@ export function UpgradePanel({ state, dispatch }: Props) {
               }}
             >
               {name}
-              {count > 0 && <span className={badge}>{count}</span>}
+              {count > 0 && <UpgradeBadge count={count} unseen={unseen} ready={ready} />}
             </button>
           );
         })}
