@@ -4,6 +4,17 @@ export function money(cents: number): string {
   return dollars.format(cents / 100);
 }
 
+/** Header ingenuity. Two decimals keep the digits from sliding as it ticks. */
+export function formatFixed(value: number): string {
+  if (!Number.isFinite(value)) return "0.00";
+  if (Math.abs(value) >= 1000) return formatNum(value);
+  const sign = value < 0 ? "-" : "";
+  const abs = Math.abs(value);
+  const whole = Math.floor(abs);
+  const cents = Math.min(99, Math.floor((abs - whole) * 100 + 1e-6));
+  return `${sign}${whole}.${String(cents).padStart(2, "0")}`;
+}
+
 /** Header balances. Never rounds up to a whole number the player does not have. */
 export function formatPrecise(value: number): string {
   if (!Number.isFinite(value)) return "0";
@@ -21,6 +32,12 @@ export function formatTrust(value: number): string {
   // Keep four-digit balances comparable with late agent training prices.
   if (value >= 1000 && value < 10000) return String(Math.floor(value));
   return formatPrecise(value);
+}
+
+/** Header trust. Two decimals below 1,000 keep the digits from sliding as it ticks. */
+export function formatTrustHeader(value: number): string {
+  if (value >= 1000 && value < 10000) return String(Math.floor(value));
+  return formatFixed(value);
 }
 
 export function formatNum(value: number): string {

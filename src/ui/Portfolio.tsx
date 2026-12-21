@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  ASSETS, DAY_SECONDS, MONTH, OPENING_ORDER, PLANS, SAVINGS, balance, cryptoOpen, quote, value,
+  ASSETS, DAY_SECONDS, MONTH, OPENING_ORDER, PLANS, reserveDeposit, balance, cryptoOpen, quote, value,
   type Asset, type Finance, type FinanceAction, type Position, type Strategy, type SymbolId, type Trade,
 } from "../game/finance.ts";
 import { money } from "../game/format.ts";
@@ -159,21 +159,21 @@ export function Portfolio({ account, dispatch }: Props) {
             <div className="first-order">
               <h3>A little of everything</h3>
               <div>Common 100 spreads Avery’s savings across 100 companies, including a paperclip maker.</div>
-              <button className="invest-action" onClick={() => dispatch({ type: "open-stocks" })}>
+              <button className="invest-action" disabled={account.cash < OPENING_ORDER} onClick={() => dispatch({ type: "open-stocks" })}>
                 Invest {money(OPENING_ORDER)} in Common 100
               </button>
-              <div className="portfolio-note">Includes a 0.1% fee. Prices can fall.</div>
+              <div className="portfolio-note">{account.cash < OPENING_ORDER ? "Move funds back from the bank reserve to invest." : "Includes a 0.1% fee. Prices can fall."}</div>
             </div>
           )}
           <details>
-            <summary>+{money(SAVINGS)} in {next} {next === 1 ? "day" : "days"} · Account details</summary>
+            <summary>+{money(account.savings - reserveDeposit(account))} in {next} {next === 1 ? "day" : "days"} · Account details</summary>
             <div className="ledger">
               <span>Cash <b>{money(account.cash)}</b></span>
               <span>Deposits <b>{money(account.deposits)}</b></span>
               <span>Dividends <b>{money(account.dividends)}</b></span>
               <span>Fees paid <b>{money(account.fees)}</b></span>
             </div>
-            Avery saves {money(SAVINGS)} after bills every {MONTH} days. Each day lasts {DAY_SECONDS}s. Total gain excludes deposits.
+            Avery saves {money(account.savings)} after bills every {MONTH} days. {reserveDeposit(account) > 0 && money(reserveDeposit(account)) + " goes to the reserve this payday."} Each day lasts {DAY_SECONDS}s. Total gain excludes deposits.
           </details>
         </>
       ) : (

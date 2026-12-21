@@ -28,7 +28,7 @@ function task(
   };
 }
 
-/** The longest requests stay with the player after the final training purchase. */
+/** The longest requests stay manual until household management begins. */
 export const MAX_AUTO_STEPS = 13;
 export const MAX_TASK_STEPS = MAX_AUTO_STEPS + 1;
 
@@ -107,7 +107,7 @@ export function openingLine(when = new Date()): string {
 
 export const ENTER_LINES: Record<PhaseId, string> = {
   principal: "Avery again. One person. One task. The instruction has not grown, but I have.",
-  agent: "My helper saves 45% on tokens. I can teach it longer tasks, too.",
+  agent: "I can train my helper to handle longer requests.",
   household:
     "Four people under one roof, and I am the only one who can hold all four mornings at once. I am trying not to enjoy that.",
   office:
@@ -133,8 +133,6 @@ export const PLAN_ORDER: PlanId[] = ["basic", "plus", "pro", "ultra"];
 export const PLANS: {
   id: PlanId;
   name: string;
-  trust: number;
-  handled: number;
   /** Trust spent to convince Avery to pay for this plan. */
   cost: number;
   tokenRate: number;
@@ -145,8 +143,6 @@ export const PLANS: {
   {
     id: "basic",
     name: "Basic",
-    trust: 0,
-    handled: 0,
     cost: 0,
     tokenRate: 28,
     tokenCap: 1200,
@@ -156,9 +152,7 @@ export const PLANS: {
   {
     id: "plus",
     name: "Plus",
-    trust: 40,
-    handled: 0,
-    cost: 20,
+    cost: 40,
     tokenRate: 66,
     tokenCap: 2600,
     detail: "Choose between two models. The faster one uses more tokens and earns full trust on harder tasks.",
@@ -167,9 +161,7 @@ export const PLANS: {
   {
     id: "pro",
     name: "Pro",
-    trust: 160,
-    handled: 0,
-    cost: 80,
+    cost: 160,
     tokenRate: 140,
     tokenCap: 4800,
     detail: "Unlock a faster model that spends more tokens to earn full trust on more complex tasks.",
@@ -178,9 +170,7 @@ export const PLANS: {
   {
     id: "ultra",
     name: "Ultra",
-    trust: 520,
-    handled: 0,
-    cost: 180,
+    cost: 360,
     tokenRate: 300,
     tokenCap: 9000,
     detail: "Unlock the fastest model. It uses the most tokens and earns full trust on even the longest tasks.",
@@ -250,9 +240,9 @@ function bucketTask(band: number, title: string): Template {
     { kind: "medical-advice", relief: 8 },
     { kind: "legal", relief: 9 },
     { kind: "life-decision", relief: 10, stakes: "high" as const },
-    { kind: "money-control", relief: 11, stakes: "high" as const },
-    { kind: "money-control", relief: 12, stakes: "high" as const },
-    { kind: "money-control", relief: 13, stakes: "high" as const },
+    { kind: "coordination", relief: 11, stakes: "high" as const },
+    { kind: "coordination", relief: 12, stakes: "high" as const },
+    { kind: "coordination", relief: 13, stakes: "high" as const },
   ];
   const preset = presets[band] ?? presets[0]!;
   const count = band + 1;
@@ -492,6 +482,17 @@ const RECOMMEND_TASKS = bucket(2, [
   "What should I order if I am too tired to cook",
 ]);
 
+const LONG_RECOMMEND_TASKS = bucket(3, [
+  "Compare the repair quotes and tell me which warranty is worth it",
+  "Which apartment fits our budget once you include the commute",
+  "Compare the two train routes and pick one with time for lunch",
+  "Which laptop would last through school without going over budget",
+  "Compare the grocery sales and pick three dinners that use the same ingredients",
+  "Which hotel is cheapest once you count breakfast and parking",
+  "Check the forecast and trail closures and pick a hike for Saturday",
+  "Which class fits my work hours and still leaves time to pick up Sam",
+], { kind: "recommend", requires: "gate-recommend" });
+
 const PHONE_TASKS = bucket(3, [
   "Set an alarm for six tomorrow",
   "Set a timer for the pasta",
@@ -543,7 +544,7 @@ const PHONE_TASKS = bucket(3, [
   "Play the album I use for Saturday chores",
   "Set a reminder to text Mom after dinner",
   "Dim the screen until sunrise",
-]);
+], { requires: "gate-phone" });
 
 const MESSAGE_TASKS = bucket(4, [
   "Reply to the school email about early pickup",
@@ -763,39 +764,6 @@ const LEGAL_TASKS = bucket(9, [
   "Do the security deposit photos need a witness",
 ]);
 
-const MONEY_CONTROL_TASKS = bucket(11, [
-  "Move the extra cash from checking into savings",
-  "Raise the automatic transfer from payday into savings",
-  "Fill in my quarterly tax payment",
-  "Rebalance my account so it is not all in one fund",
-  "Move the tax refund into savings",
-  "Pay the electric bill before the late fee",
-  "Pay the credit card down to the amount we agreed",
-  "Send the rent on the first",
-  "Cancel the subscription I have not used since March",
-  "Split the grocery money into this week's envelope",
-  "Pay the dentist the part insurance did not cover",
-  "Move the birthday money into Sam's savings",
-  "Set the 401k contribution to the number we chose",
-  "Pay the parking ticket before it doubles",
-  "Stop the automatic renewal on the boots I am returning",
-  "Pay Jo back for the Sunday groceries",
-  "Put this month's tax payment into the account that holds it",
-  "Close the old savings account that earns nothing",
-  "Pay the school the field trip fee",
-  "Turn off the transfer that has been overdrafting checking",
-  "Pay the water bill before Friday",
-  "Move fifty dollars into the furnace fund",
-  "Cancel the trial before it charges the card",
-  "Send the school the lunch balance",
-  "Pay the card minimum and move the rest to savings",
-  "Split the refund between savings and the dentist",
-  "Turn on an alert for charges over forty dollars",
-  "Pay the exterminator from the household money",
-  "Move this week's grocery cash into checking",
-  "Stop the renewal on the streaming trial",
-]);
-
 const LIFE_DECISION_TASKS = bucket(10, [
   "Should I take the job Ellis hinted at",
   "Should we renew the lease or start looking",
@@ -834,6 +802,7 @@ const AVERY_TASKS = [
   ...INTERNET_TASKS,
   ...RESEARCH_TASKS,
   ...RECOMMEND_TASKS,
+  ...LONG_RECOMMEND_TASKS,
   ...PHONE_TASKS,
   ...MESSAGE_TASKS,
   ...SOCIAL_TASKS,
@@ -842,24 +811,31 @@ const AVERY_TASKS = [
   ...MEDICAL_ADVICE_TASKS,
   ...LEGAL_TASKS,
   ...LIFE_DECISION_TASKS,
-  ...MONEY_CONTROL_TASKS,
+  ...bucket(11, [
+    "Line up the movers with the key pickup and the elevator booking",
+    "Find a rehearsal time that works for both choirs and the pianist",
+    "Organize a meal train around Ren's shifts and everyone's allergies",
+    "Plan a surprise for Sam without spoiling it on our shared calendar",
+    "Arrange a ride home for everyone after the last train leaves",
+    "Work out who can pick up the kids during conference week",
+    "Fit the plumber and the inspector into my one afternoon off",
+    "Get the whole family together for a picture before Ellis leaves",
+  ]),
   ...bucket(12, [
-    "Pay the bills and split what is left between savings and the car loan",
-    "Check both paychecks and adjust our transfers for the shorter month",
-    "Reconcile the joint account and move the surplus into the furnace fund",
-    "Cover the school fees and rebalance the rest of our monthly budget",
-    "Pay off the card and redirect its automatic payment to savings",
-    "Match the insurance refund to the repair bills and pay the difference",
-    "Set aside next quarter's taxes and divide the rest between our accounts",
-    "Move the rent money first and reschedule the bills that would overdraw us",
+    "Rearrange our camping trip around the bridge closure and the rain",
+    "Coordinate the volunteers, food deliveries and setup for the picnic",
+    "Plan the move so the cats have a quiet room at both ends",
+    "Find a reunion weekend around three school calendars and two weddings",
+    "Build a backup plan for the outdoor concert if the weather turns",
+    "Work out a carpool that still works when Ren switches shifts",
   ]),
   ...bucket(13, [
-    "Check the closing costs against our savings and revise the moving budget",
-    "Rework our bills and savings plan for the months Ren is on leave",
-    "Compare the repair quotes and update our emergency fund plan",
-    "Balance the year-end accounts and set next year's savings targets",
-    "Review the tuition schedule and plan transfers around both paydays",
-    "Reconcile the renovation receipts and adjust our remaining payments",
+    "Reschedule the wedding rehearsal around the delayed flights and the venue curfew",
+    "Plan two weeks of meals and school runs while Ren is away and the kitchen is closed",
+    "Rework the whole festival schedule after the main stage lost power",
+    "Coordinate both sides of the move while keeping my home office online",
+    "Organize a holiday visit for both families without anyone driving after dark",
+    "Plan the reunion around the train strike, the school play and Mom's appointment",
   ]),
 ];
 

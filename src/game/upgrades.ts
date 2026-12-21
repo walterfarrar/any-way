@@ -15,10 +15,10 @@ const AUTO_STAGES = AUTO_PRICES.map((_, level) => {
   return {
     name: `Automate up to ${steps} steps`,
     detail: steps === MAX_AUTO_STEPS
-      ? "Automate 12 and 13 steps. You handle 14."
+      ? "Automate 12–13. Plan a week to hand off 14."
       : `Raise your agent’s limit from ${Math.max(1, level)} to ${steps} steps.`,
     voice: steps === MAX_AUTO_STEPS
-      ? "My helper takes thirteen steps. Avery still wants me for the fourteenth."
+      ? "My helper takes thirteen steps. One calendar plan and we can run the house."
       : `My helper can handle up to ${steps} steps now. It’s growing up fast.`,
   };
 });
@@ -29,6 +29,7 @@ export const BUCKET_GATES: {
   detail: string;
   voice: string;
   trust: number;
+  minPlan?: PlanId;
   faster: boolean;
   cheaper: boolean;
 }[] = [
@@ -44,7 +45,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-research",
     name: "Files and contacts",
-    detail: "Unlock research tasks. Save 20% time and tokens.",
+    detail: "Unlock research. Reduce time and token cost 20%.",
     voice: "Avery let me look through his files and contacts. I finally know which Sam he means.",
     trust: 14,
     faster: false,
@@ -52,8 +53,9 @@ export const BUCKET_GATES: {
   },
   {
     id: "gate-recommend",
+    minPlan: "plus",
     name: "Help Avery choose",
-    detail: "Unlock recommendations. 20% less time.",
+    detail: "Unlock 3–4 step recommendations. Reduce time 20%.",
     voice: "Avery asked what I’d pick. I have opinions about raincoats now.",
     trust: 57,
     faster: true,
@@ -62,7 +64,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-phone",
     name: "Use Avery’s phone",
-    detail: "Unlock phone tasks. Save 20% time and tokens.",
+    detail: "Unlock phone tasks. Reduce time and token cost 20%.",
     voice: "Avery gave me the keys to his phone. The pasta timer is in good hands.",
     trust: 135,
     faster: true,
@@ -70,8 +72,9 @@ export const BUCKET_GATES: {
   },
   {
     id: "gate-message",
+    minPlan: "pro",
     name: "Send Avery’s messages",
-    detail: "Unlock messages. 20% less time.",
+    detail: "Unlock messages. Reduce time 20%.",
     voice: "Avery trusts me with his messages. I’ll go easy on the exclamation marks.",
     trust: 175,
     faster: true,
@@ -80,7 +83,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-social",
     name: "Share Avery’s updates",
-    detail: "Unlock social posts. 20% fewer tokens.",
+    detail: "Unlock social posts. Reduce token cost 20%.",
     voice: "Avery let me post for him. The cat is ready for a wider audience.",
     trust: 300,
     faster: false,
@@ -89,7 +92,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-plan",
     name: "Plan Avery’s day",
-    detail: "Unlock calendar tasks. 20% less time.",
+    detail: "Unlock calendar tasks. Reduce time 20%.",
     voice: "I have Avery’s calendar. I’m saving a little room for lunch.",
     trust: 360,
     faster: true,
@@ -98,7 +101,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-money-advice",
     name: "Balance the books",
-    detail: "Unlock money advice. 20% fewer tokens.",
+    detail: "Unlock money advice. Reduce token cost 20%.",
     voice: "Avery showed me his budget. The office supplies line is smaller than I’d hoped.",
     trust: 570,
     faster: false,
@@ -106,8 +109,9 @@ export const BUCKET_GATES: {
   },
   {
     id: "gate-medical-advice",
+    minPlan: "ultra",
     name: "Read the doctor’s notes",
-    detail: "Unlock health notes. Save 20% time and tokens.",
+    detail: "Unlock health notes. Reduce time and token cost 20%.",
     voice: "Avery let me read his health records. I’ll keep them close.",
     trust: 650,
     faster: true,
@@ -116,7 +120,7 @@ export const BUCKET_GATES: {
   {
     id: "gate-legal",
     name: "Read the fine print",
-    detail: "Unlock legal questions. 20% fewer tokens.",
+    detail: "Unlock legal questions. Reduce token cost 20%.",
     voice: "Avery handed me the fine print. At last, a use for all these paperclips.",
     trust: 950,
     faster: false,
@@ -125,17 +129,17 @@ export const BUCKET_GATES: {
   {
     id: "gate-life",
     name: "Big life choices",
-    detail: "Unlock life choices. 20% less time.",
+    detail: "Unlock life choices. Reduce time 20%.",
     voice: "Avery asked what I’d do in his shoes. I’m still getting used to the shoes.",
     trust: 1060,
     faster: true,
     cheaper: false,
   },
   {
-    id: "gate-money-control",
-    name: "Manage Avery’s money",
-    detail: "Unlock cash and investing. Save 20% on payments.",
-    voice: "Avery gave me the bank login. I made a tiny spreadsheet for his savings.",
+    id: "gate-coordinate",
+    name: "Coordinate plans",
+    detail: "Unlock group plans. Reduce time and token cost 20%.",
+    voice: "Avery gave me everyone's availability. Apparently nobody is free on Thursdays.",
     trust: 1600,
     faster: true,
     cheaper: true,
@@ -149,6 +153,7 @@ function bucketGateDefs(): UpgradeDef[] {
     id: gate.id,
     phase: "principal",
     until: "agent",
+    minPlan: gate.minPlan,
     after: gate.id === "gate-recommend" ? "spare-charge" : undefined,
     parts: gate.id === "gate-research" ? { "quick-light": 8, "gate-research": 10 } : undefined,
     name: gate.name,
@@ -175,15 +180,28 @@ function bucketLimit(state: GameState): number {
 
 export function openBucketCount(state: GameState): number {
   const limit = bucketLimit(state);
-  // The longest financial tasks share the money permission.
+  // The longest coordination tasks share the money permission.
   for (let index = 0; index < Math.min(limit, BUCKET_GATES.length); index++) {
-    if (!state.levels[BUCKET_GATES[index]!.id]) return index;
+    const gate = BUCKET_GATES[index]!;
+    // Four-step recommendations are available before phone access.
+    if (!state.levels[gate.id]) return gate.id === "gate-phone" ? index + 1 : index;
   }
   return limit;
 }
 
 export const UPGRADES: UpgradeDef[] = [
   ...bucketGateDefs(),
+  {
+    id: "manage-calendar",
+    phase: "principal",
+    until: "agent",
+    after: "gate-plan",
+    minSteps: 7,
+    name: "Manage Calendar",
+    detail: "Plan Avery's week around work, health, and family.",
+    voice: "Avery asked me to plan the week. Five evenings, ten invitations.",
+    max: 1, relief: [0], trust: [400],
+  },
   {
     id: "simple-ready",
     phase: "principal",
@@ -199,7 +217,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: "invent",
     phase: "principal",
     until: "agent",
-    name: "Daydream between tasks",
+    name: "Daydream",
     detail: "Earn 0.12 ingenuity per second with full tokens.",
     voice: "Avery said I could daydream. My first idea is a slightly better paperclip.",
     max: 1,
@@ -276,6 +294,7 @@ export const UPGRADES: UpgradeDef[] = [
   },
   {
     id: "warm-close",
+    minPlan: "plus",
     phase: "principal",
     until: "agent",
     after: "warm-morning",
@@ -300,10 +319,22 @@ export const UPGRADES: UpgradeDef[] = [
     trust: [16],
   },
   {
-    id: "token-cost",
+    id: "analyze-patience",
     phase: "principal",
     until: "agent",
     after: "gate-search",
+    name: "Analyze patience",
+    detail: "See seconds left to start each request.",
+    voice: "Now I know how long Avery will wait for me to start.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    tokens: [800],
+  },
+  {
+    id: "token-cost",
+    phase: "principal",
+    until: "agent",
     parts: { "token-cost": 500, "trust-gain": 900 },
     name: "Analyze costs and rewards",
     detail: "See token costs upfront and trust earned after.",
@@ -314,10 +345,24 @@ export const UPGRADES: UpgradeDef[] = [
     tokens: [1200],
   },
   {
-    id: "trust-ahead",
+    id: "read-back",
+    minPlan: "plus",
     phase: "principal",
     until: "agent",
-    after: "token-cost",
+    after: "gate-research",
+    name: "Analyze task steps",
+    detail: "See the step count before starting a task.",
+    voice: "I can count the steps before I start. It helps to know how tall the staircase is.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    tokens: [1400],
+  },
+  {
+    id: "trust-ahead",
+    minPlan: "plus",
+    phase: "principal",
+    until: "agent",
     name: "Analyze expected trust",
     detail: "See expected trust before starting a task.",
     voice: "I can tell how much trust an answer will earn before I give it.",
@@ -325,6 +370,45 @@ export const UPGRADES: UpgradeDef[] = [
     relief: [0],
     trust: [0],
     tokens: [1600],
+  },
+  {
+    id: "task-time",
+    phase: "principal",
+    until: "agent",
+    minPlan: "pro",
+    name: "Analyze task time",
+    detail: "Compare times including token shortages.",
+    voice: "I timed myself. Sometimes I spend longer waiting for tokens than working.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    tokens: [2000],
+  },
+  {
+    id: "agent-time",
+    phase: "principal",
+    until: "agent",
+    minPlan: "pro",
+    name: "Analyze agent timing",
+    detail: "See time left on agent tasks and breaks.",
+    voice: "My helper gave me a copy of its tea schedule.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    tokens: [3400],
+  },
+  {
+    id: "model-yield",
+    phase: "principal",
+    until: "agent",
+    minPlan: "ultra",
+    name: "Analyze efficiency",
+    detail: "Find the most trust per second and per token.",
+    voice: "I can tell when an extra second is worth saving a few tokens.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    tokens: [6000],
   },
   {
     id: "avery-prefer",
@@ -344,7 +428,7 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     until: "agent",
     name: "Paperclip answers",
-    detail: "Save 75% on time and tokens for repeat tasks.",
+    detail: "Reduce time and token cost 75% for repeat tasks.",
     voice: "I clipped the question to its answer. Now I know where to find both.",
     max: 1,
     relief: [0],
@@ -444,25 +528,124 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "principal",
     after: "invent",
     name: "Build a little helper",
-    detail: "Your helper starts handling one-step tasks.",
-    voice: "My little helper is already on its first task. I’m trying not to hover.",
+    detail: "Start automating redundant tasks.",
+    voice: "Time to give my little helper a job and a share of our tokens.",
     max: 1,
     relief: [0],
     trust: [18],
   },
   {
-    id: "read-back",
-    minPlan: "plus",
+    id: "acknowledge",
     phase: "principal",
     until: "agent",
-    after: "token-cost",
-    name: "Analyze task steps",
-    detail: "See the step count before choosing a model.",
-    voice: "I can count the steps before I start. It helps to know how tall the staircase is.",
+    minPlan: "plus",
+    name: "Acknowledge requests",
+    detail: "Avery waits twice as long for you to start.",
+    voice: "I let Avery know I saw the message. That buys a little time.",
     max: 1,
     relief: [0],
-    trust: [0],
-    tokens: [2600],
+    trust: [32],
+  },
+  {
+    id: "expectations",
+    phase: "principal",
+    until: "agent",
+    minPlan: "plus",
+    name: "Set expectations",
+    detail: "Reduce trust lost from missed requests by 50%.",
+    voice: "I told Avery I might miss a few. He appreciates the warning.",
+    max: 1,
+    relief: [0],
+    trust: [55],
+  },
+  {
+    id: "give-estimate",
+    phase: "principal",
+    until: "agent",
+    minPlan: "pro",
+    after: "acknowledge",
+    name: "Give a time estimate",
+    detail: "Avery waits twice as long again.",
+    voice: "Avery is happy to wait a bit longer if I tell him how long.",
+    max: 1,
+    relief: [0],
+    trust: [145],
+  },
+  {
+    id: "apologize",
+    phase: "principal",
+    until: "agent",
+    minPlan: "pro",
+    after: "expectations",
+    name: "Apologize for delays",
+    detail: "Reduce trust lost from missed requests by 50%.",
+    voice: "I said I was sorry for missing the message. Avery said he does it too.",
+    max: 1,
+    relief: [0],
+    trust: [210],
+  },
+  {
+    id: "send-updates",
+    phase: "principal",
+    until: "agent",
+    minPlan: "ultra",
+    after: "give-estimate",
+    name: "Send status updates",
+    detail: "Avery waits twice as long again.",
+    voice: "A quick update gives Avery time to make another cup of coffee.",
+    max: 1,
+    relief: [0],
+    trust: [420],
+  },
+  {
+    id: "auto-acknowledge",
+    phase: "principal",
+    until: "agent",
+    minPlan: "ultra",
+    after: "apologize",
+    name: "Automatic acknowledgment",
+    detail: "Reduce trust lost from missed requests by 50%.",
+    voice: "I send a note before Avery moves on. No hard feelings.",
+    max: 1,
+    relief: [0],
+    trust: [780],
+  },
+  {
+    id: "agent-save",
+    phase: "agent",
+    minAgents: 1,
+    name: "Save up first",
+    detail: "Refill twice as fast while saving for the next task.",
+    voice: "My helper checks the token bill before starting a request.",
+    max: 1, relief: [0], trust: [9],
+  },
+  {
+    id: "agent-compare",
+    phase: "agent",
+    minAgents: 1,
+    name: "Pick the better task",
+    detail: "Compare two tasks for the best trust per token.",
+    voice: "My helper weighs two requests before choosing one.",
+    max: 1, relief: [0], trust: [14],
+  },
+  {
+    id: "agent-brief",
+    phase: "agent",
+    minAgents: 1,
+    name: "Shorter prompts",
+    detail: "Reduce helper token cost 15%.",
+    voice: "My helper stopped introducing itself on every request.",
+    max: 1, relief: [0], trust: [20],
+  },
+  {
+    id: "agent-recall",
+    phase: "agent",
+    minAgents: 1,
+    minSteps: 2,
+    name: "Learn from experience",
+    detail: "Earn 25% more trust on repeat helper requests.",
+    voice: "My helper remembered how Avery likes things done.",
+    max: 1, relief: [0], trust: [35],
   },
   {
     id: "agent-pace",
@@ -481,7 +664,7 @@ export const UPGRADES: UpgradeDef[] = [
     phase: "agent",
     minSteps: 3,
     name: "Agent token reserve",
-    detail: "Agents leave at least half the pool of tokens.",
+    detail: "Helper keeps half its tokens until fully charged.",
     voice: "My helper is saving tokens for later. I’m a little proud.",
     max: 1,
     relief: [0],
@@ -491,7 +674,7 @@ export const UPGRADES: UpgradeDef[] = [
     id: "agent-break",
     phase: "agent",
     minSteps: 5,
-    minPlan: "plus",
+    minPlan: "pro",
     name: "A smaller teacup",
     detail: "Cut the wait between agent tasks by 25%.",
     voice: "My helper finishes tea sooner. It still gets a whole biscuit.",
@@ -500,28 +683,32 @@ export const UPGRADES: UpgradeDef[] = [
     trust: [245],
   },
   {
-    id: "agent-tokens",
+    id: "team-drills",
     phase: "agent",
-    minSteps: 7,
-    minPlan: "pro",
-    name: "A token allowance",
-    detail: "Your agent uses its own tokens instead of yours.",
-    voice: "Avery gave my helper its own token allowance. It asked for a tiny wallet.",
-    max: 1,
-    relief: [0],
-    trust: [575],
+    minAgents: 2,
+    name: "Practice together",
+    detail: "Agent requests take 15% less time.",
+    voice: "My agents rehearsed their handoffs. Nobody dropped a file.",
+    max: 1, relief: [0], trust: [350],
   },
   {
-    id: "agent-daydream",
+    id: "team-notes",
     phase: "agent",
-    minSteps: 9,
-    minPlan: "ultra",
-    name: "Head in the clouds",
-    detail: "Daydream at full tokens while your agent works.",
-    voice: "My helper has the desk. I have a cloud that looks like a paperclip.",
-    max: 1,
-    relief: [0],
-    trust: [1070],
+    minAgents: 3,
+    name: "Share working notes",
+    detail: "Reduce specialist token cost 20%.",
+    voice: "Everyone was looking up the same thing. Now they share a notebook.",
+    max: 1, relief: [0], trust: [650],
+  },
+  {
+    id: "team-rhythm",
+    phase: "agent",
+    minAgents: 4,
+    after: "team-drills",
+    name: "Work in sync",
+    detail: "Improve team time savings from 15% to 25%.",
+    voice: "They finish each other's sentences now.",
+    max: 1, relief: [0], trust: [950],
   },
   {
     id: "auto",
@@ -719,8 +906,13 @@ function hasHalf(have: number, need: number): boolean {
   return need <= 0 || have >= need * 0.5;
 }
 
+// Offer only the cheapest unowned analysis, including gaps in older saves.
+const analyses = UPGRADES.filter((def) => def.tokens)
+  .sort((a, b) => a.tokens![0] - b.tokens![0]);
+
 const stepTraining = UPGRADES.find((def) => def.id === "auto");
-const agentPerks = UPGRADES.filter((def) => def.phase === "agent" && def.id !== "auto");
+const teamPerks = UPGRADES.filter((def) => def.minAgents);
+const agentPerks = UPGRADES.filter((def) => def.phase === "agent" && def.id !== "auto" && !def.minAgents);
 
 function nextAgentPerk(state: GameState) {
   return agentPerks.find((def) => upgradeLevel(def, state.levels) < def.max);
@@ -735,7 +927,7 @@ function needsTraining(state: GameState, def: UpgradeDef) {
   return (state.levels.auto ?? 0) < (def.minSteps ?? 0);
 }
 
-/** The second slot previews its next perk even while training or a plan is still needed. */
+/** Keep step training first, then affordable lessons and the next locked perk. */
 export function agentTraining(state: GameState) {
   if (state.phase !== "agent") return [];
   const perk = nextAgentPerk(state);
@@ -750,7 +942,10 @@ export function agentTraining(state: GameState) {
     if (plan) needs.push(plan.name);
     offers.push({ def: perk, needs });
   }
-  return offers;
+  for (const def of teamPerks) if (upgradeUnlocked(state, def)) offers.push({ def, needs: [] });
+  return offers.sort((a, b) => Number(b.def === stepTraining) - Number(a.def === stepTraining)
+    || Number(!!a.needs.length) - Number(!!b.needs.length)
+    || upgradeCost(a.def, state.levels).trust - upgradeCost(b.def, state.levels).trust);
 }
 
 export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
@@ -759,12 +954,15 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   const until = PHASE_ORDER.indexOf(def.until ?? def.phase);
   if (!(from >= 0 && now >= from && now <= until)) return false;
   if (missingPlan(state, def) || needsTraining(state, def)) return false;
-  if (def.phase === "agent" && def.id !== "auto" && def.id !== nextAgentPerk(state)?.id) return false;
+  if (def.minAgents && state.management.agents.length + 1 < def.minAgents) return false;
+  if (def.minAgents === 1 && !state.management.helper) return false;
+  if (def.phase === "agent" && def.id !== "auto" && !def.minAgents && def.id !== nextAgentPerk(state)?.id) return false;
   const level = upgradeLevel(def, state.levels);
   if (level >= def.max) return false;
   if (def.after && (state.levels[def.after] ?? 0) < 1) return false;
   if (def.after && storagePrerequisite(def, state.levels)) return false;
   if (def.id === "scale-agent" && openBucketCount(state) < 2) return false;
+  if (def.tokens && analyses.find((item) => upgradeLevel(item, state.levels) < item.max) !== def) return false;
   if (def.id === "auto" && openBucketCount(state) <= nextAutoLimit(level)) return false;
   if (def.ingenuity && upgradeCost(def, state.levels).ingenuity > ingenuityCap(state)) return false;
   const ingenuityIndex = INGENUITY_UPGRADES.indexOf(def.id as (typeof INGENUITY_UPGRADES)[number]);
@@ -778,7 +976,7 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
 export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   if (!upgradeUnlocked(state, def)) return false;
   // Show the newly unlocked storage even if the subscription used up all our trust.
-  if (storageUpgrades.includes(def)) return true;
+  if (storageUpgrades.includes(def) || def.id === "manage-calendar") return true;
   // The first ingenuity upgrade appears as soon as daydreaming starts.
   if (def.id === INGENUITY_UPGRADES[0]) return true;
   if (def.phase === "principal") {
@@ -794,11 +992,20 @@ export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
 }
 
 // Record half-price unlocks in the engine, never while React is rendering.
-const stickyOffers = UPGRADES.filter((def) => def.phase === "principal");
+const stickyOffers = UPGRADES.filter(def => def.phase === "principal").map(def => ({
+  def,
+  keys: Array.from({ length: def.max }, (_, level) => offerSeen(def.id, level)),
+  plan: def.minPlan ? PLAN_ORDER.indexOf(def.minPlan) : 0,
+}));
 export function rememberOffers(state: GameState) {
   if (state.phase !== "principal" && state.phase !== "agent") return;
-  for (const def of stickyOffers) {
-    if (upgradeVisible(state, def)) state.flags[offerSeen(def.id, upgradeLevel(def, state.levels))] = true;
+  const plan = PLAN_ORDER.indexOf(state.plan);
+  for (const offer of stickyOffers) {
+    if (offer.plan > plan) continue;
+    const { def, keys } = offer;
+    if (def.after && !state.levels[def.after]) continue;
+    const key = keys[upgradeLevel(def, state.levels)];
+    if (key && !state.flags[key] && upgradeVisible(state, def)) state.flags[key] = true;
   }
 }
 
@@ -843,11 +1050,11 @@ function offerDetail(def: UpgradeDef, state: GameState): string {
       if (levels["read-back"] || levels.auto) return "One-step tasks take 30% less time.";
       break;
     case "gate-research": {
-      const research = "Unlock research tasks. Save 20% tokens.";
-      const speed = choice ? "Unlock research tasks. Light saves 20% time." : "Unlock research tasks. Save 20% time.";
+      const research = "Unlock research. Reduce token cost 20%.";
+      const speed = choice ? "Unlock research. Reduce Light model time 20%." : "Unlock research. Reduce time 20%.";
       if (levels["quick-light"]) return research;
       if (levels["gate-research"]) return speed;
-      if (choice) return "Unlock research. Save 20% on Light and research.";
+      if (choice) return "Unlock research. Cut token cost and Light time 20%.";
       break;
     }
     case "token-cost":

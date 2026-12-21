@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BALLOTS, BLURBS, METRICS, PHASE_META, POLICIES, THRESHOLDS } from "../game/content.ts";
 import { ingenuityCap } from "../game/upgrades.ts";
 import { PlanDock, UpgradePanel } from "./UpgradePanel.tsx";
+import { ManagementPanel, WorkNav } from "./ManagementPanel.tsx";
+import { currentArea, WEEK_SECONDS } from "../game/management.ts";
 import { Portfolio } from "./Portfolio.tsx";
 import {
   EFFORTS,
   SCALE,
   allTasksAutomated,
+  bestModels,
+  estimatedSeconds,
   canAuto,
   canSeeSteps,
   canSeeTokenCost,
@@ -14,16 +18,18 @@ import {
   canSeeTrustAhead,
   comingTrust,
   runTokenCost,
+  requestPatience,
   isTokenThrottled,
   effortUnlocked,
   goals,
+  helperSavingsTarget,
   tokenSupply,
   standardsReady,
   stepLabel,
   stepStatus,
   stillnessIsSteward,
 } from "../game/engine.ts";
-import { consentWord, formatNum, formatOutcome, formatPrecise, formatTrust, money } from "../game/format.ts";
+import { consentWord, formatFixed, formatNum, formatOutcome, formatTrust, formatTrustHeader, money } from "../game/format.ts";
 import { clearGame, reloadLatest, saveGame } from "../game/storage.ts";
 import type { Action, GameState, WorkItem } from "../game/types.ts";
 
@@ -135,6 +141,9 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
           <strong>{open.length === 1 ? "Perform Task" : effort.name}</strong>
           {canSeeTrustAhead(state) ? <span>+{formatNum(trust)} Trust</span> : null}
           {canSeeTokenCost(state) ? <span>{cost} Tokens</span> : null}
+          {state.levels["task-time"] && (!busy || chosen) ? (
+            <span>~{Math.ceil(estimatedSeconds(state, item, effort.id))}s{chosen ? " left" : ""}</span>
+          ) : null}
         </button>
         );
       })}
@@ -142,19 +151,19 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
   );
 }
 
-function ProgressMeter({ item, label }: { item?: WorkItem; label: string }) {
-  const progress = Math.min(100, (item?.progress ?? 0) * 100);
+function ProgressMeter({ item, label, fraction = item?.progress ?? 0 }: { item?: WorkItem; label: string; fraction?: number }) {
+  const progress = Math.max(0, Math.min(100, fraction * 100));
   const steps = item?.steps || 1;
   const stepWidth = progress >= 100 ? 100 : (Math.max(0, progress) * steps) % 100;
   return (
     <div className="meter-pair">
       {steps > 1 && progress > 0 ? (
         <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
-          <span style={{ width: `${stepWidth}%` }} />
+          <span style={{ transform: `translateX(${stepWidth - 100}%)` }} />
         </div>
       ) : null}
       <div className="mini" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
-        <span style={{ width: `${progress}%` }} />
+        <span style={{ transform: `translateX(${progress - 100}%)` }} />
       </div>
     </div>
   );
@@ -185,7 +194,7 @@ function Task({ item, children, pinned = false, note }: {
         <>
           {item.progress > 0 && (
             <div className="mini" aria-hidden="true">
-              <span style={{ width: `${Math.min(100, item.progress * 100)}%` }} />
+              <span style={{ transform: `scaleX(${Math.min(1, item.progress)})` }} />
             </div>
           )}
           <div className="card-actions">{children}</div>
@@ -258,14 +267,36 @@ function TaskOutcome({ state, floating = false }: { state: GameState; floating?:
   );
 }
 
+function PatienceMeter({ state, item }: { state: GameState; item?: WorkItem }) {
+  const patience = item && requestPatience(state, item);
+  if (!patience) {
+    return <ProgressMeter item={item} label={item && isTokenThrottled(state, item) ? "Task progress, throttled based on token usage" : "Task progress"} />;
+  }
+  const { remaining, limit } = patience;
+  const urgent = remaining <= 10;
+  return (
+    <div className={urgent ? "patience is-urgent" : "patience"}>
+      <span role="status">{urgent ? "Start soon" : "Avery is waiting"}</span>
+      <div className="mini" aria-hidden="true">
+        <span style={{ transform: `scaleX(${remaining / limit})` }} />
+      </div>
+      {state.levels["analyze-patience"] ? <span role="timer">{Math.ceil(remaining)}s</span> : null}
+    </div>
+  );
+}
+
 function AveryTask({ state, dispatch }: Props) {
   const agentReady = state.phase === "agent" && (state.levels.auto ?? 0) >= 1;
   const item = state.queue.find((entry) => !canAuto(state, entry));
   const automated = agentReady ? state.queue.find((entry) => canAuto(state, entry)) : undefined;
+  if (state.management.home && agentReady) return <div className="task-window">
+    <article className="card is-handle"><AgentProgress state={state} item={automated} /></article>
+  </div>;
   const cap = tokenSupply(state).cap;
-  const tokenWidth = Math.max(0, Math.min(100, (state.tokens / cap) * 100));
+  const tokenFill = Math.max(0, Math.min(1, state.tokens / cap));
   const throttled = item && isTokenThrottled(state, item);
-  const previews = Number(canSeeTokenCost(state)) + Number(canSeeTrustAhead(state));
+  const previews = Number(canSeeTokenCost(state)) + Number(canSeeTrustAhead(state)) + Number(!!state.levels["task-time"]);
+  const best = item && !item.working && state.levels["model-yield"] ? bestModels(state, item) : null;
   return (
     <div className="task-window" data-previews={previews} data-plan={state.plan}>
       <TaskOutcome state={state} floating />
@@ -275,7 +306,7 @@ function AveryTask({ state, dispatch }: Props) {
         </div>
         <div className="handle-foot">
           <div className="task-progress">
-            <ProgressMeter item={item} label={throttled ? "Task progress, throttled based on token usage" : "Task progress"} />
+            <PatienceMeter state={state} item={item} />
           </div>
           <div className="handle-meta">
             <span className="task-status">
@@ -288,33 +319,60 @@ function AveryTask({ state, dispatch }: Props) {
             </span>
           </div>
           <div className="mini pool" role="meter" aria-label="Tokens" aria-valuemin={0} aria-valuemax={cap} aria-valuenow={Math.floor(state.tokens)}>
-            <span style={{ width: `${tokenWidth}%` }} />
+            <span style={{ transform: `scaleX(${tokenFill})` }} />
           </div>
           <div className="card-actions">
             {item ? effortButtons(state, item, dispatch) : state.checkInNote ? <p className="idle-note">{state.checkInNote}</p> : null}
           </div>
-          {agentReady ? <AgentBar state={state} item={automated} /> : null}
+          {state.levels["model-yield"] ? (
+            <div className="model-yield">
+              {best && <>
+                <span>Trust/sec · <strong>{best.perSecond}</strong></span>
+                <span>Trust/token · <strong>{best.perToken}</strong></span>
+              </>}
+            </div>
+          ) : null}
+          {agentReady ? <AgentProgress state={state} item={automated} /> : null}
         </div>
       </article>
     </div>
   );
 }
 
-function agentBarLabel(state: GameState, item: WorkItem | undefined): string {
-  if (!state.agentOn) return "Agent: off";
-  if (!item) return "Agent: Idle";
-  if (!item.progress && !canSeeSteps(state)) return "Agent: Waiting";
-  return `Agent: ${stepLabel(item.steps || 1)}`;
-}
-
-function AgentBar({ state, item }: { state: GameState; item: WorkItem | undefined }) {
-  const throttled = item && isTokenThrottled(state, item);
-  return (
-    <div className={throttled ? "agent-bar is-throttled" : "agent-bar"}>
-      <p className="agent-steps">{agentBarLabel(state, item)}</p>
-      <ProgressMeter item={item} label={throttled ? "Task progress, throttled based on token usage" : "Agent task progress"} />
+function AgentProgress({ state, item }: { state: GameState; item?: WorkItem }) {
+  const m = state.management;
+  const helper = m.helper;
+  const target = item && helper ? helperSavingsTarget(state, item) : 0;
+  const saving = helper && helper.tokens < target;
+  const timed = state.levels["agent-time"];
+  const wait = Math.ceil(state.autoAfter - state.elapsed);
+  const status = !state.agentOn ? "Off" : saving ? "Saving tokens"
+    : !item ? timed && wait > 0 ? `Break · ${wait}s` : "Idle"
+    : timed && !item.effort ? "Waiting for tokens"
+    : timed && item.effort ? `${stepLabel(item.steps || 1)} · ~${Math.ceil(estimatedSeconds(state, item, item.effort))}s`
+    : !item.progress && !canSeeSteps(state) ? "Waiting" : stepLabel(item.steps || 1);
+  return <div className="agent-progress" aria-label="Agent progress" role="group">
+    <div className={item && isTokenThrottled(state, item) ? "agent-bar is-throttled" : "agent-bar"}>
+      <p className="agent-steps">Helper · {status}</p>
+      <ProgressMeter item={saving ? undefined : item} fraction={saving ? helper.tokens / target : undefined}
+        label={saving ? "Helper token savings" : "Helper task progress"} />
     </div>
-  );
+    {m.agents.map(agent => {
+      const tasks = agent.job === "Tasks";
+      const work = tasks ? agent.work ?? undefined : undefined;
+      const name = `Agent ${agent.id} · ${agent.job}`;
+      const remaining = Math.max(0, m.nextWeek - state.elapsed);
+      const resting = Math.ceil(agent.next - state.elapsed);
+      const paused = !agent.share || (tasks && !state.agentOn);
+      const detail = paused ? "Off" : !tasks ? m.delegated ? `${Math.ceil(remaining)}s` : `${m.coverage.length}/3 chores`
+        : work ? stepLabel(work.steps) : timed && resting > 0 ? `Break · ${resting}s` : "Idle";
+      const fraction = tasks ? work?.progress : paused ? 0 : m.delegated ? 1 - remaining / WEEK_SECONDS : m.coverage.length / 3;
+      return <div className="agent-bar" key={agent.id} title={work?.title}>
+        <p className="agent-steps">{name} · {detail}</p>
+        <ProgressMeter item={work} fraction={fraction} label={name + " progress"} />
+      </div>;
+    })}
+  </div>;
 }
 
 function WorkQueue({ state, dispatch }: Props) {
@@ -630,6 +688,10 @@ function Settings({ state, dispatch }: Props) {
         </svg>
       </button>
       <div id="settings-actions" className="settings-actions" hidden={!open}>
+        <p className="settings-stat">
+          <span>Lifetime trust</span>
+          <strong>{formatTrust(state.stats.trustEarned)}</strong>
+        </p>
         <button type="button" onClick={() => {
           saveGame(state);
           void reloadLatest();
@@ -645,9 +707,9 @@ function Settings({ state, dispatch }: Props) {
   );
 }
 
-function RecordPane({ state }: { state: GameState }) {
+const RecordPane = memo(function RecordPane({ log }: { log: GameState["log"] }) {
   const scroller = useRef<HTMLDivElement>(null);
-  const lastId = state.log.at(-1)?.id;
+  const lastId = log.at(-1)?.id;
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -657,18 +719,29 @@ function RecordPane({ state }: { state: GameState }) {
     <aside className="journal" aria-label="Reports">
       <div className="log" ref={scroller} role="log">
         <div className="log-spacer" aria-hidden="true" />
-        {state.log.map((line) => (
+        {log.map((line) => (
           <p key={line.id} data-phase={line.phase}>{line.text}</p>
         ))}
       </div>
     </aside>
   );
+});
+
+interface IngenuitySource {
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => number;
 }
 
-export function Surface({ state, dispatch }: Props) {
-  const [investing, setInvesting] = useState(true);
+const IngenuityAmount = memo(function IngenuityAmount({ source, cap }: { source: IngenuitySource; cap: number }) {
+  const value = useSyncExternalStore(source.subscribe, source.getSnapshot);
+  return <span className="ingenuity-slot">
+    <RisingAmount value={value} tone="ingenuity">{formatFixed(value)}/{cap}</RisingAmount>
+  </span>;
+});
+
+export function Surface({ state, dispatch, ingenuity }: Props & { ingenuity: IngenuitySource }) {
+  const area = currentArea(state);
   const account = state.phase === "principal" || state.phase === "agent" ? state.finance : null;
-  const taskWaiting = account && investing && state.queue.some((item) => !item.working && !canAuto(state, item));
   const meta = PHASE_META[state.phase];
   const cap = ingenuityCap(state);
   const agentOpen = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
@@ -680,22 +753,22 @@ export function Surface({ state, dispatch }: Props) {
           <div className="avery-stats">
             <p className="stat-trust">
               <span>Trust</span>
-              <RisingAmount value={state.resources.trust} tone="trust">
-                {formatTrust(state.resources.trust)}
-              </RisingAmount>
+              <span className="trust-slot">
+                <RisingAmount value={state.resources.trust} tone="trust">
+                  {formatTrustHeader(state.resources.trust)}
+                </RisingAmount>
+              </span>
             </p>
             {(state.levels["invent"] ?? 0) > 0 ? (
               <p className="stat-ingenuity" title={state.resources.ingenuity > cap
                 ? "You can spend your extra ingenuity. Only points up to the cap count toward trust."
                 : undefined}>
                 <span>Ingenuity</span>
-                <RisingAmount value={state.resources.ingenuity} tone="ingenuity">
-                  {formatPrecise(state.resources.ingenuity)}/{cap}
-                </RisingAmount>
+                <IngenuityAmount source={ingenuity} cap={cap} />
               </p>
             ) : null}
             {account && (
-              <button className="cash-link" type="button" title="Show investments" onClick={() => setInvesting(true)}>
+              <button className="cash-link" type="button" title="Show bank" onClick={() => dispatch({ type: "view", area: "Bank" })}>
                 <span>Cash</span>
                 <RisingAmount value={account.cash} tone="cash">
                   {account.cash < 1_000_000 ? money(account.cash) : `$${formatNum(account.cash / 100)}`}
@@ -706,24 +779,17 @@ export function Surface({ state, dispatch }: Props) {
         ) : null}
         <Settings state={state} dispatch={dispatch} />
       </header>
-      <RecordPane state={state} />
+      <RecordPane log={state.log} />
       {state.phase === "market" ? <Market state={state} dispatch={dispatch} /> : null}
       {state.phase === "crisis" ? <Crisis state={state} dispatch={dispatch} /> : null}
       {state.phase === "custody" ? <Custody state={state} dispatch={dispatch} /> : null}
       {state.phase === "household" || state.phase === "platform" || state.phase === "civic" ? (
         <Choices state={state} dispatch={dispatch} />
       ) : null}
-      {agentOpen && (state.phase === "principal" || state.phase === "agent") ? (
+      <WorkNav state={state} dispatch={dispatch} />
+      {area === "Tasks" && !state.management.home && !state.flags["setup-helper"] && agentOpen && (state.phase === "principal" || state.phase === "agent") ? (
         <div className="agent-switch">
-          {account && (
-            <div className="work-switch" role="group" aria-label="Main view">
-              <button type="button" aria-pressed={!investing} onClick={() => setInvesting(false)}>
-                Tasks{taskWaiting && <span role="img" aria-label="Task waiting" />}
-              </button>
-              <button type="button" aria-pressed={investing} onClick={() => setInvesting(true)}>Invest</button>
-            </div>
-          )}
-          <span id="agent-switch-label">Agent</span>
+          <span id="agent-switch-label">Task agents</span>
           <button
             type="button"
             className={state.agentOn ? "switch on" : "switch"}
@@ -736,16 +802,20 @@ export function Surface({ state, dispatch }: Props) {
           </button>
         </div>
       ) : null}
-      {account && investing ? (
+      {area === "Invest" && account ? (
         <Portfolio account={account} dispatch={dispatch} />
+      ) : area !== "Tasks" ? (
+        area !== "Upgrades" && <ManagementPanel key={area} state={state} dispatch={dispatch} />
       ) : state.phase === "principal" || state.phase === "agent" || state.phase === "household" || state.phase === "office" || state.phase === "civic" ? (
         <WorkQueue state={state} dispatch={dispatch} />
       ) : null}
-      <div className="below">
-        <Goals state={state} />
-        <UpgradePanel state={state} dispatch={dispatch} />
-      </div>
-      <PlanDock state={state} dispatch={dispatch} />
+      {(area === "Tasks" || area === "Team" || area === "Upgrades") && <>
+        <div className="below">
+          {area === "Tasks" && <Goals state={state} />}
+          <UpgradePanel state={state} dispatch={dispatch} />
+        </div>
+        <PlanDock state={state} dispatch={dispatch} />
+      </>}
     </section>
   );
 }

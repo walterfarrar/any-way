@@ -1,5 +1,5 @@
 import { PLAN_ORDER, PLANS } from "./content.ts";
-import type { GameState, UpgradeDef } from "./types.ts";
+import type { GameState, PlanId, UpgradeDef } from "./types.ts";
 import { agentTraining, UPGRADES, upgradeCost, upgradeLevel, upgradeVisible } from "./upgrades.ts";
 
 type Plan = (typeof PLANS)[number];
@@ -47,16 +47,39 @@ function canBuy(state: GameState, offer: Offer) {
   );
 }
 
-function plusUnlocked(state: GameState): boolean {
-  const helper = (state.levels["scale-agent"] ?? 0) > 0 || state.phase === "agent";
-  return (state.levels["gate-research"] ?? 0) > 0 && helper && (state.levels["hold-ingenuity"] ?? 0) > 0;
+// Each row describes purchases available on the preceding subscription.
+const milestones = {
+  plus: { Tasks: "gate-research", Analyze: "token-cost", Mind: "hold-ingenuity", Agents: "scale-agent" },
+  pro: { Tasks: "gate-phone", Analyze: "read-back", Mind: "think-wait", Agents: 3 },
+  ultra: { Tasks: "gate-social", Analyze: "trust-ahead", Mind: "think-stay", Agents: 5 },
+} satisfies Record<Exclude<PlanId, "basic">, Record<TabName, string | number>>;
+
+export function subscriptionProgress(state: GameState) {
+  if (state.phase !== "principal" && state.phase !== "agent") return null;
+  const plan = PLANS.find((item) => item.id === PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1]);
+  if (!plan || plan.id === "basic") return null;
+  const required = milestones[plan.id];
+  const missing = TAB_ORDER.flatMap((tab) => {
+    const target = required[tab];
+    if (typeof target === "number") {
+      return (state.levels.auto ?? 0) >= target ? [] : [{ tab, name: `Automate up to ${target} steps` }];
+    }
+    if (target === "scale-agent") {
+      if (state.flags["setup-helper"]) return [{ tab, name: "Assign your helper in Team" }];
+      if (state.phase === "agent") return [];
+      return state.levels[target] ? [] : [{ tab, name: "Build a little helper" }];
+    }
+    const def = UPGRADES.find((item) => item.id === target)!;
+    return upgradeLevel(def, state.levels) >= def.max ? [] : [{ tab, name: def.name }];
+  });
+  return { plan, missing };
 }
 
 export function subscriptionOffer(state: GameState): PlanOffer | null {
-  if (state.phase !== "principal" && state.phase !== "agent") return null;
-  const next = PLANS.find((plan) => plan.id === PLAN_ORDER[PLAN_ORDER.indexOf(state.plan) + 1]);
-  if (!next || (next.id === "plus" && !plusUnlocked(state))) return null;
-  if (!(state.pitching || (state.stats.trustEarned >= next.trust && state.stats.resolved >= next.handled))) return null;
+  const progress = subscriptionProgress(state);
+  // A pitch already paid for in an earlier save still finishes.
+  if (!progress || (!state.pitching && progress.missing.length)) return null;
+  const next = progress.plan;
   const key = `plan:${next.id}`;
   return {
     plan: next,

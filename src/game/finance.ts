@@ -32,6 +32,9 @@ export interface Position {
 }
 
 export interface Finance {
+  reserve: number;
+  reserveGoal: number;
+  savings: number;
   cash: number;
   deposits: number;
   dividends: number;
@@ -52,7 +55,7 @@ export function createFinance(): Finance {
     positions[asset.id] = { price: asset.price, units: 0, basis: 0, history: [asset.price] };
   }
   const account: Finance = {
-    cash: STARTING_CASH, deposits: STARTING_CASH, dividends: 0, accrued: 0, fees: 0,
+    reserve: 0, reserveGoal: 0, savings: SAVINGS, cash: STARTING_CASH, deposits: STARTING_CASH, dividends: 0, accrued: 0, fees: 0,
     stocks: false, investedDays: 0, day: 0, seconds: 0, cycle: 0, plan: "manual", positions,
   };
   // Three months of quotes predate Avery's account. No deposits or income accrue here.
@@ -160,6 +163,10 @@ function movePrices(account: Finance) {
   }
 }
 
+export function reserveDeposit(account: Finance) {
+  return Math.min(Math.max(0, account.reserveGoal - account.reserve), Math.floor(account.savings / 2));
+}
+
 /** Advance only on a simulated trading day. Keep previous game snapshots immutable. */
 export function advanceFinance(prev: Finance, dt: number): Finance {
   const seconds = prev.seconds + dt;
@@ -180,8 +187,10 @@ export function advanceFinance(prev: Finance, dt: number): Finance {
     if (account.day % MONTH === 0) {
       const payout = Math.floor(account.accrued);
       account.accrued -= payout;
-      account.cash += SAVINGS + payout;
-      account.deposits += SAVINGS;
+      const reserve = reserveDeposit(account);
+      account.reserve += reserve;
+      account.cash += account.savings - reserve + payout;
+      account.deposits += account.savings - reserve;
       account.dividends += payout;
       rebalance(account);
     }

@@ -1,3 +1,5 @@
+import type { TeamAction } from "./team.ts";
+import type { Management, ManagementAction } from "./management.ts";
 import type { Finance, FinanceAction } from "./finance.ts";
 
 export type PhaseId =
@@ -84,6 +86,8 @@ export interface WorkItem {
   pairId: number | null;
   /** Keep the player's request even when the agent could also handle it. */
   manual?: boolean;
+  /** Active seconds spent waiting for the player to start. */
+  waited?: number;
   progress: number;
   working: boolean;
   /** Tokens already taken for this run. Spent as progress fills. */
@@ -126,6 +130,7 @@ export interface UpgradeDef {
   minPlan?: PlanId;
   /** Agent perks unlock in order as the helper learns longer tasks. */
   minSteps?: number;
+  minAgents?: number;
   /** Last phase this upgrade can still be bought. Defaults to phase. */
   until?: PhaseId;
   name: string;
@@ -185,6 +190,7 @@ export interface GameState {
   elapsed: number;
   savedAt: number;
   resources: Resources;
+  management: Management;
   finance: Finance | null;
   levels: Record<string, number>;
   flags: Record<string, boolean>;
@@ -238,9 +244,10 @@ export interface GameState {
 }
 
 export type Action =
+  | TeamAction
+  | ManagementAction
   | FinanceAction
   | { type: "start" }
-  | { type: "dismiss-away" }
   | { type: "resolve"; id: number; careful?: boolean; effort?: EffortLevel }
   | { type: "ask-pair"; pairId: number }
   | { type: "buy"; id: string }

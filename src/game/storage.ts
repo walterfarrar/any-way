@@ -1,7 +1,20 @@
 import { MAX_AUTO_STEPS, MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
-import { createFinance } from "./finance.ts";
-import { applyOffline, createGame, grantLegacyBucketGates, planSupply, taskTokenCost } from "./engine.ts";
+import { createFinance, SAVINGS } from "./finance.ts";
+import { allocated, agentCap, MAX_SHARED, newAgent, SHARE_STEP, type Job, type Specialist } from "./team.ts";
+import { applyOffline, createGame, grantLegacyBucketGates, planSupply, runTokenCost, taskTokenCost } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
+
+function asTaskJob(job: string | undefined): Job {
+  return job === "Calendar" || job === "Home" ? job : "Tasks";
+}
+
+function migrateSpecialist(agent: Specialist): Specialist {
+  const saved: Specialist["saved"] = {};
+  for (const [job, work] of Object.entries(agent.saved ?? {})) {
+    if (work) saved[asTaskJob(job)] ??= work;
+  }
+  return { ...agent, job: asTaskJob(agent.job), saved };
+}
 
 function withSteps(item: WorkItem): WorkItem {
   if ("agency" in item) delete item.agency;
@@ -50,18 +63,83 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     typeof raw.stats?.trustEarned === "number" ? raw.stats.trustEarned : Math.max(0, raw.resources?.trust ?? 0);
   const levels = legacyGates ? grantLegacyBucketGates(raw.levels ?? {}, trustEarned) : { ...raw.levels };
   // Existing access to money includes the newly preceding life choices.
-  if (levels["gate-money-control"]) levels["gate-life"] = 1;
+  const legacyBank = !!levels["gate-money-control"];
+  if (legacyBank) {
+    levels["gate-life"] = levels["gate-coordinate"] = 1;
+    delete levels["gate-money-control"];
+  }
   delete levels["gate-medical"];
-  // The former final purchase now includes both financial task lengths.
+  // Keep the former final purchase at the top of the training ladder.
   if (levels.auto === 12) levels.auto = 13;
   const resources = { ...fresh.resources, ...raw.resources };
+  // Retired Head in the Clouds. Refund the purchase without adding lifetime trust.
+  if (levels["agent-daydream"]) {
+    resources.trust += 1070;
+    delete levels["agent-daydream"];
+  }
+  const hadAllowance = !!levels["agent-tokens"];
+  if (hadAllowance) resources.trust += 575;
+  delete levels["agent-tokens"];
   if ("agency" in resources) delete resources.agency;
   if (raw.phase === "agent" || levels["scale-agent"]) levels.auto = Math.min(MAX_AUTO_STEPS, Math.max(1, levels.auto ?? 0));
-  return {
+  const management = { ...fresh.management, ...raw.management };
+  // Preserve the former automatic unlock only for saves from before the purchase existed.
+  if (!raw.flags?.["calendar-upgrade"] && (levels.auto >= 11 || management.home || management.delegated)) {
+    levels["manage-calendar"] = 1;
+  }
+  let tokens = typeof raw.tokens === "number" ? raw.tokens : planSupply(raw.plan ?? "basic").cap;
+  // Keep previously assigned roles without charging the new hiring fee.
+  if (!raw.management?.agents && raw.management) {
+    const old = raw.management as typeof management & { specialist?: Job };
+    const roles: Job[] = [];
+    if (old.specialist) roles.push(asTaskJob(old.specialist));
+    if (old.delegated) roles.push("Calendar");
+    if (old.housekeeper) roles.push("Home");
+    const cap = planSupply(raw.plan ?? "basic").cap + (levels["spare-charge"] ? 400 : 0);
+    management.agents = roles.map((job, i) => {
+      const agent = newAgent(i + 1, job, 10);
+      agent.tokens = Math.min(tokens, agentCap(cap, agent.share));
+      tokens -= agent.tokens;
+      return agent;
+    });
+    if ("specialist" in management) delete management.specialist;
+  }
+  if (management.helper) management.helper = migrateSpecialist(management.helper);
+  management.agents = management.agents.map(migrateSpecialist);
+  if (raw.phase === "agent" && !raw.flags?.["setup-helper"] &&
+      (!raw.management || !("helper" in raw.management) || management.helper?.share === 0 || (hadAllowance && !management.helper))) {
+    // Existing helpers keep working. Make room for a minimum share in a fully allocated roster.
+    const cap = planSupply(raw.plan ?? "basic").cap + (levels["spare-charge"] ? 400 : 0);
+    if (allocated(management) === MAX_SHARED) {
+      const donor = management.agents.find(a => a.share > SHARE_STEP) ?? management.agents.find(a => a.job === "Tasks");
+      if (donor) {
+        donor.share -= SHARE_STEP;
+        const returned = Math.min(donor.tokens, agentCap(cap, SHARE_STEP));
+        donor.tokens -= returned;
+        tokens += returned;
+      }
+    }
+    const share = Math.min(15, MAX_SHARED - allocated(management));
+    const helper = newAgent(0, "Tasks", share);
+    helper.tokens = Math.min(tokens, agentCap(cap, share));
+    tokens -= helper.tokens;
+    management.helper = helper;
+  }
+  if (legacyBank) {
+    management.area = "Invest";
+    management.banked = management.budgeted = true;
+  }
+  const finance = legacyBank || (management.delegated && management.home && management.rounds > 0) || management.banked || raw.finance ? raw.finance ?? createFinance() : null;
+  if (finance) {
+    finance.savings ??= SAVINGS;
+    finance.reserve ??= 0;
+    finance.reserveGoal ??= 0;
+  }
+  const state: GameState = {
     ...fresh,
     ...raw,
     resources,
-    finance: levels["gate-money-control"] ? raw.finance ?? createFinance() : null,
+    management, finance,
     stats: { ...fresh.stats, ...raw.stats, trustEarned },
     upgradesSeen: Array.isArray(seen) ? seen.filter((key) => typeof key === "string") : [],
     remembered: Array.isArray(raw.remembered) ? raw.remembered.filter((title) => typeof title === "string") : [],
@@ -69,7 +147,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     custody: { ...fresh.custody, ...raw.custody },
     choices: { ...fresh.choices, ...raw.choices },
     levels,
-    flags: { ...(raw.flags ?? {}), "hold-household": true, "bucket-gates": true },
+    flags: { ...(raw.flags ?? {}), "hold-household": true, "bucket-gates": true, "calendar-upgrade": true },
     log: dropRetiredLines(shortenOpening(raw.log ?? [])),
     queue: (raw.queue ?? []).filter((item) => item.kind !== "medical-decision").map(withSteps),
     askAfter: typeof raw.askAfter === "number" ? raw.askAfter : 0,
@@ -77,10 +155,10 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     checkInTrust: typeof raw.checkInTrust === "number" ? raw.checkInTrust : 0,
     industries: raw.industries?.length ? raw.industries : fresh.industries,
     plan: raw.plan === "plus" || raw.plan === "pro" || raw.plan === "ultra" ? raw.plan : "basic",
-    tokens: typeof raw.tokens === "number" ? raw.tokens : planSupply(raw.plan ?? "basic").cap,
+    tokens,
     pitching: raw.pitching === true,
     pitchProgress: typeof raw.pitchProgress === "number" ? raw.pitchProgress : 0,
-    agentOn: raw.agentOn === true,
+    agentOn: management.home || raw.agentOn === true,
     lastOutcome: Array.isArray(raw.lastOutcome)
       ? raw.lastOutcome.filter((line) => line && line.label !== "Agency" && typeof line.label === "string" && typeof line.amount === "number")
       : null,
@@ -89,6 +167,15 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     outcomeAuto: raw.outcomeAuto === true,
     v: 1,
   };
+  if (hadAllowance) {
+    // Credit completed work so the helper pays only for the remaining progress.
+    for (const item of state.queue) {
+      if (item.tokenBill !== 0 || !item.effort) continue;
+      item.tokenBill = runTokenCost(state, item.steps, item.effort, true, item.title);
+      item.tokenSpent = item.tokenBill * item.progress;
+    }
+  }
+  return state;
 }
 
 export function loadGame(): GameState {

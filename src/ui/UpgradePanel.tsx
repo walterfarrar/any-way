@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import { tokenSupply, totalSupply } from "../game/engine.ts";
 import { formatNum } from "../game/format.ts";
 import type { Action, GameState, UpgradeDef } from "../game/types.ts";
-import { upgradeCost, upgradeLevel, upgradeOffer } from "../game/upgrades.ts";
-import { subscriptionOffer, upgradeTabs, type PlanOffer, type UpgradeTab } from "../game/upgradeTabs.ts";
+import { UPGRADES, upgradeCost, upgradeLevel, upgradeOffer } from "../game/upgrades.ts";
+import { allocated } from "../game/team.ts";
+import { subscriptionOffer, subscriptionProgress, upgradeTabs, type PlanOffer, type UpgradeTab } from "../game/upgradeTabs.ts";
 import type { PLANS } from "../game/content.ts";
 
 interface Props {
@@ -38,6 +40,8 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
           {def.max > 1 && def.id !== "auto" ? ` · ${level}/${def.max}` : ""}
         </h4>
         <p>{offer.detail}</p>
+        {cost.tokens > tokenSupply(state).cap && cost.tokens <= totalSupply(state).cap &&
+          <p>Lower token shares in Team to make room.</p>}
       </div>
       <button type="button" className="btn" disabled={!afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
         {needs.length > 0 ? <><small>Needs</small><span>{needs.join(" + ")}</span></> : <span>{price || "Free"}</span>}
@@ -74,7 +78,7 @@ function Subscription({ state, dispatch, next }: Props & { next: (typeof PLANS)[
 }
 
 function emptyMessage(name: UpgradeTab["name"]) {
-  if (name === "Agents") return "Your little helper has learned every trick.";
+  if (name === "Agents") return "No agent upgrades available right now.";
   if (name === "Analyze") return "Nothing new to analyze right now.";
   return name === "Mind" ? "No new ideas just yet." : "No more task upgrades right now.";
 }
@@ -128,11 +132,26 @@ function PlanArea({ state, dispatch, offer }: Props & { offer: PlanOffer }) {
   );
 }
 
-export function PlanDock({ state, dispatch }: Props) {
+export const PlanDock = memo(function PlanDock({ state, dispatch }: Props) {
   const plan = subscriptionOffer(state);
-  if (!plan) return null;
-  return <PlanArea state={state} dispatch={dispatch} offer={plan} />;
-}
+  if (plan) return <PlanArea state={state} dispatch={dispatch} offer={plan} />;
+  if (state.phase !== "agent") return null;
+  const progress = subscriptionProgress(state);
+  if (!progress) return null;
+  const { missing } = progress;
+  return (
+    <details className="plan-area plan-requirements">
+      <summary>{progress.plan.name} requirements · {missing.length} remaining</summary>
+      {missing.map(({ tab, name }) => (
+        <p key={tab}><strong>{tab}</strong> · {name}</p>
+      ))}
+    </details>
+  );
+}, (prev, next) => prev.dispatch === next.dispatch && prev.state.phase === next.state.phase
+  && prev.state.plan === next.state.plan && prev.state.levels === next.state.levels
+  && prev.state.pitching === next.state.pitching && prev.state.upgradesSeen === next.state.upgradesSeen
+  && prev.state.flags["setup-helper"] === next.state.flags["setup-helper"]
+  && prev.state.resources.trust === next.state.resources.trust);
 
 function UpgradeBadge({ count, unseen, ready }: Pick<UpgradeTab, "count" | "unseen" | "ready">) {
   const badge = useRef<HTMLSpanElement>(null);
@@ -151,7 +170,21 @@ function UpgradeBadge({ count, unseen, ready }: Pick<UpgradeTab, "count" | "unse
   return <span ref={badge} className={classes.filter(Boolean).join(" ")}>{count}</span>;
 }
 
-export function UpgradePanel({ state, dispatch }: Props) {
+// Token meters move continuously. Offers only appear at half price and become ready at full price.
+const tokenThresholds = UPGRADES.flatMap(def => def.tokens?.flatMap(price => [price / 2, price]) ?? []);
+
+function sameOffers({ state: a, dispatch }: Props, { state: b, dispatch: send }: Props) {
+  return dispatch === send && a.levels === b.levels && a.plan === b.plan && a.phase === b.phase
+    && a.upgradesSeen === b.upgradesSeen && a.management.agents.length === b.management.agents.length
+    && !!a.management.helper === !!b.management.helper && allocated(a.management) === allocated(b.management)
+    && a.resources.trust === b.resources.trust && a.resources.relief === b.resources.relief
+    && a.resources.ingenuity === b.resources.ingenuity
+    && (a.tokens === b.tokens || tokenThresholds.every(price => (a.tokens >= price) === (b.tokens >= price)))
+    && Object.keys(a.flags).length === Object.keys(b.flags).length
+    && Object.keys(a.flags).every(key => a.flags[key] === b.flags[key]);
+}
+
+export const UpgradePanel = memo(function UpgradePanel({ state, dispatch }: Props) {
   const tabs = upgradeTabs(state);
   const [selected, setSelected] = useState<UpgradeTab["name"]>(() => tabs.find((tab) => tab.count)?.name ?? "Tasks");
   const active = tabs.find((tab) => tab.name === selected) ?? tabs[0];
@@ -197,4 +230,4 @@ export function UpgradePanel({ state, dispatch }: Props) {
       <Offers key={active.name} tab={active} state={state} dispatch={dispatch} />
     </section>
   );
-}
+}, sameOffers);

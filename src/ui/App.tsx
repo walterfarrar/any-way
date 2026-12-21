@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { PHASE_ORDER, endingCopy } from "../game/content.ts";
-import { applyOffline, reduce, tick } from "../game/engine.ts";
-import { consentWord, formatNum, formatTrust } from "../game/format.ts";
+import { reduce, tick } from "../game/engine.ts";
+import { currentArea } from "../game/management.ts";
+import { consentWord, formatNum, formatTrustHeader } from "../game/format.ts";
 import { clearGame, loadGame, reloadLatest, saveGame } from "../game/storage.ts";
 import type { Action, GameState, Passage } from "../game/types.ts";
 import { RisingAmount, Surface } from "./Surface.tsx";
@@ -13,7 +14,7 @@ function secondStat(state: GameState): { label: string; value: string } {
     case "principal":
     case "agent":
     case "household":
-      return { label: "Trust", value: formatTrust(state.resources.trust) };
+      return { label: "Trust", value: formatTrustHeader(state.resources.trust) };
     case "office":
       return { label: "Dependence", value: String(Math.round(state.resources.dependence)) };
     case "platform":
@@ -116,41 +117,69 @@ function Ending({ state, dispatch }: { state: GameState; dispatch: (action: Acti
 export default function App() {
   const [state, setState] = useState(loadGame);
   const ref = useRef(state);
+  // Publish visible hundredths independently of the task animation cadence.
+  const [ingenuity] = useState(() => {
+    const listeners = new Set<() => void>();
+    return {
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      getSnapshot: () => Math.floor(ref.current.resources.ingenuity * 100 + 1e-6) / 100,
+      notify: () => listeners.forEach(listener => listener()),
+    };
+  });
+  const advanceFrame = useEffectEvent((current: GameState, dt: number, inactive: boolean) =>
+    tick(current, dt, inactive ? "inactive" : "active")
+  );
 
   const dispatch = useCallback((action: Action) => {
     const current = ref.current;
     const next = reduce(current, action);
     if (next === current) return;
     ref.current = next;
+    if (next.resources.ingenuity !== current.resources.ingenuity) ingenuity.notify();
     setState(next);
     saveGame(next);
-  }, []);
+  }, [ingenuity]);
 
   useEffect(() => {
     let last = performance.now();
+    let lastInput = last;
+    const recordInput = () => { lastInput = performance.now(); };
+    const inputEvents = ["pointerdown", "pointermove", "keydown", "wheel"];
     let acc = 0;
     let saveAcc = 0;
     let frame = 0;
-    let hiddenAt = document.hidden ? Date.now() : null;
+    const away = () => document.hidden || !document.hasFocus();
+    let paused = away();
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const current = ref.current;
-      if (hiddenAt !== null) return;
-      const next = tick(current, dt);
+      if (paused) return;
+      const next = advanceFrame(current, dt, now - lastInput >= 30000);
       if (next !== current) {
         ref.current = next;
+        if (next.resources.ingenuity !== current.resources.ingenuity) ingenuity.notify();
         acc += dt;
         saveAcc += dt;
         const urgent =
           next.passage?.id !== current.passage?.id ||
           next.phase !== current.phase ||
           next.finance?.day !== current.finance?.day ||
+          next.nextWorkId !== current.nextWorkId ||
+          next.queue.length !== current.queue.length ||
           next.ending !== current.ending ||
           next.nextLogId !== current.nextLogId;
-        const drawing = next.queue.some((item) => item.working && item.progress < 1);
-        if (urgent || drawing || acc >= 0.25) {
-          acc = 0;
+        // Simulate every frame, but don't redraw unrelated screens for background work.
+        const area = currentArea(next);
+        const drawing = (area === "Tasks" || area === "Team") &&
+          (next.queue.some(item => item.working && item.progress < 1) ||
+            (next.agentOn && next.management.agents.some(agent => agent.share && agent.work)));
+        const interval = drawing ? 1 / 60 : 0.25;
+        if (urgent || acc >= interval - 0.0001) {
+          acc = urgent ? 0 : Math.max(0, acc - interval) % interval;
           setState(next);
         }
         if (saveAcc >= 3) {
@@ -160,32 +189,37 @@ export default function App() {
       }
       frame = requestAnimationFrame(loop);
     };
-    if (hiddenAt === null) frame = requestAnimationFrame(loop);
-    const saveNow = () => {
-      if (hiddenAt === null) saveGame(ref.current);
+    if (!paused) frame = requestAnimationFrame(loop);
+    const pause = () => {
+      if (paused) return;
+      paused = true;
+      cancelAnimationFrame(frame);
+      saveGame(ref.current);
     };
     const onVisible = () => {
-      if (document.hidden && hiddenAt === null) {
-        hiddenAt = Date.now();
-        cancelAnimationFrame(frame);
-        saveGame(ref.current);
-      } else if (!document.hidden && hiddenAt !== null) {
-        const next = applyOffline({ ...ref.current, savedAt: hiddenAt }, Date.now());
-        hiddenAt = null;
-        ref.current = next;
-        setState(next);
-        last = performance.now();
-        frame = requestAnimationFrame(loop);
-      }
+      if (away()) return pause();
+      if (!paused) return;
+      paused = false;
+      last = performance.now();
+      lastInput = last;
+      frame = requestAnimationFrame(loop);
     };
+    for (const event of inputEvents) window.addEventListener(event, recordInput, { passive: true });
     document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("pagehide", saveNow);
+    window.addEventListener("blur", pause);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("pagehide", pause);
+    window.addEventListener("pageshow", onVisible);
     return () => {
       cancelAnimationFrame(frame);
+      for (const event of inputEvents) window.removeEventListener(event, recordInput);
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("pagehide", saveNow);
+      window.removeEventListener("blur", pause);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("pagehide", pause);
+      window.removeEventListener("pageshow", onVisible);
     };
-  }, []);
+  }, [ingenuity]);
 
   useEffect(() => {
     const phase = state.ending ? "ended" : state.started ? state.phase : "intro";
@@ -230,21 +264,11 @@ export default function App() {
 
         <div className="stage">
           <div className="workcol">
-            <Surface state={state} dispatch={dispatch} />
+            <Surface state={state} dispatch={dispatch} ingenuity={ingenuity} />
           </div>
         </div>
       </div>
       {state.passage && <PassageView passage={state.passage} dispatch={dispatch} />}
-      {state.awaySummary && (
-        <div className="away" role="dialog" aria-modal="true" aria-labelledby="away-title">
-          <div className="away-card">
-            <p id="away-title">{state.awaySummary}</p>
-            <button type="button" className="btn primary" onClick={() => dispatch({ type: "dismiss-away" })}>
-              Close
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
