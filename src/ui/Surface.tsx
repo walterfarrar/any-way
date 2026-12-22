@@ -315,6 +315,8 @@ function AveryTask({ state, dispatch }: Props) {
   </div>;
   const cap = tokenSupply(state).cap;
   const tokenFill = Math.max(0, Math.min(1, state.tokens / cap));
+  const generatingIngenuity = state.tokens >= cap && !!state.levels.invent &&
+    state.resources.ingenuity < ingenuityCap(state) && !item?.working && !state.passage;
   const throttled = item && isTokenThrottled(state, item);
   const previews = Number(canSeeTokenCost(state)) + Number(canSeeTrustAhead(state)) + Number(!!state.levels["task-time"]);
   const best = item && !item.working && state.levels["model-yield"] ? bestModels(state, item) : null;
@@ -344,7 +346,7 @@ function AveryTask({ state, dispatch }: Props) {
                 </span>
               ) : null}
               <span>{throttled ? "Token limited:" : "Tokens:"}</span>
-              <span className={tokenAmountClass(state.tokens, cap)} style={{ width: tokenAmountWidth(cap) }}>
+              <span className={`${tokenAmountClass(state.tokens, cap)}${generatingIngenuity ? " is-generating" : ""}`} style={{ width: tokenAmountWidth(cap) }}>
                 {Math.floor(state.tokens)}/{cap}
               </span>
             </span>

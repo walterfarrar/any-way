@@ -754,6 +754,15 @@ h1, h2, h3, h4, p { margin: 0; }
   color: var(--ink);
   font-weight: 600;
 }
+.handle-meta .token-amount.is-generating {
+  color: var(--thought);
+  transform-origin: left center;
+  animation: token-ingenuity-pulse 2s ease-in-out infinite;
+}
+@keyframes token-ingenuity-pulse {
+  0%, 100% { color: var(--ink); text-shadow: none; transform: scale(1); }
+  50% { color: var(--thought); text-shadow: 0 0 2px color-mix(in srgb, #b58aff 65%, transparent), 0 0 7px color-mix(in srgb, #b58aff 45%, transparent); transform: scale(1.025); }
+}
 .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
 .card.is-handle .card-actions {
   margin-top: 5px;
