@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { tokenSupply, totalSupply } from "../game/engine.ts";
-import { formatNum } from "../game/format.ts";
+import { formatNum, money } from "../game/format.ts";
 import type { Action, GameState, UpgradeDef } from "../game/types.ts";
 import { UPGRADES, upgradeCost, upgradeLevel, upgradeOffer } from "../game/upgrades.ts";
 import { allocated } from "../game/team.ts";
@@ -22,13 +22,15 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
     state.resources.relief >= cost.relief &&
     state.resources.trust >= cost.trust &&
     state.resources.ingenuity >= cost.ingenuity &&
-    state.tokens >= cost.tokens;
-  const kind = cost.tokens > 0 ? "tokens" : cost.ingenuity > 0 ? "ingenuity" : cost.trust > 0 ? "trust" : "relief";
+    state.tokens >= cost.tokens &&
+    (state.finance?.cash ?? 0) >= cost.cash;
+  const kind = cost.cash > 0 ? "cash" : cost.tokens > 0 ? "tokens" : cost.ingenuity > 0 ? "ingenuity" : cost.trust > 0 ? "trust" : "relief";
   const price = [
     cost.relief > 0 ? `${formatNum(cost.relief)} relief` : "",
     cost.trust > 0 ? `${cost.trust} trust` : "",
     cost.ingenuity > 0 ? `${formatNum(cost.ingenuity)} ingenuity` : "",
     cost.tokens > 0 ? `${formatNum(cost.tokens)} tokens` : "",
+    cost.cash > 0 ? money(cost.cash).replace(/\.00$/, "") : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -80,6 +82,7 @@ function Subscription({ state, dispatch, next }: Props & { next: (typeof PLANS)[
 function emptyMessage(name: UpgradeTab["name"]) {
   if (name === "Agents") return "No agent upgrades available right now.";
   if (name === "Analyze") return "Nothing new to analyze right now.";
+  if (name === "Tech") return "No new tech to buy right now.";
   return name === "Mind" ? "No new ideas just yet." : "No more task upgrades right now.";
 }
 
@@ -179,6 +182,7 @@ function sameOffers({ state: a, dispatch }: Props, { state: b, dispatch: send }:
     && !!a.management.helper === !!b.management.helper && allocated(a.management) === allocated(b.management)
     && a.resources.trust === b.resources.trust && a.resources.relief === b.resources.relief
     && a.resources.ingenuity === b.resources.ingenuity
+    && a.finance?.cash === b.finance?.cash
     && (a.tokens === b.tokens || tokenThresholds.every(price => (a.tokens >= price) === (b.tokens >= price)))
     && Object.keys(a.flags).length === Object.keys(b.flags).length
     && Object.keys(a.flags).every(key => a.flags[key] === b.flags[key]);
@@ -187,7 +191,8 @@ function sameOffers({ state: a, dispatch }: Props, { state: b, dispatch: send }:
 export const UpgradePanel = memo(function UpgradePanel({ state, dispatch }: Props) {
   const tabs = upgradeTabs(state);
   const [selected, setSelected] = useState<UpgradeTab["name"]>(() => tabs.find((tab) => tab.count)?.name ?? "Tasks");
-  const active = tabs.find((tab) => tab.name === selected) ?? tabs[0];
+  // A finished category leaves the dock. Fall back to the first tab that still has offers.
+  const active = tabs.find((tab) => tab.name === selected) ?? tabs.find((tab) => tab.count) ?? tabs[0];
   if (!active) return null;
 
   return (

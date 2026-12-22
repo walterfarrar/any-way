@@ -8,31 +8,29 @@
   cursor: pointer;
 }
 .currency.is-cash { --gain-ink: var(--green); --gain-light: #68df9d; }
-.work-switch, .portfolio .sizes {
+.work-switch {
   display: flex;
   padding: 3px;
   gap: 3px;
   border-radius: 12px;
   background: #50341b10;
+  margin-right: auto;
 }
-.work-switch { margin-right: auto; }
-.work-switch button, .portfolio button {
+.work-switch button {
   background: transparent;
   border: none;
   padding: 0;
   font: inherit;
   cursor: pointer;
-}
-.work-switch button, .portfolio .sizes button {
   flex: 1;
   border-radius: 9px;
   min-height: 32px;
   color: var(--muted);
   font-size: .88rem;
   font-weight: 600;
+  min-width: 4.7rem;
 }
-.work-switch button { min-width: 4.7rem; }
-.work-switch button span {
+.work-switch button > span {
   display: inline-block;
   width: 7px;
   height: 7px;
@@ -41,146 +39,91 @@
   vertical-align: middle;
   margin-left: 5px;
 }
-.work-switch [aria-pressed="true"], .portfolio .sizes [aria-pressed="true"] {
+.work-switch [aria-pressed="true"] {
   background: #fffaf1;
   color: var(--green);
   box-shadow: 0 1px 4px #38200525;
 }
 
-.surface:has(.portfolio) {
-  overflow-y: auto;
-  margin-inline: -16px;
-  padding-inline: 16px;
-}
-.surface:has(.portfolio) .below { min-height: 9rem; }
-.portfolio {
-  padding: 10px 14px;
-  color: var(--ink);
-  border-color: var(--green);
-  box-shadow: inset 0 0 0 1px var(--green), var(--shadow);
-  font-size: .88rem;
-  line-height: 1.3;
-  font-variant-numeric: tabular-nums;
-}
-.portfolio .gain { color: var(--green); }
-.portfolio .loss { color: #a7351b; }
-.portfolio button:disabled { opacity: .5; cursor: not-allowed; }
-.portfolio-summary, .portfolio-back, .holding-row, .quote-row {
+.planner .bank-summary { padding: 2px 0; }
+.planner .bank-summary b { font-variant-numeric: tabular-nums; }
+.planner .sizes {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-.portfolio-summary, .portfolio-back {
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 5px;
-}
-.portfolio-summary > div > span, .market-labels {
-  font-size: .73rem;
-  color: var(--muted);
-}
-.portfolio-summary strong { display: block; font-size: 1.12rem; font-weight: 600; }
-.portfolio-summary > div:first-child strong { color: var(--green); }
-.portfolio-summary button, .portfolio-back button {
-  min-height: 34px;
-  border: 1px solid #1f6a524d;
-  border-radius: 99px;
-  color: var(--green);
-  font-weight: 600;
-  padding: 0 12px;
-}
-.portfolio-summary button:hover, .portfolio-back button:hover,
-.portfolio button.market-row:hover { background: #1f6a520d; }
-.market-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, .8fr) 10px;
-  align-items: center;
-  width: 100%;
   gap: 6px;
-  text-align: left;
 }
-.market-labels { min-height: 20px; }
-.market-labels span:nth-child(2) { text-align: center; }
-.market-row span:nth-child(3) { text-align: right; overflow-wrap: anywhere; }
-.market-arrow { font-size: 1.3rem; color: var(--muted); }
-.portfolio button.market-row {
-  border-bottom: 1px solid var(--line);
-  min-height: 40px;
+.planner .sizes button {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 4px;
 }
-.market-row strong { font-weight: 500; }
+.planner .sizes small {
+  display: block;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--muted);
+  font-weight: 500;
+  font-size: .73rem;
+}
+.planner .sizes [aria-pressed="true"] small { color: var(--green); }
+.bank-body {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-height: 17rem;
+}
+.bank-body h3 { margin: 0; }
+.gain { color: var(--green); }
+.loss { color: var(--accent); }
 .trend {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 4.3em;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  text-align: right;
   gap: 6px;
   white-space: nowrap;
   font-weight: 500;
   font-size: .84rem;
+  font-variant-numeric: tabular-nums;
 }
-.trend svg { width: 100%; height: 25px; }
-.portfolio-note, .portfolio details {
+.trend svg { width: 100%; height: 96px; }
+.portfolio-note {
   color: var(--muted);
-  text-align: center;
   font-size: .8rem;
-  margin-top: 7px;
+  line-height: 1.3;
+  margin: 0;
+  min-height: 1.3em;
 }
-.portfolio summary { cursor: pointer; padding: 3px 0; }
-.portfolio summary:hover { color: var(--green); }
-.ledger, .allocations {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 16px;
-  text-align: left;
-  margin: 12px 0;
-}
-.ledger span, .allocations span { display: flex; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
-.first-order { padding-top: 5px; }
-.first-order h3 { margin-bottom: 3px; }
-.portfolio .invest-action, .portfolio .sell-action {
+/* The trader's line can wrap on a phone. Reserve both lines so the window keeps its height. */
+.portfolio-note.is-trader { min-height: 2.6em; }
+.planner .invest-action, .planner .sell-action {
   min-height: 44px;
   border-radius: 12px;
   width: 100%;
   font-weight: 600;
   padding: 5px;
 }
-.portfolio .invest-action { background: var(--green); color: white; }
-.portfolio .sell-action { background: #f2e6d6; color: var(--accent); }
-.portfolio .invest-action:hover:enabled, .portfolio .sell-action:hover:enabled { filter: brightness(.94); }
-.portfolio .invest-action:focus-visible { outline-color: var(--green); }
-.first-order .invest-action, .portfolio > .invest-action { margin-top: 10px; }
-.portfolio .quote-row, .holding-row { font-size: .81rem; margin: 8px 0; color: var(--muted); }
-.quote-row strong { font-size: 1.12rem; color: var(--ink); }
-.portfolio .quote-row { display: grid; grid-template-columns: 1.2fr 1fr; }
-.quote-row > div:last-child { text-align: right; }
-.quote-row .trend svg { height: 36px; }
-.holding-row b { color: var(--ink); }
-.orders { display: flex; gap: 8px; margin-top: 8px; }
+.planner .invest-action { background: var(--green); color: white; border-color: var(--green); }
+.planner .sell-action { background: var(--elev); color: var(--accent); }
+.planner .invest-action:hover:enabled, .planner .sell-action:hover:enabled { filter: brightness(.94); }
+.planner .invest-action:focus-visible { outline-color: var(--green); }
+.orders { display: flex; gap: 8px; }
 .orders small { display: block; font-weight: 400; font-size: .75rem; }
+.planner .invest-action small, .planner .sell-action small {
+  text-transform: none;
+  letter-spacing: 0;
+  color: inherit;
+  opacity: .85;
+}
 
 @media (max-width: 450px) {
   .journal-head:has(.cash-link) { gap: 5px; }
   .journal-head:has(.cash-link) .avery-stats { gap: 8px; }
   .cash-link { min-width: 3.3rem; }
-  .portfolio { padding: 9px 10px; font-size: .82rem; }
-  .portfolio-summary strong { font-size: 1rem; }
-  .portfolio-summary button, .portfolio-back button { padding: 0 9px; }
-  .market-row { grid-template-columns: 1.15fr 1.1fr .85fr 8px; gap: 4px; }
   .trend { font-size: .76rem; gap: 4px; }
-  .portfolio-back h3 { font-size: 1.03rem; }
-  .ledger, .allocations { gap: 6px 10px; }
 }
 @media (max-width: 370px) {
   .journal-head:has(.cash-link) .avery-stats { gap: 4px; }
   .journal-head:has(.cash-link) .lede { font-size: .94rem; }
   .journal-head:has(.cash-link) .settings-toggle { width: 30px; }
   .work-switch button { min-width: 4.2rem; }
-  .portfolio, .portfolio .sizes button { font-size: .77rem; }
-  .portfolio-summary { column-gap: 4px; }
-  .portfolio-summary strong { font-size: .88rem; }
-  .portfolio-note, .portfolio details { font-size: .74rem; }
-  .portfolio .quote-row, .holding-row { font-size: .74rem; }
-  .ledger, .allocations { font-size: .73rem; }
+  .portfolio-note { font-size: .74rem; }
 }

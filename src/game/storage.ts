@@ -1,11 +1,12 @@
 import { MAX_AUTO_STEPS, MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
-import { createFinance, SAVINGS } from "./finance.ts";
+import { restoreFinance } from "./finance.ts";
+import { AREAS } from "./management.ts";
 import { allocated, agentCap, MAX_SHARED, newAgent, SHARE_STEP, type Job, type Specialist } from "./team.ts";
-import { applyOffline, createGame, grantLegacyBucketGates, planSupply, runTokenCost, taskTokenCost } from "./engine.ts";
+import { applyOffline, createGame, grantLegacyBucketGates, planSupply, runTokenCost, taskTokenCost, tokenPoolBonus } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
 function asTaskJob(job: string | undefined): Job {
-  return job === "Calendar" || job === "Home" ? job : "Tasks";
+  return job === "Calendar" || job === "Trading" ? job : "Tasks";
 }
 
 function migrateSpecialist(agent: Specialist): Specialist {
@@ -84,12 +85,22 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   delete levels["agent-tokens"];
   if ("agency" in resources) delete resources.agency;
   if (raw.phase === "agent" || levels["scale-agent"]) levels.auto = Math.min(MAX_AUTO_STEPS, Math.max(1, levels.auto ?? 0));
+  const legacy = (raw.management ?? {}) as { home?: boolean; housekeeper?: boolean; banked?: boolean };
   const management = { ...fresh.management, ...raw.management };
+  const savedManagement = management as Record<string, unknown>;
+  delete savedManagement.home;
+  delete savedManagement.rounds;
+  delete savedManagement.hours;
+  delete savedManagement.coverage;
+  delete savedManagement.housekeeper;
+  delete savedManagement.banked;
+  delete savedManagement.budgeted;
+  if (!(AREAS as readonly string[]).includes(management.area)) management.area = "Tasks";
   management.manualWeeks = typeof raw.management?.manualWeeks === "number"
     ? raw.management.manualWeeks : raw.management?.delegated ? 0 : raw.management?.weeks ?? 0;
   if (management.delegated || management.agents?.some(a => a.job === "Calendar")) levels["calendar-agent"] = 1;
   // Preserve the former automatic unlock only for saves from before the purchase existed.
-  if (!raw.flags?.["calendar-upgrade"] && (levels.auto >= 11 || management.home || management.delegated)) {
+  if (!raw.flags?.["calendar-upgrade"] && (levels.auto >= 11 || legacy.home || management.delegated)) {
     levels["manage-calendar"] = 1;
   }
   management.calendarDue = typeof raw.management?.calendarDue === "number"
@@ -99,12 +110,12 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   let tokens = typeof raw.tokens === "number" ? raw.tokens : planSupply(raw.plan ?? "basic").cap;
   // Keep previously assigned roles without charging the new hiring fee.
   if (!raw.management?.agents && raw.management) {
-    const old = raw.management as typeof management & { specialist?: Job };
+    const old = raw.management as typeof management & { specialist?: Job; housekeeper?: boolean };
     const roles: Job[] = [];
     if (old.specialist) roles.push(asTaskJob(old.specialist));
     if (old.delegated) roles.push("Calendar");
-    if (old.housekeeper) roles.push("Home");
-    const cap = planSupply(raw.plan ?? "basic").cap + (levels["spare-charge"] ? 400 : 0);
+    if (old.housekeeper) roles.push("Tasks");
+    const cap = planSupply(raw.plan ?? "basic").cap + tokenPoolBonus(levels).cap;
     management.agents = roles.map((job, i) => {
       const agent = newAgent(i + 1, job, 10);
       agent.tokens = Math.min(tokens, agentCap(cap, agent.share));
@@ -118,7 +129,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   if (raw.phase === "agent" && !raw.flags?.["setup-helper"] &&
       (!raw.management || !("helper" in raw.management) || management.helper?.share === 0 || (hadAllowance && !management.helper))) {
     // Existing helpers keep working. Make room for a minimum share in a fully allocated roster.
-    const cap = planSupply(raw.plan ?? "basic").cap + (levels["spare-charge"] ? 400 : 0);
+    const cap = planSupply(raw.plan ?? "basic").cap + tokenPoolBonus(levels).cap;
     if (allocated(management) === MAX_SHARED) {
       const donor = management.agents.find(a => a.share > SHARE_STEP) ?? management.agents.find(a => a.job === "Tasks");
       if (donor) {
@@ -134,15 +145,11 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     tokens -= helper.tokens;
     management.helper = helper;
   }
-  if (legacyBank) {
-    management.area = "Invest";
-    management.banked = management.budgeted = true;
-  }
-  const finance = legacyBank || (management.delegated && management.home && management.rounds > 0) || management.banked || raw.finance ? raw.finance ?? createFinance() : null;
-  if (finance) {
-    finance.savings ??= SAVINGS;
-    finance.reserve ??= 0;
-    finance.reserveGoal ??= 0;
+  const restored = legacyBank || legacy.home || legacy.banked || raw.finance ? restoreFinance(raw.finance) : null;
+  const finance = restored?.account ?? null;
+  if (restored) {
+    levels["manage-finances"] = 1;
+    if (restored.crypto) levels["crypto-wallet"] = 1;
   }
   const state: GameState = {
     ...fresh,
@@ -170,7 +177,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     tokens,
     pitching: raw.pitching === true,
     pitchProgress: typeof raw.pitchProgress === "number" ? raw.pitchProgress : 0,
-    agentOn: management.home || raw.agentOn === true,
+    agentOn: raw.agentOn === true,
     lastOutcome: Array.isArray(raw.lastOutcome)
       ? raw.lastOutcome.filter((line) => line && line.label !== "Agency" && typeof line.label === "string" && typeof line.amount === "number")
       : null,
@@ -179,6 +186,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     outcomeAuto: raw.outcomeAuto === true,
     v: 1,
   };
+  if (management.delegated || management.agents.some(a => a.job === "Calendar")) state.flags["calendar-assigned"] = true;
   if (hadAllowance) {
     // Credit completed work so the helper pays only for the remaining progress.
     for (const item of state.queue) {

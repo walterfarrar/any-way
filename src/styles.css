@@ -192,12 +192,6 @@ h1, h2, h3, h4, p { margin: 0; }
   border-radius: inherit;
   background: var(--accent);
 }
-/* Idle views redraw four times a second; carry continuous fills between frames. */
-.mini.pool span,
-.patience .mini span,
-.agent-bar.is-calendar .meter-pair .mini span {
-  transition: transform 250ms linear;
-}
 .mini.still span { transition: width 250ms linear; }
 .mini.heat span { background: var(--accent); }
 .mini.still span { background: var(--green); }
@@ -461,6 +455,7 @@ h1, h2, h3, h4, p { margin: 0; }
   flex: none;
   --effort-height: 2.75rem;
 }
+.management-stage { display: flex; flex-direction: column; min-height: 0; }
 .journal + .task-window { margin-top: 6px; }
 .task-window[data-previews="1"] { --effort-height: 3.125rem; }
 .task-window[data-previews="2"] { --effort-height: 4.125rem; }
@@ -483,7 +478,9 @@ h1, h2, h3, h4, p { margin: 0; }
   overflow-y: auto;
   min-width: 0;
 }
+.is-handle > .agent-progress { max-height: min(16rem, 34dvh); }
 .agent-bar {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, min(13rem, 65%)) minmax(0, 1fr);
   align-items: center;
@@ -505,6 +502,8 @@ h1, h2, h3, h4, p { margin: 0; }
   gap: 2px;
   min-width: 0;
 }
+/* Keep space above each meter so a reward never moves the row below it. */
+.agent-progress .agent-meters { padding-top: 1.25rem; }
 .agent-bar .mini.pool { height: 3px; }
 .agent-bar .mini.pool span {
   background: var(--agent);
@@ -512,6 +511,30 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .agent-bar.is-saving .mini.pool { height: 6px; }
 .agent-bar.is-saving .mini.pool span { opacity: 0.8; }
+.agent-bar.is-calendar {
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.calendar-status { display: grid; gap: 2px; }
+.calendar-status strong { color: var(--ink); }
+.is-calendar .agent-meters { gap: 4px; }
+.agent-bar.is-calendar .mini.pool { height: 5px; }
+.calendar-spend { color: var(--agent); }
+.agent-bar.is-throttled .calendar-spend { color: var(--drift); font-weight: 600; }
+.planner .agent-bar.is-calendar {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  font-size: .83rem;
+}
+.planner .calendar-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px 8px;
+}
+.planner .calendar-spend { flex-basis: 100%; }
+.planner .is-calendar .meter-pair .mini { height: auto; }
 .card.is-handle:not(.is-idle) {
   border-color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--ink), var(--shadow);
@@ -551,6 +574,16 @@ h1, h2, h3, h4, p { margin: 0; }
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   animation: reward-float 2.4s ease-out both;
+}
+.outcome.agent-reward {
+  white-space: nowrap;
+  font-size: .75rem;
+  padding: 2px 5px;
+}
+.agent-progress .agent-reward {
+  grid-column: 2;
+  top: 0;
+  bottom: auto;
 }
 @keyframes reward-float {
   from { opacity: 0; transform: translate(-50%, 2px) scale(0.94); }
@@ -615,7 +648,7 @@ h1, h2, h3, h4, p { margin: 0; }
   .effort-row.is-four strong { font-size: 0.85rem; }
 }
 @media (max-width: 374px) {
-  .agent-switch + .task-window .is-floating { left: 42%; }
+  .agent-switch + .task-window > .is-floating { left: 42%; }
   .effort-row.is-four {
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -718,7 +751,6 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .meter-pair.is-idle .mini span {
   background: color-mix(in srgb, var(--muted) 50%, var(--bg));
-  transition: transform 250ms linear;
 }
 .handle-meta {
   display: flex;
@@ -887,6 +919,10 @@ h1, h2, h3, h4, p { margin: 0; }
 .upgrade.is-tokens {
   --price: var(--pool);
   --price-ink: var(--pool-ink);
+}
+.upgrade.is-cash {
+  --price: var(--green);
+  --price-ink: #f4fff6;
 }
 .upgrade.is-relief {
   --price: var(--green);
@@ -1175,6 +1211,9 @@ h1, h2, h3, h4, p { margin: 0; }
   .surface:has(.task-window:not(.team-window)) .below { flex: none; overflow: visible; }
   .surface:has(.task-window:not(.team-window)) .upgrade-panel { overflow: visible; }
   .surface:has(.task-window:not(.team-window)) .plan-area { position: sticky; bottom: 0; }
+  /* The planner cards size to their content, so the upgrade list keeps a scroll area of its own. */
+  .surface:has(.management-stage) .below { flex: 1 1 auto; min-height: 9rem; overflow-y: auto; }
+  .surface:has(.management-stage) .upgrade-panel { overflow-y: auto; }
 }
 
 @media (max-width: 899px) {

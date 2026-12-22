@@ -1,0 +1,20 @@
+import { PLANS } from "./content.ts";
+import type { GameState, PlanId } from "./types.ts";
+
+export function planSupply(plan: PlanId): { perSecond: number; cap: number } {
+  const found = PLANS.find((item) => item.id === plan);
+  return { perSecond: found?.tokenRate ?? 28, cap: found?.tokenCap ?? 1200 };
+}
+
+export function tokenPoolBonus(levels: GameState["levels"]): { cap: number; rate: number } {
+  return {
+    cap: (levels["spare-charge"] ? 400 : 0) + (levels["token-well"] ? 800 : 0) + (levels["token-reservoir"] ? 1200 : 0) + 1000 * (levels.ram ?? 0),
+    rate: (levels["spare-charge"] ? 1.35 : 1) * (levels["token-flow"] ? 1.2 : 1) * (levels["token-surge"] ? 1.25 : 1) * 1.1 ** (levels["cpu-cores"] ?? 0),
+  };
+}
+
+export function totalSupply(state: GameState): { perSecond: number; cap: number } {
+  const supply = planSupply(state.plan);
+  const bonus = tokenPoolBonus(state.levels);
+  return { perSecond: supply.perSecond * bonus.rate, cap: supply.cap + bonus.cap };
+}

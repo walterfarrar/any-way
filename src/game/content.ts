@@ -28,7 +28,7 @@ function task(
   };
 }
 
-/** The longest requests stay manual until household management begins. */
+/** The longest requests always stay manual. */
 export const MAX_AUTO_STEPS = 13;
 export const MAX_TASK_STEPS = MAX_AUTO_STEPS + 1;
 

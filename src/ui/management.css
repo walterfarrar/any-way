@@ -18,15 +18,16 @@
   border-radius: 4px;
   overflow: hidden;
 }
-.tab-deadline i {
+.tab-deadline span,
+.calendar-timer-track span {
   transform-origin: left;
   display: block;
   height: 100%;
   background: var(--green);
-  transition: transform 250ms linear;
 }
-.tab-deadline[data-urgent="true"] i { background: var(--accent); }
-.tab-deadline.is-idle i { background: var(--muted); }
+.tab-deadline[data-urgent="true"] span,
+.calendar-timer-track[data-urgent="true"] span { background: var(--accent); }
+.tab-deadline.is-idle span { background: var(--muted); }
 .work-nav .new-task {
   display: inline-block;
   margin-left: 5px;
@@ -62,8 +63,6 @@
 .planner.card p { margin: 0; color: var(--muted); }
 .calendar-timer { display: grid; gap: 4px; color: var(--muted); font-size: .84rem; }
 .calendar-timer-track { height: 7px; overflow: hidden; border-radius: 8px; background: var(--line); }
-.calendar-timer-track i { display: block; width: 100%; height: 100%; transform-origin: left; background: var(--green); transition: transform 250ms linear; }
-.calendar-timer-track i[data-urgent=true] { background: var(--accent); }
 .planner button {
   cursor: pointer;
   border: 1px solid var(--line);
@@ -80,7 +79,7 @@
   font-size: .88rem;
   line-height: 1.25;
 }
-.surface:has(.team-window) .below { flex: 1 0 9rem; }
+.surface:has(.team-window) .below, .surface:has(.management-stage) .below { flex: 1 0 9rem; }
 .staff-head, .team-actions {
   display: flex;
   align-items: center;
@@ -114,14 +113,24 @@
   background: color-mix(in srgb, var(--ink) 45%, var(--bg));
 }
 .team-window .team-current { color: var(--ink); white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.team-window .team-status {
+  min-height: 1.25em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
 .team-window { grid-template-columns: minmax(0, 1fr); }
 .team-member {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
   border-top: 1px solid var(--line);
   padding-top: 6px;
 }
+.team-member > .agent-reward { bottom: calc(100% - 1rem); }
+.planner:not(.team-window) .agent-bar.is-calendar { padding-top: .75rem; }
 .team-actions .primary { flex: 1; }
 .team-window .add-agent { color: var(--accent); font-weight: 600; }
 .team-window select {
@@ -179,7 +188,7 @@
 .planner button:disabled { cursor: default; }
 .planner button:disabled:not([aria-pressed=true]) { opacity: .63; }
 .planner button:enabled:hover { border-color: var(--accent); }
-.planner .targets, .planner .book-row, .planner .stepper {
+.planner .targets, .planner .book-row {
   display: flex;
   justify-content: space-between;
   gap: 6px;
@@ -189,8 +198,6 @@
 .planner .book-row div div { font-size: .86rem; color: var(--muted); }
 .planner .targets > * { flex: 1; text-align: center; }
 .planner .targets span, .planner em { font-size: .85rem; }
-.planner .stepper button { min-width: 36px; font-size: 1.1rem; }
-.planner .stepper b { min-width: 2rem; text-align: center; }
 .planner [data-met=true], .planner em { font-weight: 600; color: var(--green); }
 .planner .split {
   display: block;

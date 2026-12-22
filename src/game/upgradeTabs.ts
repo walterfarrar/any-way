@@ -1,9 +1,9 @@
-import { PLAN_ORDER, PLANS } from "./content.ts";
+import { PHASE_ORDER, PLAN_ORDER, PLANS } from "./content.ts";
 import type { GameState, PlanId, UpgradeDef } from "./types.ts";
 import { agentTraining, UPGRADES, upgradeCost, upgradeLevel, upgradeVisible } from "./upgrades.ts";
 
 type Plan = (typeof PLANS)[number];
-const TAB_ORDER = ["Tasks", "Analyze", "Mind", "Agents"] as const;
+const TAB_ORDER = ["Tasks", "Analyze", "Mind", "Agents", "Tech"] as const;
 type TabName = (typeof TAB_ORDER)[number];
 type Offer = { key: string; needs: string[]; def: UpgradeDef };
 
@@ -22,18 +22,30 @@ export interface UpgradeTab {
   ready: boolean;
 }
 
-const MIND_UPGRADES = new Set(["invent", "think-wait", "think-stay", "think-through", "spare-charge"]);
+const MIND_UPGRADES = new Set(["invent", "think-wait", "think-stay", "think-through", "spare-charge", "token-well", "token-flow", "token-reservoir", "token-surge"]);
 
 function category(def: UpgradeDef): TabName {
+  if (def.cash) return "Tech";
   if (def.tokens) return "Analyze";
-  if (def.id === "scale-agent" || def.id === "calendar-agent") return "Agents";
+  if (def.id === "scale-agent" || def.id === "calendar-agent" || def.id === "calendar-forecast") return "Agents";
   if (def.ingenuity || MIND_UPGRADES.has(def.id)) return "Mind";
   return "Tasks";
 }
 
+// Agent-phase upgrades are sold on the Agents tab, apart from the calendar ones.
+function tabFor(def: UpgradeDef): TabName {
+  return def.phase === "agent" && !def.id.startsWith("calendar-") ? "Agents" : category(def);
+}
+
+/** An upgrade the player can still buy in this phase or a later one. */
+function stillToBuy(state: GameState, def: UpgradeDef) {
+  const last = PHASE_ORDER.indexOf(def.until ?? def.phase);
+  return upgradeLevel(def, state.levels) < def.max && PHASE_ORDER.indexOf(state.phase) <= last;
+}
+
 function price(state: GameState, def: UpgradeDef) {
   const cost = upgradeCost(def, state.levels);
-  return cost.trust + cost.tokens + cost.ingenuity + cost.relief;
+  return cost.trust + cost.tokens + cost.ingenuity + cost.relief + cost.cash;
 }
 
 function canBuy(state: GameState, offer: Offer) {
@@ -43,7 +55,8 @@ function canBuy(state: GameState, offer: Offer) {
     state.resources.relief >= cost.relief &&
     state.resources.trust >= cost.trust &&
     state.resources.ingenuity >= cost.ingenuity &&
-    state.tokens >= cost.tokens
+    state.tokens >= cost.tokens &&
+    (state.finance?.cash ?? 0) >= cost.cash
   );
 }
 
@@ -52,7 +65,7 @@ const milestones = {
   plus: { Tasks: "gate-research", Analyze: "token-cost", Mind: "hold-ingenuity", Agents: "scale-agent" },
   pro: { Tasks: "gate-phone", Analyze: "read-back", Mind: "think-wait", Agents: 3 },
   ultra: { Tasks: "gate-social", Analyze: "trust-ahead", Mind: "think-stay", Agents: 5 },
-} satisfies Record<Exclude<PlanId, "basic">, Record<TabName, string | number>>;
+} satisfies Record<Exclude<PlanId, "basic">, Record<Exclude<TabName, "Tech">, string | number>>;
 
 export function subscriptionProgress(state: GameState) {
   if (state.phase !== "principal" && state.phase !== "agent") return null;
@@ -60,6 +73,7 @@ export function subscriptionProgress(state: GameState) {
   if (!plan || plan.id === "basic") return null;
   const required = milestones[plan.id];
   const missing = TAB_ORDER.flatMap((tab) => {
+    if (tab === "Tech") return [];
     const target = required[tab];
     if (typeof target === "number") {
       return (state.levels.auto ?? 0) >= target ? [] : [{ tab, name: `Automate up to ${target} steps` }];
@@ -121,6 +135,8 @@ export function upgradeTabs(state: GameState): UpgradeTab[] {
   for (const name of TAB_ORDER) {
     const offers = groups.get(name);
     if (!offers) continue;
+    // A finished category leaves the dock. It returns if a later phase adds to it.
+    if (!offers.length && !UPGRADES.some((def) => tabFor(def) === name && stillToBuy(state, def))) continue;
     const available = offers.filter((offer) => !offer.needs.length);
     const unseen = available.map((offer) => offer.key).filter((key) => !seen.has(key));
     const ready = available.some((offer) => canBuy(state, offer));

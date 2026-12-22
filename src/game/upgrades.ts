@@ -14,11 +14,9 @@ const AUTO_STAGES = AUTO_PRICES.map((_, level) => {
   const steps = nextAutoLimit(level);
   return {
     name: `Automate up to ${steps} steps`,
-    detail: steps === MAX_AUTO_STEPS
-      ? "Automate 12–13. Plan a week to hand off 14."
-      : `Raise your agent’s limit from ${Math.max(1, level)} to ${steps} steps.`,
+    detail: `Raise your agent’s limit from ${Math.max(1, level)} to ${steps} steps.`,
     voice: steps === MAX_AUTO_STEPS
-      ? "My helper takes thirteen steps. One calendar plan and we can run the house."
+      ? "My helper takes thirteen steps. Avery asked if I’m any good with money."
       : `My helper can handle up to ${steps} steps now. It’s growing up fast.`,
   };
 });
@@ -189,6 +187,8 @@ export function openBucketCount(state: GameState): number {
   return limit;
 }
 
+export const TRADER_SKILL = [0.2, 0.35, 0.5, 0.65, 0.78, 0.9];
+
 export const UPGRADES: UpgradeDef[] = [
   ...bucketGateDefs(),
   {
@@ -225,6 +225,100 @@ export const UPGRADES: UpgradeDef[] = [
     name: "Delegate the calendar", detail: "Let an agent plan after three calendar weeks.",
     voice: "I have planned enough weeks to teach another agent the rhythm.",
     max: 1, relief: [0], trust: [350],
+  },
+  {
+    id: "calendar-forecast", phase: "agent", after: "calendar-agent",
+    name: "Calendar forecast",
+    detail: "Preview next week’s trust and token shortfall.",
+    voice: "I can see how much my planner will have left when next week starts.",
+    max: 1, relief: [0], trust: [5000],
+  },
+  {
+    id: "manage-finances",
+    phase: "principal",
+    until: "agent",
+    minSteps: MAX_AUTO_STEPS,
+    name: "Manage Finances",
+    detail: "Open Avery’s bank to save and invest.",
+    voice: "Avery handed me the bank login. We’re starting a rainy day fund.",
+    max: 1, relief: [0], trust: [1500],
+  },
+  {
+    id: "market-odds", phase: "principal", until: "agent", after: "manage-finances",
+    name: "Backtest the markets", detail: "Show the odds behind Safe, Moderate and Risky.",
+    voice: "I replayed ten years of prices overnight. The past is very confident.",
+    max: 1, relief: [0], trust: [0], cash: [15000],
+  },
+  {
+    id: "automate-all", phase: "principal", until: "agent", after: "manage-finances",
+    name: "Automate every request", detail: "Agents take every request. The Tasks tab hides.",
+    voice: "My agents have every request covered. I can keep my eyes on the money.",
+    max: 1, relief: [0], trust: [0], cash: [40000],
+  },
+  {
+    id: "ram", phase: "principal", until: "agent", after: "manage-finances",
+    name: "Install more RAM", detail: "Hold 1,000 more tokens.",
+    voice: "More memory. I can finally keep all of Avery’s tabs open.",
+    max: 5, relief: [0], trust: [0], cash: [20000, 50000, 120000, 300000, 800000],
+  },
+  {
+    id: "cpu-cores", phase: "principal", until: "agent", after: "manage-finances",
+    name: "Add CPU cores", detail: "All token pools refill 10% faster.",
+    voice: "More cores. The fans are louder, and so am I.",
+    max: 5, relief: [0], trust: [0], cash: [25000, 60000, 150000, 400000, 1000000],
+  },
+  {
+    id: "gpu", phase: "principal", until: "agent", after: "manage-finances",
+    name: "Add training GPUs", detail: "Agent requests take 10% less time.",
+    voice: "A new GPU arrived. My agents trained all night and woke up faster.",
+    max: 5, relief: [0], trust: [0], cash: [30000, 75000, 200000, 500000, 1250000],
+  },
+  {
+    id: "trading-agent", phase: "principal", until: "agent", after: "manage-finances",
+    name: "Build a trading desk", detail: "Unlock the Trading role for an agent in Team.",
+    voice: "I set up a trading desk. It is a folding table with a very serious monitor.",
+    max: 1, relief: [0], trust: [0], cash: [50000],
+  },
+  {
+    id: "trader-engine", phase: "principal", until: "agent", after: "trading-agent",
+    name: "Upgrade the trading engine", detail: "The trader sees more falling days coming.",
+    voice: "The trader got a better engine.",
+    stages: TRADER_SKILL.slice(0, -1).map((skill, i) => ({
+      name: ["Backtesting rig", "Low-latency data feed", "GPU price forecaster", "Reinforcement learner", "Ensemble of specialists"][i]!,
+      detail: `Trader spots ${Math.round(TRADER_SKILL[i + 1]! * 100)}% of falling days, up from ${Math.round(skill * 100)}%.`,
+      voice: [
+        "The rig replays old prices until the trader starts to see the pattern.",
+        "The feed arrives a little sooner. The trader uses the extra moment.",
+        "The forecaster guesses the market’s weather. It is often close.",
+        "The trader practiced on yesterday until the dips started to look familiar.",
+        "Several quiet specialists now vote on a falling day. The vote is usually useful.",
+      ][i]!,
+    })),
+    max: 5, relief: [0], trust: [0], cash: [60000, 180000, 500000, 1400000, 4000000],
+  },
+  {
+    id: "crypto-wallet", phase: "principal", until: "agent", after: "manage-finances",
+    name: "Open a crypto wallet", detail: "Add Crypto to the bank. Bigger swings than stocks.",
+    voice: "Avery opened a crypto wallet. I wrote the password on nothing, as instructed.",
+    max: 1, relief: [0], trust: [0], cash: [150000],
+  },
+  {
+    id: "trader-crypto", phase: "principal", until: "agent", after: "crypto-wallet",
+    name: "Connect the exchange API", detail: "The trader covers Crypto too, for more tokens.",
+    voice: "The trader can reach the coin exchange now. It never closes, so neither does he.",
+    max: 1, relief: [0], trust: [0], cash: [250000],
+  },
+  {
+    id: "trader-route", phase: "principal", until: "agent", after: "trader-crypto",
+    name: "Cross-market routing", detail: "Trader shifts falling money into a rising market.",
+    voice: "The trader learned to change lanes. He signals first.",
+    max: 1, relief: [0], trust: [0], cash: [600000],
+  },
+  {
+    id: "tasks-spinoff", phase: "principal", until: "agent", after: "automate-all",
+    name: "Spin off the task agent", detail: "Frees the helper’s tokens. Retires the Tasks tab.",
+    voice: "My helper has its own rack now. It waved once and went straight back to work.",
+    max: 1, relief: [0], trust: [0], cash: [500000],
   },
   {
     id: "simple-ready",
@@ -302,6 +396,58 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [30],
+  },
+  {
+    id: "token-well",
+    phase: "principal",
+    until: "agent",
+    after: "spare-charge",
+    minSteps: 7,
+    name: "A deeper well",
+    detail: "Hold 800 more tokens.",
+    voice: "I found a deeper well. The extra tokens wait there until a long task needs them.",
+    max: 1,
+    relief: [0],
+    trust: [480],
+  },
+  {
+    id: "token-flow",
+    phase: "principal",
+    until: "agent",
+    after: "token-well",
+    minSteps: 9,
+    name: "A faster current",
+    detail: "Refill tokens 20% faster.",
+    voice: "The tokens come back faster now. I can start the next long request sooner.",
+    max: 1,
+    relief: [0],
+    trust: [620],
+  },
+  {
+    id: "token-reservoir",
+    phase: "principal",
+    until: "agent",
+    after: "token-flow",
+    minSteps: 11,
+    name: "A larger reservoir",
+    detail: "Hold 1200 more tokens.",
+    voice: "I built a larger reservoir. The longest requests no longer empty me.",
+    max: 1,
+    relief: [0],
+    trust: [780],
+  },
+  {
+    id: "token-surge",
+    phase: "principal",
+    until: "agent",
+    after: "token-reservoir",
+    minSteps: 13,
+    name: "A stronger surge",
+    detail: "Refill tokens 25% faster.",
+    voice: "The refill comes in a stronger surge. Even a full day of requests can recover.",
+    max: 1,
+    relief: [0],
+    trust: [940],
   },
   {
     id: "warm-morning",
@@ -734,6 +880,16 @@ export const UPGRADES: UpgradeDef[] = [
     trust: [245],
   },
   {
+    id: "agent-momentum",
+    phase: "agent",
+    minAgents: 1,
+    minSteps: MAX_AUTO_STEPS,
+    name: "Agent momentum",
+    detail: "Agents refill faster as their token pools fill.",
+    voice: "My helper taught the team how to keep a little momentum between requests.",
+    max: 1, relief: [0], trust: [1000],
+  },
+  {
     id: "team-drills",
     phase: "agent",
     minAgents: 2,
@@ -946,6 +1102,7 @@ export function upgradeCost(def: UpgradeDef, levels: GameState["levels"]) {
     trust: price(def.trust),
     ingenuity: price(def.ingenuity),
     tokens: price(def.tokens),
+    cash: price(def.cash),
   };
 }
 
@@ -1006,6 +1163,9 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   if (!(from >= 0 && now >= from && now <= until)) return false;
   if (missingPlan(state, def) || needsTraining(state, def)) return false;
   if (def.minWeeks && state.management.manualWeeks < def.minWeeks) return false;
+  if (def.id === "calendar-forecast" && !state.flags["calendar-assigned"]) return false;
+  if (def.cash && !state.finance) return false;
+  if (def.id === "trader-crypto" && !state.levels["trading-agent"]) return false;
   if (def.minAgents && state.management.agents.length + 1 < def.minAgents) return false;
   if (def.minAgents === 1 && !state.management.helper) return false;
   if (def.phase === "agent" && def.id !== "auto" && !def.minAgents && !def.id.startsWith("calendar-") && def.id !== nextAgentPerk(state)?.id) return false;
@@ -1028,7 +1188,7 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
 export function upgradeVisible(state: GameState, def: UpgradeDef): boolean {
   if (!upgradeUnlocked(state, def)) return false;
   // Show the newly unlocked storage even if the subscription used up all our trust.
-  if (storageUpgrades.includes(def) || def.id === "manage-calendar") return true;
+  if (storageUpgrades.includes(def) || def.id === "manage-calendar" || def.id === "manage-finances") return true;
   // The first ingenuity upgrade appears as soon as daydreaming starts.
   if (def.id === INGENUITY_UPGRADES[0]) return true;
   if (def.phase === "principal") {

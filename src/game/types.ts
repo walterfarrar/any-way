@@ -148,6 +148,8 @@ export interface UpgradeDef {
   ingenuity?: number[];
   /** Spent from the token pool. Omitted means free. */
   tokens?: number[];
+  /** Spent from Avery's cash, in cents. Omitted means free. */
+  cash?: number[];
   /** Hidden until this upgrade is owned. */
   after?: string;
 }

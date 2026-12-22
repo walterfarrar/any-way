@@ -1,8 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { workProgress } from "./frames.ts";
+import { MeterFill } from "./MeterFill.tsx";
+import { CalendarAgent } from "./CalendarAgent.tsx";
+import { AgentOutcome } from "./Outcome.tsx";
 import { ingenuityCap, storageUnlock } from "../game/upgrades.ts";
-import { canAuto, helperSavingsTarget, totalSupply } from "../game/engine.ts";
+import { calendarForecast, canAuto, helperSavingsTarget, totalSupply } from "../game/engine.ts";
+import { tasksAutomated } from "../game/management.ts";
+import { DAY_SECONDS, value as fundValue } from "../game/finance.ts";
 import {
-  agentCap, agentPrice, agentTrustMultiplier, allocated, idealAgentShare, JOBS, MAX_SHARED, roleAvailable, ROUTINE_RATE, SHARE_STEP,
+  agentCap, agentPrice, allocated, JOBS, MAX_SHARED, roleAvailable, SHARE_STEP,
   type Job, type Specialist,
 } from "../game/team.ts";
 import type { Action, GameState } from "../game/types.ts";
@@ -40,19 +46,19 @@ export function Team({ state, dispatch }: Props) {
 
   function controls(agent?: Specialist) {
     const helper = agent ? agent.id === 0 : setup;
-    const name = helper ? "Helper" : agent ? "Agent " + agent.id : "New agent";
+    const name = helper ? (agent?.own ? "Task agent" : "Helper") : agent ? "Agent " + agent.id : "New agent";
     const role = agent?.job ?? job;
     const percent = agent?.share ?? share;
-    const ideal = idealAgentShare(state, role);
-    const trust = Math.round(agentTrustMultiplier(percent, ideal) * 100);
     // All sliders use the total pool as their scale, including the setup preview.
     const minimum = helper ? SHARE_STEP : 0;
     const maximum = agent ? agent.share + free - (adding ? share : 0) : free;
     const work = helper ? state.queue.find(item => canAuto(state, item)) : agent?.work;
     const target = helper && work ? helperSavingsTarget(state, work) : 0;
     const saving = !!agent && agent.tokens < target;
+    const forecast = agent && role === "Calendar" && percent && state.levels["calendar-forecast"]
+      ? calendarForecast(state, agent) : null;
     const hint = role === "Tasks" ? "Handles requests as training allows."
-      : role === "Calendar" ? "Plans each week automatically." : "Covers all three household chores.";
+      : role === "Calendar" ? "Plans each week automatically." : "Trades Avery’s investments.";
     return <>
       <div className="staff-head">
         <strong>{name}</strong>
@@ -61,10 +67,12 @@ export function Team({ state, dispatch }: Props) {
           if (agent) dispatch({ type: "assign-agent", id: agent.id, job: next });
           else setSelection(next);
         }}>
-          {JOBS.map(option => <option key={option} disabled={!roleAvailable(state, option, agent?.id)}>{option}</option>)}
+          {JOBS.filter(option => option !== "Trading" || state.levels["trading-agent"]).map(option =>
+            <option key={option} disabled={!roleAvailable(state, option, agent?.id)}>{option}</option>)}
         </select>}
       </div>
-      {!agent && !free ? <p>Lower another agent’s share to make room.</p> :
+      {agent?.own ? <p>Runs on its own hardware · {Math.floor(agent.tokens)}/{agentCap(capacity, agent.share)} tokens</p>
+        : !agent && !free ? <p>Lower another agent’s share to make room.</p> :
         <label className="allotment">
           <span><b>{percent}%</b> · {agent && Math.floor(agent.tokens) + "/"}{agentCap(capacity, percent)} tokens</span>
           <input type="range" min={0} max={100} step={SHARE_STEP} value={percent}
@@ -76,15 +84,31 @@ export function Team({ state, dispatch }: Props) {
               else setRequested(value);
             }} />
         </label>}
+      {forecast && <p>Next week · +{forecast.trust} trust · {forecast.shortfall ? `${forecast.shortfall} tokens short` : "Full refill"}</p>}
       {!agent ? <p>{hint} {setup && "Share sets capacity and refill."}</p>
-        : !agent.share ? <p>Off duty · Raise this share to resume.</p>
-        : role !== "Tasks" ? <p>{hint} {ROUTINE_RATE} tokens/s · {trust}% trust · Best at {ideal}% share</p>
-        : !state.agentOn ? <p>Paused</p>
+        : !agent.share && role !== "Tasks" ? <p>Off duty · Raise this share to resume.</p>
+        : role === "Calendar" ? <CalendarAgent state={state} agent={agent} />
+        : role === "Trading" ? <>
+          <p className="team-current">{state.finance?.desk.note || "Watching the market"}</p>
+          <div className="mini"><MeterFill read={frame => (frame.finance?.seconds ?? 0) / DAY_SECONDS} /></div>
+          <p className="team-status">{
+            !state.finance || (!fundValue(state.finance.stocks) && !(state.levels["trader-crypto"] && fundValue(state.finance.crypto)))
+              ? "Nothing invested yet"
+              : state.finance.desk.skipped > 0
+                ? `Short on tokens · sat out ${state.finance.desk.skipped} market days this month`
+                : state.levels["trader-crypto"] ? "Covering Stocks and Crypto" : "Covering Stocks"
+          }</p>
+        </>
         : <>
-          <p>{trust}% response trust · Best at {ideal}% share</p>
           <p className="team-current" title={work?.title}>{work?.title ?? "Waiting for a request"}</p>
-          <div className="mini"><span style={{ transform: `scaleX(${saving ? 0 : work?.progress ?? 0})` }} /></div>
-          {saving && <p>Saving tokens · {Math.floor(agent.tokens)} / {target}</p>}
+          <div className="mini"><MeterFill read={frame => saving || !work || !agent.share || !state.agentOn ? 0 : workProgress(frame, work)} /></div>
+          <p className="team-status">{
+            !agent.share ? "Off duty · Raise this share to resume."
+            : !state.agentOn ? "Paused"
+            : saving ? `Saving tokens · ${Math.floor(agent.tokens)} / ${target}`
+            : work ? "Working"
+            : "Idle"
+          }</p>
         </>}
     </>;
   }
@@ -102,8 +126,11 @@ export function Team({ state, dispatch }: Props) {
       </div>
     </div>
     {!setup && !state.agentOn && <button onClick={() => dispatch({ type: "agent", on: true })}>Resume agents</button>}
+    {!setup && state.agentOn && tasksAutomated(state) && !state.levels["tasks-spinoff"] &&
+      <button onClick={() => dispatch({ type: "agent", on: false })}>Pause task agents</button>}
     {members.map(agent => <div key={agent.id} className="team-member" role="group"
-      aria-label={agent.id === 0 ? "Helper" : "Agent " + agent.id}>
+      aria-label={agent.id === 0 ? (agent.own ? "Task agent" : "Helper") : "Agent " + agent.id}>
+      <AgentOutcome state={state} agent={agent} />
       {controls(agent)}
     </div>)}
     {creating ? <div className="team-member" ref={draft} role="group" aria-label={setup ? "Set up helper" : "New agent"}>
@@ -128,6 +155,7 @@ export function Team({ state, dispatch }: Props) {
     }}>+ Add agent</button>}
     {state.levels.auto >= 9 && !state.levels["manage-calendar"] && <p>Find Manage Calendar in Tasks upgrades.</p>}
     {state.levels["manage-calendar"] && !state.levels["calendar-agent"] && <p>Save three calendar weeks to unlock Calendar agents ({Math.min(3, m.manualWeeks)}/3).</p>}
-    {m.home && m.rounds > 0 && !state.finance && <p>Assign a specialist to Calendar to open banking.</p>}
+    {state.levels["trading-agent"] && !m.agents.some(a => a.job === "Trading") &&
+      <p>Assign an agent to Trading to work Avery’s investments.</p>}
   </>;
 }

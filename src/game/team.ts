@@ -1,9 +1,8 @@
-import { PLANS } from "./content.ts";
-import { createFinance } from "./finance.ts";
+import { totalSupply } from "./supply.ts";
 import type { GameState, WorkItem } from "./types.ts";
-import { WEEK_SECONDS, type Management } from "./management.ts";
+import { peakCalendarTrust, WEEK_SECONDS, type Management } from "./management.ts";
 
-export const JOBS = ["Tasks", "Calendar", "Home"] as const;
+export const JOBS = ["Tasks", "Calendar", "Trading"] as const;
 export type Job = typeof JOBS[number];
 export interface Specialist {
   id: number;
@@ -14,7 +13,13 @@ export interface Specialist {
   saved: Partial<Record<Job, WorkItem>>;
   next: number;
   completed: number;
+  reward?: { at: number; trust: number };
+  /** Spun off onto its own hardware. No longer part of the shared token split. */
+  own?: boolean;
 }
+
+/** Share of the total refill that funds one market's daily analysis. */
+export const TRADE_SHARE = 5;
 
 export type TeamAction =
   | { type: "start-helper"; job: Job; share: number }
@@ -31,7 +36,44 @@ export function teamTime(s: GameState) {
 export function teamCost(s: GameState) {
   return s.levels["team-notes"] ? 0.8 : 1;
 }
-export const ROUTINE_RATE = 6;
+const CALENDAR_WORK = ["Researching", "Planning", "Setting schedule"];
+const STEP_SECONDS = 2;
+export const CALENDAR_REFILL_SECONDS = WEEK_SECONDS - CALENDAR_WORK.length * STEP_SECONDS;
+
+export function calendarGoal(s: GameState) {
+  // Each late refill upgrade frees one slider step for the rest of the team.
+  const upgrades = ["token-flow", "token-surge", "agent-momentum"].filter(id => s.levels[id]).length;
+  const tokens = agentCap(totalSupply(s).cap, 30 - SHARE_STEP * upgrades);
+  return { tokens, trust: peakCalendarTrust(s) };
+}
+
+function calendarSteps(tokens: number, goal: number) {
+  if (tokens <= 0) return 0;
+  if (tokens + 1e-6 >= goal) return 3;
+  return tokens + 1e-6 >= goal / 2 ? 2 : 1;
+}
+
+export function startCalendarWeek(s: GameState, agent: Specialist) {
+  const m = s.management;
+  m.calendarGoal = calendarGoal(s);
+  m.calendarSteps = calendarSteps(agent.tokens, m.calendarGoal.tokens);
+  m.calendarSpent = 0;
+  delete m.calendarTrust;
+}
+
+export function calendarPhase(state: GameState, now = state.elapsed) {
+  const m = state.management;
+  // Preserve the phase of an older save that only recorded the roster and deadline.
+  const count = m.calendarSteps ?? Math.min(3, (m.agents.find(a => a.job === "Calendar")?.share ?? 0) / SHARE_STEP);
+  const seconds = Math.max(0, m.nextWeek - now);
+  const elapsed = Math.max(0, WEEK_SECONDS - seconds);
+  const duration = count * STEP_SECONDS;
+  const workLeft = Math.max(0, duration - elapsed);
+  const step = Math.floor(elapsed / STEP_SECONDS);
+  const label = workLeft ? CALENDAR_WORK[CALENDAR_WORK.length - count + step] : "Refilling tokens";
+  const progress = workLeft ? elapsed / STEP_SECONDS - step : (elapsed - duration) / (WEEK_SECONDS - duration);
+  return { label, progress, seconds, workLeft, count };
+}
 
 export function agentPrice(m: Management) {
   const count = m.agents.length;
@@ -39,7 +81,7 @@ export function agentPrice(m: Management) {
 }
 
 export function allocated(m: Management) {
-  return m.agents.reduce((total, agent) => total + agent.share, m.helper?.share ?? 0);
+  return m.agents.reduce((total, agent) => total + agent.share, m.helper && !m.helper.own ? m.helper.share : 0);
 }
 
 export function agentCap(total: number, share: number) {
@@ -47,13 +89,7 @@ export function agentCap(total: number, share: number) {
 }
 
 /** Task demand grows with training and is divided across agents handling requests. */
-export function idealAgentShare(s: GameState, job: Job): number {
-  if (job !== "Tasks") {
-    const planRate = PLANS.find(plan => plan.id === s.plan)?.tokenRate ?? 28;
-    const rate = planRate * (s.levels["spare-charge"] ? 1.35 : 1);
-    // Each routine spends six tokens a second; size its share for the slowest refill.
-    return Math.max(SHARE_STEP, Math.ceil(ROUTINE_RATE * 200 / rate / SHARE_STEP) * SHARE_STEP);
-  }
+export function idealAgentShare(s: GameState): number {
   const trained = Math.max(1, Math.min(13, s.levels.auto ?? 1));
   const demand = 10 + 5 * Math.floor((trained - 1) / 2);
   const workers = Number(s.management.helper?.job === "Tasks" && s.management.helper.share > 0)
@@ -66,13 +102,25 @@ export function agentTrustMultiplier(share: number, ideal: number) {
   return 0.8 + 0.2 * Math.min(1, Math.max(0, share) / ideal);
 }
 
+function weekTrust(goal: NonNullable<Management["calendarGoal"]>, tokens: number, count: number, credit = 0) {
+  // Extra tokens cannot buy back a skipped phase or exceed a complete plan.
+  const plan = goal.trust * Math.min(1, tokens / goal.tokens) * count / CALENDAR_WORK.length;
+  return Math.round(Math.min(goal.trust, plan + credit) + 1e-8);
+}
+
+export function nextCalendarTrust(s: GameState, tokens: number) {
+  const goal = calendarGoal(s);
+  return weekTrust(goal, tokens, calendarSteps(tokens, goal.tokens));
+}
+
 export function delegatedWeekTrust(s: GameState) {
   const m = s.management;
   const calendar = m.agents.find(agent => agent.job === "Calendar" && agent.share > 0);
-  const home = m.agents.find(agent => agent.job === "Home" && agent.share > 0);
-  const plan = 100 * agentTrustMultiplier(calendar?.share ?? 10, idealAgentShare(s, "Calendar"));
-  const pantry = m.coverage.includes(0) ? 50 * agentTrustMultiplier(home?.share ?? 10, idealAgentShare(s, "Home")) : 0;
-  return Math.round(plan + pantry);
+  const { count, workLeft } = calendarPhase(s);
+  // Preview only affordable work. At payout the week is over and only paid tokens count.
+  const pending = calendar && workLeft ? calendar.tokens : 0;
+  const goal = m.calendarGoal ?? calendarGoal(s);
+  return weekTrust(goal, (m.calendarSpent ?? 0) + pending, count, m.calendarTrust);
 }
 
 export function newAgent(id: number, job: Job, share: number): Specialist {
@@ -85,28 +133,21 @@ export function roleAvailable(s: GameState, job: Job, id?: number) {
   if (job === "Tasks") return true;
   if (m.agents.some(a => a.id !== id && a.job === job)) return false;
   if (job === "Calendar") return !!s.levels["calendar-agent"];
-  return m.home && m.budgeted && m.rounds >= 3;
+  return !!s.levels["trading-agent"];
 }
 
 function syncRoles(s: GameState) {
   const m = s.management;
-  const active = (job: Job) => m.agents.some(a => a.job === job && a.share > 0);
-  const calendar = active("Calendar");
+  const calendar = m.agents.find(a => a.job === "Calendar" && a.share > 0);
   if (calendar && !m.delegated) {
+    startCalendarWeek(s, calendar);
     m.nextWeek = s.elapsed + WEEK_SECONDS;
     m.calendarDue = 0;
-    if (m.home && m.rounds > 0) s.finance ??= createFinance();
   }
-  m.delegated = calendar;
+  m.delegated = !!calendar;
   if (!calendar && m.calendarDue === 0 && s.levels["manage-calendar"]) {
     m.nextWeek = s.elapsed;
     m.calendarDue = s.elapsed + WEEK_SECONDS;
-  }
-  const home = active("Home");
-  if (home !== m.housekeeper) {
-    m.housekeeper = home;
-    m.hours.fill(0);
-    m.coverage = home ? [0, 1, 2] : [];
   }
 }
 
@@ -121,6 +162,7 @@ export function updateTeam(s: GameState, action: TeamAction, capacity: number): 
     : creating ? newAgent(m.agents.length + 1, action.job, 0)
     : action.id === 0 ? m.helper : m.agents.find(a => a.id === action.id);
   if (!agent || (agent.id !== 0 && !(s.levels.auto >= 9))) return false;
+  if (agent.id === 0 && agent.own) return false;
   const job = action.type === "agent-share" ? agent.job : action.job;
   const share = action.type === "assign-agent" ? agent.share : action.share;
   if (!Number.isInteger(share) || share % SHARE_STEP || share < 0 || ((creating || starting) && !share)) return false;
@@ -149,6 +191,7 @@ export function updateTeam(s: GameState, action: TeamAction, capacity: number): 
   s.tokens -= transfer;
   agent.tokens += transfer;
   agent.share = share;
+  if (job === "Calendar") s.flags["calendar-assigned"] = true;
   if (agent.job !== job) {
     // Keep partial requests with the original specialty, including tokens already paid.
     if (agent.work) agent.saved[agent.job] = agent.work;

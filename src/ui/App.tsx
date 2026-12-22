@@ -2,10 +2,12 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { PHASE_ORDER, endingCopy } from "../game/content.ts";
 import { reduce, tick } from "../game/engine.ts";
 import { currentArea } from "../game/management.ts";
+import { calendarPhase } from "../game/team.ts";
 import { consentWord, formatNum, formatTrustHeader } from "../game/format.ts";
 import { clearGame, loadGame, reloadLatest, saveGame } from "../game/storage.ts";
 import type { Action, GameState, Passage } from "../game/types.ts";
 import { RisingAmount, Surface } from "./Surface.tsx";
+import { createFrames, Frames } from "./frames.ts";
 
 const GAME_TITLE = "I’ll Take It From Here";
 
@@ -116,34 +118,21 @@ function Ending({ state, dispatch }: { state: GameState; dispatch: (action: Acti
 
 export default function App() {
   const [state, setState] = useState(loadGame);
-  const ref = useRef(state);
+  const [frames] = useState(() => createFrames(state));
   const [manualPause, setManualPause] = useState(false);
   const pauseDialog = useRef<HTMLDialogElement>(null);
-  // Publish visible hundredths independently of the task animation cadence.
-  const [ingenuity] = useState(() => {
-    const listeners = new Set<() => void>();
-    return {
-      subscribe(listener: () => void) {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-      getSnapshot: () => Math.floor(ref.current.resources.ingenuity * 100 + 1e-6) / 100,
-      notify: () => listeners.forEach(listener => listener()),
-    };
-  });
   const advanceFrame = useEffectEvent((current: GameState, dt: number, inactive: boolean) =>
     tick(current, dt, inactive ? "inactive" : "active")
   );
 
   const dispatch = useCallback((action: Action) => {
-    const current = ref.current;
+    const current = frames.get();
     const next = reduce(current, action);
     if (next === current) return;
-    ref.current = next;
-    if (next.resources.ingenuity !== current.resources.ingenuity) ingenuity.notify();
+    frames.publish(next);
     setState(next);
     saveGame(next);
-  }, [ingenuity]);
+  }, [frames]);
 
   useEffect(() => {
     if (!state.started || state.ending || state.passage) return;
@@ -160,7 +149,7 @@ export default function App() {
 
   useEffect(() => {
     if (manualPause) {
-      saveGame(ref.current);
+      saveGame(frames.get());
       const dialog = pauseDialog.current;
       dialog?.showModal();
       return () => dialog?.close();
@@ -177,12 +166,11 @@ export default function App() {
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      const current = ref.current;
+      const current = frames.get();
       if (paused) return;
       const next = advanceFrame(current, dt, now - lastInput >= 30000);
       if (next !== current) {
-        ref.current = next;
-        if (next.resources.ingenuity !== current.resources.ingenuity) ingenuity.notify();
+        frames.publish(next);
         acc += dt;
         saveAcc += dt;
         const urgent =
@@ -190,16 +178,19 @@ export default function App() {
           next.phase !== current.phase ||
           next.finance?.day !== current.finance?.day ||
           next.nextWorkId !== current.nextWorkId ||
+          next.management.weeks !== current.management.weeks ||
+          (next.management.delegated && calendarPhase(next).label !== calendarPhase(current).label) ||
+          next.stats.resolved !== current.stats.resolved ||
           next.queue.length !== current.queue.length ||
           next.ending !== current.ending ||
           next.nextLogId !== current.nextLogId;
-        // Simulate every frame, but don't redraw unrelated screens for background work.
+        // Meters follow frames directly. Labels and controls can update less often.
         const area = currentArea(next);
         const drawing = (area === "Tasks" && next.tokens > current.tokens) ||
           ((area === "Tasks" || area === "Team") &&
             (next.queue.some(item => item.working && item.progress < 1) ||
               (next.agentOn && next.management.agents.some(agent => agent.share && agent.work))));
-        const interval = drawing ? 1 / 60 : 0.25;
+        const interval = drawing ? 0.1 : 0.25;
         if (urgent || acc >= interval - 0.0001) {
           acc = urgent ? 0 : Math.max(0, acc - interval) % interval;
           setState(next);
@@ -216,7 +207,7 @@ export default function App() {
       if (paused) return;
       paused = true;
       cancelAnimationFrame(frame);
-      saveGame(ref.current);
+      saveGame(frames.get());
     };
     const onVisible = () => {
       if (away()) return pause();
@@ -241,7 +232,7 @@ export default function App() {
       window.removeEventListener("pagehide", pause);
       window.removeEventListener("pageshow", onVisible);
     };
-  }, [ingenuity, manualPause]);
+  }, [frames, manualPause]);
 
   useEffect(() => {
     const phase = state.ending ? "ended" : state.started ? state.phase : "intro";
@@ -286,7 +277,9 @@ export default function App() {
 
         <div className="stage">
           <div className="workcol">
-            <Surface state={state} dispatch={dispatch} ingenuity={ingenuity} onPause={() => setManualPause(true)} />
+            <Frames value={frames}>
+              <Surface state={state} dispatch={dispatch} onPause={() => setManualPause(true)} />
+            </Frames>
           </div>
         </div>
       </div>

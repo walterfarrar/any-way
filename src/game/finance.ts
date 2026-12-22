@@ -1,174 +1,184 @@
-// Cash, quotes and cost basis are integer cents. Holdings allow fractional units.
+// Cash and savings are integer cents. Funds hold fractional units of a moving price.
 export const STARTING_CASH = 100_000;
-export const SAVINGS = 5_000;
+export const PAYDAY = 5_000;
 export const MONTH = 20;
 export const DAY_SECONDS = 3;
-export const OPENING_ORDER = 25_000;
-export const ASSETS = [
-  { id: "fund", name: "Common 100", kind: "stock", price: 10000, yield: 0.024, risk: "Broad index", beta: 1, noise: 0.002 },
-  { id: "clip", name: "Harbor Goods", kind: "stock", price: 3200, yield: 0.048, risk: "Dividend stock", beta: 0.7, noise: 0.011 },
-  { id: "sun", name: "Sunbeam Labs", kind: "stock", price: 8400, yield: 0, risk: "Growth stock", beta: 1.4, noise: 0.021 },
-  { id: "bit", name: "Buttoncoin", kind: "crypto", price: 245000, yield: 0, risk: "Volatile", beta: 1, noise: 0.021 },
-  { id: "yarn", name: "Yarn", kind: "crypto", price: 1550, yield: 0, risk: "Very volatile", beta: 1.3, noise: 0.043 },
-] as const;
+/** Paid on the savings balance once a month. */
+export const SAVINGS_RATE = 0.02;
+export const SIZES = [25, 50, 100];
+export const RISKS = ["safe", "moderate", "risky"] as const;
+export type Risk = typeof RISKS[number];
+export const MARKETS = ["stocks", "crypto"] as const;
+export type MarketId = typeof MARKETS[number];
+export type FundId = "savings" | MarketId;
+export const FUND_NAMES: Record<FundId, string> = { savings: "Savings", stocks: "Stocks", crypto: "Crypto" };
 
-export type Asset = typeof ASSETS[number];
-export type SymbolId = Asset["id"];
-export const PLANS = {
-  manual: { name: "Manual", targets: {} },
-  steady: { name: "Steady", targets: { fund: 40, clip: 20 } },
-  growth: { name: "Growth", targets: { fund: 60, clip: 10, sun: 20 } },
-  bold: { name: "Bold", targets: { fund: 45, sun: 25, bit: 15, yarn: 5 } },
-} satisfies Record<string, { name: string; targets: Partial<Record<SymbolId, number>> }>;
-export type Strategy = keyof typeof PLANS;
-export type Trade = { type: "trade"; symbol: SymbolId; side: "buy" | "sell"; percent: number };
-export type FinanceAction = Trade | { type: "open-stocks" } | { type: "strategy"; plan: Strategy };
+/** Chance of a rising day, and the typical size of a rise and of a fall. */
+export const ODDS: Record<MarketId, Record<Risk, { up: number; gain: number; loss: number }>> = {
+  stocks: {
+    safe: { up: 0.6, gain: 0.0045, loss: 0.003 },
+    moderate: { up: 0.56, gain: 0.011, loss: 0.009 },
+    risky: { up: 0.52, gain: 0.026, loss: 0.022 },
+  },
+  crypto: {
+    safe: { up: 0.55, gain: 0.016, loss: 0.014 },
+    moderate: { up: 0.52, gain: 0.036, loss: 0.031 },
+    risky: { up: 0.48, gain: 0.06, loss: 0.045 },
+  },
+};
+// Markets run in streaks. A bull or bear mood shifts the daily odds until it turns.
+const MOOD_SWING = 0.1;
+const MOOD_TURN = 0.1;
+const START_PRICE: Record<MarketId, number> = { stocks: 10_000, crypto: 25_000 };
 
-export interface Position {
+export type FinanceAction =
+  | { type: "deposit" | "withdraw"; fund: FundId; percent: number }
+  | { type: "risk"; market: MarketId; risk: Risk };
+
+export interface Fund {
   price: number;
   units: number;
+  /** Net cash paid in, for showing the gain. */
   basis: number;
+  risk: Risk;
+  mood: 1 | -1;
   history: number[];
 }
 
 export interface Finance {
-  reserve: number;
-  reserveGoal: number;
-  savings: number;
   cash: number;
-  deposits: number;
-  dividends: number;
+  savings: number;
+  /** Interest earned since the last payout, in fractional cents. */
   accrued: number;
-  fees: number;
-  stocks: boolean;
-  investedDays: number;
+  interest: number;
+  stocks: Fund;
+  crypto: Fund;
   day: number;
   seconds: number;
-  cycle: number;
-  plan: Strategy;
-  positions: Record<SymbolId, Position>;
+  /** The trading agent's record for the current month. */
+  desk: { calls: number; skipped: number; saved: number; note: string };
+}
+
+/** A trading agent working the funds. The game supplies one while an agent holds the role. */
+export interface Desk {
+  markets: readonly MarketId[];
+  /** Chance that the trader sees a falling day coming. */
+  skill: number;
+  /** Spend a falling day in the other market when it is rising. */
+  route: boolean;
+  /** Pay tokens for one market's daily analysis. False when the pool is short. */
+  pay(): boolean;
 }
 
 export function createFinance(): Finance {
-  const positions = {} as Finance["positions"];
-  for (const asset of ASSETS) {
-    positions[asset.id] = { price: asset.price, units: 0, basis: 0, history: [asset.price] };
-  }
+  const fund = (market: MarketId): Fund =>
+    ({ price: START_PRICE[market], units: 0, basis: 0, risk: "safe", mood: 1, history: [START_PRICE[market]] });
   const account: Finance = {
-    reserve: 0, reserveGoal: 0, savings: SAVINGS, cash: STARTING_CASH, deposits: STARTING_CASH, dividends: 0, accrued: 0, fees: 0,
-    stocks: false, investedDays: 0, day: 0, seconds: 0, cycle: 0, plan: "manual", positions,
+    cash: STARTING_CASH, savings: 0, accrued: 0, interest: 0, stocks: fund("stocks"), crypto: fund("crypto"),
+    day: 0, seconds: 0, desk: { calls: 0, skipped: 0, saved: 0, note: "" },
   };
-  // Three months of quotes predate Avery's account. No deposits or income accrue here.
-  for (let i = 0; i < 3 * MONTH; i++) movePrices(account);
+  // Three months of prices predate Avery's account, so the graphs open with a past.
+  for (let i = 0; i < 3 * MONTH; i++) for (const market of MARKETS) move(account[market], market);
   return account;
 }
 
-export function value(position: Position): number {
-  return Math.round(position.units * position.price);
+export function value(fund: Fund): number {
+  return Math.round(fund.units * fund.price);
+}
+
+export function held(account: Finance, fund: FundId): number {
+  return fund === "savings" ? account.savings : value(account[fund]);
 }
 
 export function balance(account: Finance): number {
-  return ASSETS.reduce((sum, asset) => sum + value(account.positions[asset.id]), account.cash);
+  return account.cash + account.savings + value(account.stocks) + value(account.crypto);
 }
 
-export function cryptoOpen(account: Finance): boolean {
-  return account.investedDays >= MONTH;
+/** Interest the next payout adds if the savings balance stays put. */
+export function interestDue(account: Finance): number {
+  const days = MONTH - account.day % MONTH;
+  return Math.floor(account.accrued + account.savings * SAVINGS_RATE / MONTH * days);
 }
 
-function fee(asset: Asset, amount: number): number {
-  return Math.ceil(amount / (asset.kind === "crypto" ? 200 : 1000));
+/** Cents a deposit or withdrawal would move. Zero when it cannot go ahead. */
+export function quote(account: Finance, action: FinanceAction, crypto: boolean): number {
+  if (action.type === "risk" || !SIZES.includes(action.percent)) return 0;
+  if (!Object.hasOwn(FUND_NAMES, action.fund) || (action.fund === "crypto" && !crypto)) return 0;
+  const source = action.type === "deposit" ? account.cash : held(account, action.fund);
+  return Math.max(0, Math.floor(source * action.percent / 100));
 }
 
-// Buy amounts include fees. Sale amounts are the gross market value sold.
-function execute(account: Finance, asset: Asset, side: Trade["side"], amount: number): boolean {
-  const position = account.positions[asset.id];
-  const charge = fee(asset, amount);
-  if (!Number.isSafeInteger(amount) || amount <= charge) return false;
-  if (side === "buy") {
-    if (amount > account.cash) return false;
-    position.units += (amount - charge) / position.price;
-    position.basis += amount;
-    account.cash -= amount;
+export function manage(account: Finance, action: FinanceAction, crypto: boolean): boolean {
+  if (action.type === "risk") {
+    if (!MARKETS.includes(action.market) || !RISKS.includes(action.risk)) return false;
+    if (action.market === "crypto" && !crypto) return false;
+    const fund = account[action.market];
+    if (fund.risk === action.risk) return false;
+    fund.risk = action.risk;
+    return true;
+  }
+  const amount = quote(account, action, crypto);
+  if (!amount) return false;
+  const sign = action.type === "deposit" ? 1 : -1;
+  account.cash -= sign * amount;
+  if (action.fund === "savings") {
+    account.savings += sign * amount;
+    return true;
+  }
+  const fund = account[action.fund];
+  if (sign > 0) {
+    fund.units += amount / fund.price;
+    fund.basis += amount;
   } else {
-    const holding = value(position);
-    if (amount > holding) return false;
-    const remaining = (holding - amount) / holding;
-    position.units *= remaining;
-    position.basis = Math.round(position.basis * remaining);
-    account.cash += amount - charge;
+    const before = value(fund);
+    const remaining = (before - amount) / before;
+    fund.units *= remaining;
+    fund.basis = Math.round(fund.basis * remaining);
   }
-  account.fees += charge;
   return true;
 }
 
-export function quote(account: Finance, trade: Trade) {
-  const asset = ASSETS.find((item) => item.id === trade.symbol);
-  if (!account.stocks || !asset || (asset.kind === "crypto" && !cryptoOpen(account))) return;
-  if (!["buy", "sell"].includes(trade.side) || ![25, 50, 100].includes(trade.percent)) return;
-  const available = trade.side === "buy" ? account.cash : value(account.positions[asset.id]);
-  const amount = Math.floor(available * trade.percent / 100);
-  const charge = fee(asset, amount);
-  if (amount <= charge) return;
-  return { asset, amount, charge, net: amount - charge };
+function move(fund: Fund, market: MarketId): number {
+  if (Math.random() < MOOD_TURN) fund.mood = fund.mood === 1 ? -1 : 1;
+  const odds = ODDS[market][fund.risk];
+  const rising = Math.random() < odds.up + fund.mood * MOOD_SWING;
+  const change = (rising ? odds.gain : -odds.loss) * (0.5 + Math.random());
+  fund.price = Math.max(1, fund.price * (1 + change));
+  fund.history = [...fund.history.slice(-60), fund.price];
+  return change;
 }
 
-function rebalance(account: Finance) {
-  if (account.plan === "manual") return;
-  const targets: Partial<Record<SymbolId, number>> = PLANS[account.plan].targets;
-  const total = balance(account);
-  // Raise cash first. Ignore small deviations to avoid churning on fees.
-  for (const side of ["sell", "buy"] as const) {
-    for (const asset of ASSETS) {
-      const gap = Math.round(total * (targets[asset.id] ?? 0) / 100) - value(account.positions[asset.id]);
-      if (Math.abs(gap) < total * 0.01 || (gap > 0) !== (side === "buy")) continue;
-      execute(account, asset, side, Math.abs(gap));
+function percent(change: number): string {
+  return `${change > 0 ? "+" : "−"}${Math.abs(change * 100).toFixed(1)}%`;
+}
+
+function tradeDay(account: Finance, desk?: Desk) {
+  const before = { stocks: value(account.stocks), crypto: value(account.crypto) };
+  const change = { stocks: move(account.stocks, "stocks"), crypto: move(account.crypto, "crypto") };
+  if (!desk) return;
+  for (const market of desk.markets) {
+    const stake = before[market];
+    if (stake <= 0) continue;
+    if (!desk.pay()) {
+      account.desk.skipped++;
+      continue;
     }
+    account.desk.calls++;
+    if (change[market] >= 0 || Math.random() >= desk.skill) continue;
+    // Sold ahead of the fall and bought back after it, so the stake keeps its value.
+    const other = MARKETS.find((id) => id !== market)!;
+    const ride = desk.route && desk.markets.includes(other) && change[other] > 0 ? change[other] : 0;
+    const fund = account[market];
+    fund.units = stake * (1 + ride) / fund.price;
+    account.desk.saved += Math.round(stake * (ride - change[market]));
+    account.desk.note = ride
+      ? `Moved ${FUND_NAMES[market]} into ${FUND_NAMES[other]} for a ${percent(ride)} day`
+      : `Sold ${FUND_NAMES[market]} ahead of a ${percent(change[market])} day`;
   }
-}
-
-export function manage(account: Finance, action: FinanceAction): boolean {
-  if (action.type === "open-stocks") {
-    if (account.stocks || !execute(account, ASSETS[0], "buy", OPENING_ORDER)) return false;
-    account.stocks = true;
-    return true;
-  }
-  if (action.type === "strategy") {
-    if (!account.stocks || !Object.hasOwn(PLANS, action.plan) || account.plan === action.plan) return false;
-    if (action.plan === "bold" && !cryptoOpen(account)) return false;
-    account.plan = action.plan;
-    rebalance(account);
-    return true;
-  }
-  const order = quote(account, action);
-  if (!order || !execute(account, order.asset, action.side, order.amount)) return false;
-  account.plan = "manual";
-  return true;
-}
-
-function noise(): number {
-  return (Math.random() + Math.random() + Math.random() - 1.5) * 2;
-}
-
-function movePrices(account: Finance) {
-  // Shared business cycle, market shocks and company-specific moves.
-  account.cycle = account.cycle * 0.94 + noise() * 0.00045;
-  const market = account.cycle + noise() * 0.011;
-  const coins = market * 0.7 + noise() * 0.034 + (Math.random() < 0.025 ? noise() * 0.09 : 0);
-  for (const asset of ASSETS) {
-    const position = account.positions[asset.id];
-    const driver = asset.kind === "crypto" ? coins : market;
-    const change = asset.beta * (0.0005 + driver) + asset.noise * noise();
-    position.price = Math.max(100, Math.round(position.price * Math.exp(change)));
-    position.history = [...position.history.slice(-60), position.price];
-  }
-}
-
-export function reserveDeposit(account: Finance) {
-  return Math.min(Math.max(0, account.reserveGoal - account.reserve), Math.floor(account.savings / 2));
 }
 
 /** Advance only on a simulated trading day. Keep previous game snapshots immutable. */
-export function advanceFinance(prev: Finance, dt: number): Finance {
+export function advanceFinance(prev: Finance, dt: number, desk?: Desk): Finance {
   const seconds = prev.seconds + dt;
   if (seconds + 1e-8 < DAY_SECONDS) return { ...prev, seconds };
   const account = structuredClone(prev);
@@ -176,24 +186,61 @@ export function advanceFinance(prev: Finance, dt: number): Finance {
   while (account.seconds + 1e-8 >= DAY_SECONDS) {
     account.seconds = Math.max(0, account.seconds - DAY_SECONDS);
     account.day++;
-    if (!cryptoOpen(account) && ASSETS.some((a) => a.kind === "stock" && account.positions[a.id].units > 0)) {
-      account.investedDays++;
-    }
-    movePrices(account);
-    // Earn on each day's holdings, then settle whole cents on payday.
-    for (const asset of ASSETS) {
-      account.accrued += value(account.positions[asset.id]) * asset.yield / (12 * MONTH);
-    }
+    tradeDay(account, desk);
+    // Earn on each day's balance, then settle whole cents on payday.
+    account.accrued += account.savings * SAVINGS_RATE / MONTH;
     if (account.day % MONTH === 0) {
       const payout = Math.floor(account.accrued);
       account.accrued -= payout;
-      const reserve = reserveDeposit(account);
-      account.reserve += reserve;
-      account.cash += account.savings - reserve + payout;
-      account.deposits += account.savings - reserve;
-      account.dividends += payout;
-      rebalance(account);
+      account.savings += payout;
+      account.interest += payout;
+      account.cash += PAYDAY;
+      account.desk = { ...account.desk, calls: 0, skipped: 0, saved: 0 };
     }
   }
   return account;
+}
+
+interface LegacyFinance {
+  cash?: number;
+  reserve?: number;
+  day?: number;
+  seconds?: number;
+  investedDays?: number;
+  positions?: Record<string, { price: number; units: number; basis: number }>;
+}
+
+/** Load a saved account. Older saves held named stocks and coins and a separate reserve. */
+export function restoreFinance(raw: unknown): { account: Finance; crypto: boolean } {
+  const account = createFinance();
+  if (!raw || typeof raw !== "object") return { account, crypto: false };
+  if (!("positions" in raw)) {
+    const saved = raw as Partial<Finance>;
+    return {
+      account: {
+        ...account, ...saved,
+        stocks: { ...account.stocks, ...saved.stocks },
+        crypto: { ...account.crypto, ...saved.crypto },
+        desk: { ...account.desk, ...saved.desk },
+      },
+      crypto: false,
+    };
+  }
+  const old = raw as LegacyFinance;
+  const worth = { stocks: 0, crypto: 0 };
+  const paid = { stocks: 0, crypto: 0 };
+  for (const [id, position] of Object.entries(old.positions ?? {})) {
+    const market = id === "bit" || id === "yarn" ? "crypto" : "stocks";
+    worth[market] += Math.round(position.units * position.price);
+    paid[market] += position.basis;
+  }
+  for (const market of MARKETS) {
+    account[market].units = worth[market] / account[market].price;
+    account[market].basis = paid[market];
+  }
+  account.cash = old.cash ?? account.cash;
+  account.savings = old.reserve ?? 0;
+  account.day = old.day ?? 0;
+  account.seconds = old.seconds ?? 0;
+  return { account, crypto: worth.crypto > 0 || (old.investedDays ?? 0) >= MONTH };
 }
