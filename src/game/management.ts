@@ -13,8 +13,11 @@ export interface Management {
   helper: Specialist | null;
   agents: Specialist[];
   weeks: number;
+  manualWeeks: number;
   schedule: number[];
   nextWeek: number;
+  /** Deadline for the next manual calendar plan. */
+  calendarDue: number;
   home: boolean;
   rounds: number;
   hours: number[];
@@ -27,7 +30,7 @@ export interface Management {
 
 export function createManagement(): Management {
   return {
-    area: "Tasks", helper: null, agents: [], weeks: 0, schedule: Array(5).fill(-1), nextWeek: 0,
+    area: "Tasks", helper: null, agents: [], weeks: 0, manualWeeks: 0, schedule: Array(5).fill(-1), nextWeek: 0, calendarDue: 0,
     home: false, rounds: 0, hours: [0, 0, 0], coverage: [], delegated: false, housekeeper: false,
     banked: false, budgeted: false,
   };
@@ -80,7 +83,17 @@ export function weekPlan(m: Management) {
   }));
   const selections = m.delegated ? recommended : m.schedule;
   const counts = FOCUS.map((_, i) => selections.filter(x => x === i).length);
-  return { priority, days, selections, counts, ready: !selections.includes(-1) && counts.every(Boolean) && counts[priority] >= 2 };
+  return { priority, days, recommended, selections, counts, ready: !selections.includes(-1) && counts.every(Boolean) && counts[priority] >= 2 };
+}
+
+export function calendarReward(s: GameState): number {
+  const remaining = Math.max(0, Math.min(WEEK_SECONDS, s.management.calendarDue - s.elapsed));
+  const base = 50 + Math.round(100 * remaining / WEEK_SECONDS);
+  return Math.round(base * (s.levels["calendar-trust"] ? 1.25 : 1));
+}
+
+export function calendarPenalty(s: GameState): number {
+  return s.levels["calendar-grace"] ? 25 : 50;
 }
 
 export const ROOMS = ["Pantry", "Repairs", "Laundry"];
@@ -100,7 +113,7 @@ export function homePlan(m: Management) {
 }
 
 export function canEnterHome(s: GameState) {
-  return s.levels.auto >= MAX_AUTO_STEPS && s.management.weeks > 0 && s.management.agents.length > 0;
+  return s.levels.auto >= MAX_AUTO_STEPS && s.management.manualWeeks > 0 && s.management.agents.length > 0;
 }
 
 // All transitions run on a cloned game. Invalid commands leave the original snapshot untouched.
@@ -118,9 +131,11 @@ export function manageLife(s: GameState, a: ManagementAction): string | false {
       m.schedule[a.day] = a.focus;
       return "";
     case "publish":
-      if (!open.includes("Calendar") || m.delegated || s.elapsed < m.nextWeek || !weekPlan(m).ready) return false;
+      if (!open.includes("Calendar") || m.delegated || s.elapsed < m.nextWeek || s.elapsed >= m.calendarDue || !weekPlan(m).ready) return false;
       m.weeks++;
+      m.manualWeeks++;
       m.nextWeek = s.elapsed + WEEK_SECONDS;
+      m.calendarDue = m.nextWeek + WEEK_SECONDS;
       m.schedule.fill(-1);
       return "Avery’s week is set. I left the weekend blank on purpose.";
     case "household":

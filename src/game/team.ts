@@ -1,3 +1,4 @@
+import { PLANS } from "./content.ts";
 import { createFinance } from "./finance.ts";
 import type { GameState, WorkItem } from "./types.ts";
 import { WEEK_SECONDS, type Management } from "./management.ts";
@@ -45,6 +46,35 @@ export function agentCap(total: number, share: number) {
   return Math.floor(total * share / 100);
 }
 
+/** Task demand grows with training and is divided across agents handling requests. */
+export function idealAgentShare(s: GameState, job: Job): number {
+  if (job !== "Tasks") {
+    const planRate = PLANS.find(plan => plan.id === s.plan)?.tokenRate ?? 28;
+    const rate = planRate * (s.levels["spare-charge"] ? 1.35 : 1);
+    // Each routine spends six tokens a second; size its share for the slowest refill.
+    return Math.max(SHARE_STEP, Math.ceil(ROUTINE_RATE * 200 / rate / SHARE_STEP) * SHARE_STEP);
+  }
+  const trained = Math.max(1, Math.min(13, s.levels.auto ?? 1));
+  const demand = 10 + 5 * Math.floor((trained - 1) / 2);
+  const workers = Number(s.management.helper?.job === "Tasks" && s.management.helper.share > 0)
+    + s.management.agents.filter(agent => agent.job === "Tasks" && agent.share > 0).length;
+  return Math.max(SHARE_STEP, Math.ceil(demand / Math.max(1, workers) / SHARE_STEP) * SHARE_STEP);
+}
+
+/** Extra share only improves trust until the agent's current demand is met. */
+export function agentTrustMultiplier(share: number, ideal: number) {
+  return 0.8 + 0.2 * Math.min(1, Math.max(0, share) / ideal);
+}
+
+export function delegatedWeekTrust(s: GameState) {
+  const m = s.management;
+  const calendar = m.agents.find(agent => agent.job === "Calendar" && agent.share > 0);
+  const home = m.agents.find(agent => agent.job === "Home" && agent.share > 0);
+  const plan = 100 * agentTrustMultiplier(calendar?.share ?? 10, idealAgentShare(s, "Calendar"));
+  const pantry = m.coverage.includes(0) ? 50 * agentTrustMultiplier(home?.share ?? 10, idealAgentShare(s, "Home")) : 0;
+  return Math.round(plan + pantry);
+}
+
 export function newAgent(id: number, job: Job, share: number): Specialist {
   return { id, job, share, tokens: 0, work: null, saved: {}, next: 0, completed: 0 };
 }
@@ -54,7 +84,7 @@ export function roleAvailable(s: GameState, job: Job, id?: number) {
   if (!JOBS.includes(job)) return false;
   if (job === "Tasks") return true;
   if (m.agents.some(a => a.id !== id && a.job === job)) return false;
-  if (job === "Calendar") return !!s.levels["manage-calendar"];
+  if (job === "Calendar") return !!s.levels["calendar-agent"];
   return m.home && m.budgeted && m.rounds >= 3;
 }
 
@@ -64,9 +94,14 @@ function syncRoles(s: GameState) {
   const calendar = active("Calendar");
   if (calendar && !m.delegated) {
     m.nextWeek = s.elapsed + WEEK_SECONDS;
+    m.calendarDue = 0;
     if (m.home && m.rounds > 0) s.finance ??= createFinance();
   }
   m.delegated = calendar;
+  if (!calendar && m.calendarDue === 0 && s.levels["manage-calendar"]) {
+    m.nextWeek = s.elapsed;
+    m.calendarDue = s.elapsed + WEEK_SECONDS;
+  }
   const home = active("Home");
   if (home !== m.housekeeper) {
     m.housekeeper = home;

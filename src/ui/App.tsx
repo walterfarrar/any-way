@@ -117,6 +117,8 @@ function Ending({ state, dispatch }: { state: GameState; dispatch: (action: Acti
 export default function App() {
   const [state, setState] = useState(loadGame);
   const ref = useRef(state);
+  const [manualPause, setManualPause] = useState(false);
+  const pauseDialog = useRef<HTMLDialogElement>(null);
   // Publish visible hundredths independently of the task animation cadence.
   const [ingenuity] = useState(() => {
     const listeners = new Set<() => void>();
@@ -144,6 +146,25 @@ export default function App() {
   }, [ingenuity]);
 
   useEffect(() => {
+    if (!state.started || state.ending || state.passage) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "p" || event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
+          event.defaultPrevented || event.isComposing) return;
+      if (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || event.target.matches("input, textarea, select"))) return;
+      setManualPause(value => !value);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [state.started, state.ending, state.passage]);
+
+  useEffect(() => {
+    if (manualPause) {
+      saveGame(ref.current);
+      const dialog = pauseDialog.current;
+      dialog?.showModal();
+      return () => dialog?.close();
+    }
     let last = performance.now();
     let lastInput = last;
     const recordInput = () => { lastInput = performance.now(); };
@@ -219,7 +240,7 @@ export default function App() {
       window.removeEventListener("pagehide", pause);
       window.removeEventListener("pageshow", onVisible);
     };
-  }, [ingenuity]);
+  }, [ingenuity, manualPause]);
 
   useEffect(() => {
     const phase = state.ending ? "ended" : state.started ? state.phase : "intro";
@@ -264,11 +285,14 @@ export default function App() {
 
         <div className="stage">
           <div className="workcol">
-            <Surface state={state} dispatch={dispatch} ingenuity={ingenuity} />
+            <Surface state={state} dispatch={dispatch} ingenuity={ingenuity} onPause={() => setManualPause(true)} />
           </div>
         </div>
       </div>
       {state.passage && <PassageView passage={state.passage} dispatch={dispatch} />}
+      <dialog ref={pauseDialog} className="pause-dialog" aria-label="Game paused" onCancel={() => setManualPause(false)}>
+        <button type="button" className="btn primary" onClick={() => setManualPause(false)}>Resume</button>
+      </dialog>
     </div>
   );
 }

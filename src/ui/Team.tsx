@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ingenuityCap, storageUnlock } from "../game/upgrades.ts";
 import { canAuto, helperSavingsTarget, totalSupply } from "../game/engine.ts";
 import {
-  agentCap, agentPrice, allocated, JOBS, MAX_SHARED, roleAvailable, ROUTINE_RATE, SHARE_STEP,
+  agentCap, agentPrice, agentTrustMultiplier, allocated, idealAgentShare, JOBS, MAX_SHARED, roleAvailable, ROUTINE_RATE, SHARE_STEP,
   type Job, type Specialist,
 } from "../game/team.ts";
 import type { Action, GameState } from "../game/types.ts";
@@ -43,6 +43,8 @@ export function Team({ state, dispatch }: Props) {
     const name = helper ? "Helper" : agent ? "Agent " + agent.id : "New agent";
     const role = agent?.job ?? job;
     const percent = agent?.share ?? share;
+    const ideal = idealAgentShare(state, role);
+    const trust = Math.round(agentTrustMultiplier(percent, ideal) * 100);
     // All sliders use the total pool as their scale, including the setup preview.
     const minimum = helper ? SHARE_STEP : 0;
     const maximum = agent ? agent.share + free - (adding ? share : 0) : free;
@@ -76,11 +78,12 @@ export function Team({ state, dispatch }: Props) {
         </label>}
       {!agent ? <p>{hint} {setup && "Share sets capacity and refill."}</p>
         : !agent.share ? <p>Off duty · Raise this share to resume.</p>
-        : role !== "Tasks" ? <p>{hint} {ROUTINE_RATE} tokens/s</p>
+        : role !== "Tasks" ? <p>{hint} {ROUTINE_RATE} tokens/s · {trust}% trust · Best at {ideal}% share</p>
         : !state.agentOn ? <p>Paused</p>
         : <>
+          <p>{trust}% response trust · Best at {ideal}% share</p>
           <p className="team-current" title={work?.title}>{work?.title ?? "Waiting for a request"}</p>
-          <div className="mini"><span style={{ transform: `scaleX(${saving ? agent.tokens / target : work?.progress ?? 0})` }} /></div>
+          <div className="mini"><span style={{ transform: `scaleX(${saving ? 0 : work?.progress ?? 0})` }} /></div>
           {saving && <p>Saving tokens · {Math.floor(agent.tokens)} / {target}</p>}
         </>}
     </>;
@@ -124,6 +127,7 @@ export function Team({ state, dispatch }: Props) {
       setAdding(true);
     }}>+ Add agent</button>}
     {state.levels.auto >= 9 && !state.levels["manage-calendar"] && <p>Find Manage Calendar in Tasks upgrades.</p>}
+    {state.levels["manage-calendar"] && !state.levels["calendar-agent"] && <p>Save three calendar weeks to unlock Calendar agents ({Math.min(3, m.manualWeeks)}/3).</p>}
     {m.home && m.rounds > 0 && !state.finance && <p>Assign a specialist to Calendar to open banking.</p>}
   </>;
 }

@@ -158,7 +158,7 @@ export function Portfolio({ account, dispatch }: Props) {
           ) : (
             <div className="first-order">
               <h3>A little of everything</h3>
-              <div>Common 100 spreads Avery’s savings across 100 companies, including a paperclip maker.</div>
+              <div>Common 100 spreads Avery’s savings across 100 companies, including a neighborhood bakery.</div>
               <button className="invest-action" disabled={account.cash < OPENING_ORDER} onClick={() => dispatch({ type: "open-stocks" })}>
                 Invest {money(OPENING_ORDER)} in Common 100
               </button>

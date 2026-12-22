@@ -1,7 +1,8 @@
-import { areas, BUDGETS, canEnterHome, currentArea, FOCUS, homePlan, RESERVE_GOALS, ROOMS, weekPlan } from "../game/management.ts";
+import { areas, BUDGETS, calendarPenalty, calendarReward, canEnterHome, currentArea, FOCUS, homePlan, RESERVE_GOALS, ROOMS, WEEK_SECONDS, weekPlan } from "../game/management.ts";
 import { MONTH, reserveDeposit } from "../game/finance.ts";
-import { requestPatience, waitingRequest } from "../game/engine.ts";
+import { idleProgress, requestPatience, waitingRequest } from "../game/engine.ts";
 import { money } from "../game/format.ts";
+import { delegatedWeekTrust } from "../game/team.ts";
 import type { Action, GameState } from "../game/types.ts";
 import { Team } from "./Team.tsx";
 import "./management.css";
@@ -18,6 +19,9 @@ export function WorkNav({ state, dispatch }: Props) {
   const current = currentArea(state);
   const pending = waitingRequest(state);
   const patience = pending && requestPatience(state, pending);
+  const idle = !patience && state.levels["analyze-idle"] ? idleProgress(state) : null;
+  const calendarLeft = m.calendarDue - state.elapsed;
+  const calendarActive = !!state.levels["manage-calendar"] && !m.delegated && state.elapsed >= m.nextWeek && calendarLeft > 0;
   const next = state.flags["setup-helper"] || (!m.agents.length && state.levels.auto >= 9) ? "Team" : (!m.weeks && !m.delegated) || (!m.home && canEnterHome(state)) ? "Calendar"
     : !state.finance ? "Home" : !m.banked ? "Bank" : !m.budgeted ? "Budget" : !state.finance?.stocks ? "Invest" : null;
   return <nav className="work-switch work-nav" aria-label="Avery’s responsibilities">
@@ -30,6 +34,15 @@ export function WorkNav({ state, dispatch }: Props) {
           <i style={{ transform: `scaleX(${patience.remaining / patience.limit})` }} />
         </i>
       </>}
+      {area === "Tasks" && idle && <i className="tab-deadline is-idle" aria-hidden="true">
+        <i style={{ transform: `scaleX(${idle.fill})` }} />
+      </i>}
+      {area === "Calendar" && calendarActive && <>
+        {current !== "Calendar" && <strong className="new-task" role="status">Plan week</strong>}
+        <i className="tab-deadline" data-urgent={calendarLeft <= 10} aria-hidden="true">
+          <i style={{ transform: `scaleX(${Math.min(1, calendarLeft / WEEK_SECONDS)})` }} />
+        </i>
+      </>}
       {area === next && <span role="img" aria-label="Next milestone" />}
     </button>)}
   </nav>;
@@ -39,14 +52,21 @@ function Calendar({ state, dispatch }: Props) {
   const m = state.management;
   const plan = weekPlan(m);
   const wait = Math.max(0, Math.ceil(m.nextWeek - state.elapsed));
+  const remaining = Math.max(0, m.calendarDue - state.elapsed);
   return <>
     {!m.home && canEnterHome(state) &&
       <button className="primary" onClick={() => dispatch({ type: "household" })}>Automate every request & manage home</button>}
     {m.home && !m.delegated && <Delegate state={state} dispatch={dispatch} />}
     <small>Week {m.weeks + 1} · {m.delegated ? "Scheduling specialist" : "Avery’s weekdays"}</small>
     <h3>{FOCUS[plan.priority]} comes first this week</h3>
-    {m.delegated ? <p>The specialist plans each week for +{m.coverage.includes(0) ? 150 : 100} trust. Next week in {wait}s.</p>
-      : <p>Pick one event each night. Include all three priorities and make room for {FOCUS[plan.priority].toLowerCase()} twice.</p>}
+    {m.delegated ? <p>The specialist plans each week for +{delegatedWeekTrust(state)} trust. Next week in {wait}s.</p>
+      : <p>Pick one event each night. Include all three priorities and make room for {FOCUS[plan.priority].toLowerCase()} twice. Missing the deadline costs {calendarPenalty(state)} trust.</p>}
+    {!m.delegated && !wait && <div className="calendar-timer" role="timer" aria-label="Time left to save week">
+      <span>{state.levels["calendar-clock"] ? `${Math.ceil(remaining)}s left` : "Avery is waiting for the week"}</span>
+      <div className="calendar-timer-track" role="meter" aria-label="Calendar time remaining" aria-valuemin={0} aria-valuemax={WEEK_SECONDS} aria-valuenow={Math.ceil(remaining)}>
+        <i data-urgent={remaining <= 10} style={{ transform: `scaleX(${Math.min(1, remaining / WEEK_SECONDS)})` }} />
+      </div>
+    </div>}
     {plan.days.map((events, day) => <div className="evening" key={day}>
       <strong>{["Mon", "Tue", "Wed", "Thu", "Fri"][day]}</strong>
       {events.map(({ name, focus }) => (
@@ -61,10 +81,10 @@ function Calendar({ state, dispatch }: Props) {
         {f} {plan.counts[i]}/{i === plan.priority ? 2 : 1}
       </span>)}</div>
       <button className="primary" disabled={!plan.ready || wait > 0} onClick={() => dispatch({ type: "publish" })}>
-        {wait ? "Next week in " + wait + "s" : "Save week · +100 trust"}
+        {wait ? "Next week in " + wait + "s" : `Save week · +${calendarReward(state)} trust`}
       </button>
     </>}
-    {!m.home && !canEnterHome(state) && <p>Household needs one saved week ({Math.min(1, m.weeks)}/1), 13 automated steps ({state.levels.auto}/13) and an additional agent ({Math.min(1, m.agents.length)}/1).</p>}
+    {!m.home && !canEnterHome(state) && <p>Household needs one saved week ({Math.min(1, m.manualWeeks)}/1), 13 automated steps ({state.levels.auto}/13) and an additional agent ({Math.min(1, m.agents.length)}/1).</p>}
   </>;
 }
 

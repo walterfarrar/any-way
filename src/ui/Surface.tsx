@@ -18,7 +18,10 @@ import {
   canSeeTrustAhead,
   comingTrust,
   runTokenCost,
+  idleProgress,
+  nextRequestIn,
   requestPatience,
+  secondsToFull,
   isTokenThrottled,
   effortUnlocked,
   goals,
@@ -72,6 +75,11 @@ export function RisingAmount({
 
 function tokenAmountClass(pool: number, cap: number): string {
   return cap > 0 && pool >= cap ? "token-amount is-full" : "token-amount";
+}
+
+function tokenAmountWidth(cap: number): string {
+  const digits = String(Math.max(0, Math.floor(cap))).length;
+  return `${digits * 2 + 1}ch`;
 }
 
 function groupQueue(queue: WorkItem[]) {
@@ -153,12 +161,12 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
   );
 }
 
-function ProgressMeter({ item, label, fraction = item?.progress ?? 0 }: { item?: WorkItem; label: string; fraction?: number }) {
+function ProgressMeter({ item, label, fraction = item?.progress ?? 0, idle = false }: { item?: WorkItem; label: string; fraction?: number; idle?: boolean }) {
   const progress = Math.max(0, Math.min(100, fraction * 100));
   const steps = item?.steps || 1;
   const stepWidth = progress >= 100 ? 100 : (Math.max(0, progress) * steps) % 100;
   return (
-    <div className="meter-pair">
+    <div className={idle ? "meter-pair is-idle" : "meter-pair"}>
       {steps > 1 && progress > 0 ? (
         <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
           <span style={{ transform: `translateX(${stepWidth - 100}%)` }} />
@@ -281,6 +289,8 @@ function TaskOutcome({ state, floating = false }: { state: GameState; floating?:
 function PatienceMeter({ state, item }: { state: GameState; item?: WorkItem }) {
   const patience = item && requestPatience(state, item);
   if (!patience) {
+    const idle = !item && state.levels["analyze-idle"] ? idleProgress(state) : null;
+    if (idle) return <ProgressMeter key={state.askAfter} label="Time until next request" fraction={idle.fill} idle />;
     return <ProgressMeter item={item} label={item && isTokenThrottled(state, item) ? "Task progress, throttled based on token usage" : "Task progress"} />;
   }
   const { remaining, limit } = patience;
@@ -314,6 +324,9 @@ function AveryTask({ state, dispatch }: Props) {
       <article className={`card is-handle${item ? "" : " is-idle"}${throttled ? " is-throttled" : ""}`} data-stakes={item?.stakes}>
         <div className="task-copy">
           <h3>{item?.title ?? (allTasksAutomated(state) ? "All unlocked tasks are automated" : "User is idle")}</h3>
+          {!item && state.levels["analyze-idle"] && nextRequestIn(state) != null ? (
+            <p className="idle-forecast" role="timer">Next request in {Math.ceil(nextRequestIn(state) ?? 0)}s</p>
+          ) : null}
         </div>
         <div className="handle-foot">
           <div className="task-progress">
@@ -324,9 +337,16 @@ function AveryTask({ state, dispatch }: Props) {
               {item && canSeeSteps(state) ? <span>{stepLabel(item.steps || 1)}</span> : null}
               {item?.working ? <span>{stepStatus(item.kind, item.steps || 1, item.progress, item.title)}</span> : null}
             </span>
-            <span className={throttled ? "throttle-note" : undefined}>
-              {throttled ? "Token limited" : "Tokens"}{" "}
-              <span className={tokenAmountClass(state.tokens, cap)}>{Math.floor(state.tokens)}/{cap}</span>
+            <span className={`token-readout${throttled ? " throttle-note" : ""}`}>
+              {state.levels["analyze-fill"] ? (
+                <span className="token-fill-slot" role="timer">
+                  Full in {Math.ceil(secondsToFull(state))} s
+                </span>
+              ) : null}
+              <span>{throttled ? "Token limited:" : "Tokens:"}</span>
+              <span className={tokenAmountClass(state.tokens, cap)} style={{ width: tokenAmountWidth(cap) }}>
+                {Math.floor(state.tokens)}/{cap}
+              </span>
             </span>
           </div>
           <div className="mini pool" role="meter" aria-label="Tokens" aria-valuemin={0} aria-valuemax={cap} aria-valuenow={Math.floor(state.tokens)}>
@@ -365,11 +385,10 @@ function AgentProgress({ state, item }: { state: GameState; item?: WorkItem }) {
   const capacity = totalSupply(state).cap;
   const helperCap = helper ? agentCap(capacity, helper.share) : 0;
   return <div className="agent-progress" aria-label="Agent progress" role="group">
-    <div className={item && isTokenThrottled(state, item) ? "agent-bar is-throttled" : "agent-bar"}>
+    <div className={`agent-bar${item && isTokenThrottled(state, item) ? " is-throttled" : ""}${saving ? " is-saving" : ""}`}>
       <p className="agent-steps">Helper · {status}</p>
       <div className="agent-meters">
-        <ProgressMeter item={saving ? undefined : item} fraction={saving ? helper.tokens / target : undefined}
-          label={saving ? "Helper token savings" : "Helper task progress"} />
+        <ProgressMeter item={item} fraction={saving ? 0 : undefined} label="Helper task progress" />
         {helper && helperCap > 0 && <PoolMeter tokens={helper.tokens} cap={helperCap} label="Helper tokens" />}
       </div>
     </div>
@@ -384,10 +403,10 @@ function AgentProgress({ state, item }: { state: GameState; item?: WorkItem }) {
         : work ? stepLabel(work.steps) : timed && resting > 0 ? `Break · ${resting}s` : "Idle";
       const fraction = tasks ? work?.progress : paused ? 0 : m.delegated ? 1 - remaining / WEEK_SECONDS : m.coverage.length / 3;
       const cap = agentCap(capacity, agent.share);
-      return <div className="agent-bar" key={agent.id} title={work?.title}>
+      return <div className={`agent-bar${agent.job === "Calendar" && m.delegated ? " is-calendar" : ""}`} key={agent.id} title={work?.title}>
         <p className="agent-steps">{name} · {detail}</p>
         <div className="agent-meters">
-          <ProgressMeter item={work} fraction={fraction} label={name + " progress"} />
+          <ProgressMeter key={agent.job === "Calendar" ? m.weeks : undefined} item={work} fraction={fraction} label={name + " progress"} />
           {cap > 0 && <PoolMeter tokens={agent.tokens} cap={cap} label={name + " tokens"} />}
         </div>
       </div>;
@@ -759,7 +778,7 @@ const IngenuityAmount = memo(function IngenuityAmount({ source, cap }: { source:
   </span>;
 });
 
-export function Surface({ state, dispatch, ingenuity }: Props & { ingenuity: IngenuitySource }) {
+export function Surface({ state, dispatch, ingenuity, onPause }: Props & { ingenuity: IngenuitySource; onPause: () => void }) {
   const area = currentArea(state);
   const account = state.phase === "principal" || state.phase === "agent" ? state.finance : null;
   const meta = PHASE_META[state.phase];
@@ -797,7 +816,15 @@ export function Surface({ state, dispatch, ingenuity }: Props & { ingenuity: Ing
             )}
           </div>
         ) : null}
-        <Settings state={state} dispatch={dispatch} />
+        <div className="game-controls">
+          <button type="button" className="settings-toggle" aria-label="Pause game" aria-keyshortcuts="P" title="Pause (P)" onClick={onPause}>
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+              <rect x="5" y="4" width="5" height="16" rx="1" />
+              <rect x="14" y="4" width="5" height="16" rx="1" />
+            </svg>
+          </button>
+          <Settings state={state} dispatch={dispatch} />
+        </div>
       </header>
       <RecordPane log={state.log} />
       {state.phase === "market" ? <Market state={state} dispatch={dispatch} /> : null}

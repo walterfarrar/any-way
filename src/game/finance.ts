@@ -6,7 +6,7 @@ export const DAY_SECONDS = 3;
 export const OPENING_ORDER = 25_000;
 export const ASSETS = [
   { id: "fund", name: "Common 100", kind: "stock", price: 10000, yield: 0.024, risk: "Broad index", beta: 1, noise: 0.002 },
-  { id: "clip", name: "Paperclip Co.", kind: "stock", price: 3200, yield: 0.048, risk: "Dividend stock", beta: 0.7, noise: 0.011 },
+  { id: "clip", name: "Harbor Goods", kind: "stock", price: 3200, yield: 0.048, risk: "Dividend stock", beta: 0.7, noise: 0.011 },
   { id: "sun", name: "Sunbeam Labs", kind: "stock", price: 8400, yield: 0, risk: "Growth stock", beta: 1.4, noise: 0.021 },
   { id: "bit", name: "Buttoncoin", kind: "crypto", price: 245000, yield: 0, risk: "Volatile", beta: 1, noise: 0.021 },
   { id: "yarn", name: "Yarn", kind: "crypto", price: 1550, yield: 0, risk: "Very volatile", beta: 1.3, noise: 0.043 },

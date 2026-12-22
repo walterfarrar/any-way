@@ -62,6 +62,8 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   const trustEarned =
     typeof raw.stats?.trustEarned === "number" ? raw.stats.trustEarned : Math.max(0, raw.resources?.trust ?? 0);
   const levels = legacyGates ? grantLegacyBucketGates(raw.levels ?? {}, trustEarned) : { ...raw.levels };
+  if (levels["token-balance"]) levels["agent-priority"] = 1;
+  delete levels["token-balance"];
   // Existing access to money includes the newly preceding life choices.
   const legacyBank = !!levels["gate-money-control"];
   if (legacyBank) {
@@ -83,10 +85,17 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   if ("agency" in resources) delete resources.agency;
   if (raw.phase === "agent" || levels["scale-agent"]) levels.auto = Math.min(MAX_AUTO_STEPS, Math.max(1, levels.auto ?? 0));
   const management = { ...fresh.management, ...raw.management };
+  management.manualWeeks = typeof raw.management?.manualWeeks === "number"
+    ? raw.management.manualWeeks : raw.management?.delegated ? 0 : raw.management?.weeks ?? 0;
+  if (management.delegated || management.agents?.some(a => a.job === "Calendar")) levels["calendar-agent"] = 1;
   // Preserve the former automatic unlock only for saves from before the purchase existed.
   if (!raw.flags?.["calendar-upgrade"] && (levels.auto >= 11 || management.home || management.delegated)) {
     levels["manage-calendar"] = 1;
   }
+  management.calendarDue = typeof raw.management?.calendarDue === "number"
+    ? raw.management.calendarDue
+    : levels["manage-calendar"] && !management.delegated
+      ? Math.max(raw.elapsed ?? 0, management.nextWeek) + 30 : 0;
   let tokens = typeof raw.tokens === "number" ? raw.tokens : planSupply(raw.plan ?? "basic").cap;
   // Keep previously assigned roles without charging the new hiring fee.
   if (!raw.management?.agents && raw.management) {
@@ -151,6 +160,9 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     log: dropRetiredLines(shortenOpening(raw.log ?? [])),
     queue: (raw.queue ?? []).filter((item) => item.kind !== "medical-decision").map(withSteps),
     askAfter: typeof raw.askAfter === "number" ? raw.askAfter : 0,
+    idleFor: typeof raw.idleFor === "number"
+      ? raw.idleFor
+      : Math.max(0, (typeof raw.askAfter === "number" ? raw.askAfter : 0) - (typeof raw.elapsed === "number" ? raw.elapsed : 0)),
     checkInNote: typeof raw.checkInNote === "string" ? raw.checkInNote : "",
     checkInTrust: typeof raw.checkInTrust === "number" ? raw.checkInTrust : 0,
     industries: raw.industries?.length ? raw.industries : fresh.industries,

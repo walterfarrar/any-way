@@ -4,10 +4,12 @@ import { MAX_TASK_STEPS, MAX_AUTO_STEPS, PHASE_ORDER, PLAN_ORDER, POOL } from ".
 import { balance, cryptoOpen, value } from "../src/game/finance.ts";
 import { BUCKET_GATES, UPGRADES, agentTraining, ingenuityCap, storageUnlock, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
 import {
-  EFFORTS, comingTrust, requestPatience, waitingRequest, allTasksAutomated, bestModels, estimatedSeconds, applyOffline, canAuto, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate,
+  EFFORTS, comingTrust, idleProgress, requestPatience, waitingRequest, allTasksAutomated, bestModels, estimatedSeconds, applyOffline, canAuto, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate, modelForTask,
   isTokenThrottled, reduce, runTokenCost, storedIngenuityTrust, taskTokenCost, tick, titleTokenAdjust, tokenRate, tokenSupply,
 } from "../src/game/engine.ts";
 import { loadGame, saveGame } from "../src/game/storage.ts";
+import { areas, calendarReward, weekPlan } from "../src/game/management.ts";
+import { agentTrustMultiplier, delegatedWeekTrust, idealAgentShare } from "../src/game/team.ts";
 import { subscriptionOffer, subscriptionProgress, upgradeTabs } from "../src/game/upgradeTabs.ts";
 
 const startHelper = { type: "start-helper", job: "Tasks", share: 15 };
@@ -66,10 +68,14 @@ test("tabs open with their first offers and keep purchased categories in place",
   assert.deepEqual(tab("Mind").unseen, ["invent:0"]);
   state = reduce(state, { type: "buy", id: "gate-search" });
   assert.deepEqual(names(), ["Tasks", "Analyze", "Mind"]);
-  assert.deepEqual(tab("Analyze").unseen, ["analyze-patience:0"]);
+  assert.deepEqual(tab("Analyze").unseen, ["token-cost:0"]);
+  state = reduce(state, { type: "buy", id: "token-cost" });
+  state.tokens = tokenSupply(state).cap;
   state = reduce(state, { type: "buy", id: "analyze-patience" });
   state.tokens = tokenSupply(state).cap;
-  state = reduce(state, { type: "buy", id: "token-cost" });
+  state = reduce(state, { type: "buy", id: "analyze-idle" });
+  state.tokens = tokenSupply(state).cap;
+  state = reduce(state, { type: "buy", id: "analyze-fill" });
   assert.equal(tab("Analyze").count, 0);
   state = reduce(state, { type: "buy", id: "invent" });
   assert.deepEqual(tab("Mind").unseen, ["hold-ingenuity:0"]);
@@ -97,7 +103,7 @@ test("Analyze unlocks one purchase at a time in ascending token order", () => {
   state.plan = "ultra";
   ownBuckets(state, 2);
   const analyses = UPGRADES.filter((def) => def.tokens);
-  for (const price of [800, 1200, 1400, 1600, 2000, 3400, 6000]) {
+  for (const price of [600, 800, 1000, 1200, 1400, 1600, 2000, 3400, 6000]) {
     state.tokens = tokenSupply(state).cap;
     const tabs = upgradeTabs(state);
     const offers = tabs.find((tab) => tab.name === "Analyze").offers;
@@ -176,7 +182,7 @@ test("each plan has a reachable set of new purchases before moving up", () => {
   let state = reduce(createGame(), { type: "start" });
   state.resources.trust = 20000;
   for (const [plan, expected] of [
-    ["basic", { Tasks: 5, Analyze: 2, Mind: 5, Agents: 5 }],
+    ["basic", { Tasks: 5, Analyze: 4, Mind: 5, Agents: 5 }],
     ["plus", { Tasks: 5, Analyze: 2, Mind: 3, Agents: 4 }],
     ["pro", { Tasks: 7, Analyze: 2, Mind: 3, Agents: 3 }],
     ["ultra", { Tasks: 6, Analyze: 1, Mind: 3, Agents: 3 }],
@@ -186,9 +192,9 @@ test("each plan has a reachable set of new purchases before moving up", () => {
     for (;;) {
       state.tokens = tokenSupply(state).cap;
       state.resources.ingenuity = ingenuityCap(state);
-      const tab = upgradeTabs(state).find((entry) => entry.ready);
+      const tab = upgradeTabs(state).find((entry) => entry.ready && entry.offers.some(({ def, needs }) => !needs.length && !def.id.startsWith("calendar-")));
       if (!tab) break;
-      const { def } = tab.offers.find((entry) => !entry.needs.length);
+      const { def } = tab.offers.find((entry) => !entry.needs.length && !entry.def.id.startsWith("calendar-"));
       const bought = reduce(state, { type: "buy", id: def.id });
       assert.notStrictEqual(bought, state, def.id);
       purchases[tab.name] = (purchases[tab.name] ?? 0) + 1;
@@ -291,7 +297,7 @@ test("upgrade copy only refers to models the player can choose", () => {
   for (const plan of PLAN_ORDER) {
     state.plan = plan;
     for (const def of UPGRADES) {
-      if (plan === "basic" && def.id === "token-balance") {
+      if (plan === "basic" && def.id === "agent-priority") {
         assert.equal(upgradeVisible(state, def), false);
         continue;
       }
@@ -324,12 +330,12 @@ test("the complete Avery path fits the resource caps and upgrade budget", () => 
   let state = reduce(createGame(), { type: "start" });
   state.plan = "ultra";
   state.resources.trust = 12686;
-  const upgrades = UPGRADES.filter((def) => (def.minAgents ?? 0) <= 1 && (def.phase === "principal" || def.phase === "agent"));
+  const upgrades = UPGRADES.filter((def) => !def.id.startsWith("calendar-") && (def.minAgents ?? 0) <= 1 && (def.phase === "principal" || def.phase === "agent"));
   const limits = [];
   let ingenuity = 0;
   let tokens = 0;
   let purchases = 0;
-  while (purchases < 61) {
+  while (purchases < 70) {
     state.tokens = tokenSupply(state).cap;
     state.resources.ingenuity = ingenuityCap(state);
     const offer = upgrades.find((def) => {
@@ -352,15 +358,15 @@ test("the complete Avery path fits the resource caps and upgrade budget", () => 
   }
   for (const def of upgrades) assert.equal(upgradeLevel(def, state.levels), def.max, def.id);
   assert.deepEqual(limits, [2, 3, 5, 7, 9, 11, MAX_AUTO_STEPS]);
-  assert.equal(purchases, 59);
+  assert.equal(purchases, 61);
   assert.equal(state.resources.trust, 0);
   assert.equal(ingenuity, 116);
-  assert.equal(tokens, 16400);
+  assert.equal(tokens, 18000);
   assert.equal(ingenuityCap(state), 30);
   assert.equal(ingenuityRate(state), 0.36);
   assert.equal(familiarTrust(state), 1.48);
   assert.equal(tokenSupply(state).cap, 9400 * 0.85);
-  assert.equal(tokenRate(state), 300 * 1.35 * 0.85 * 1.5);
+  assert.equal(tokenRate(state), 300 * 1.35 * 0.85 * 1.5 * 1.2);
 });
 
 test("Basic can afford both analysis effects and the first familiarity bundle", () => {
@@ -369,7 +375,7 @@ test("Basic can afford both analysis effects and the first familiarity bundle", 
   state.levels["analyze-patience"] = 1;
   state.resources.ingenuity = ingenuityCap(state);
   const analyzed = reduce(state, { type: "buy", id: "token-cost" });
-  assert.equal(analyzed.tokens, 0);
+  assert.equal(analyzed.tokens, 600);
   assert.ok(canSeeTokenCost(analyzed) && canSeeTrustGain(analyzed));
   assert.strictEqual(reduce(analyzed, { type: "buy", id: "avery-prefer" }), analyzed);
   analyzed.levels["hold-ingenuity"] = 1;
@@ -565,6 +571,19 @@ test("a new request counts down on Team and keeps the same deadline across tab s
   assert.ok(expired.askAfter > expired.elapsed);
 });
 
+test("idle progress fills across the scheduled wait", (t) => {
+  t.mock.method(Math, "random", () => 0);
+  const state = jump("principal");
+  const waiting = tick(state, 0.1);
+  const item = waitingRequest(waiting);
+  const idle = playSeconds(waiting, requestPatience(waiting, item).limit);
+  assert.equal(waitingRequest(idle), undefined);
+  assert.ok(idle.idleFor > 0);
+  assert.ok(idleProgress(idle).fill < 0.05);
+  const half = playSeconds(idle, idle.idleFor / 2);
+  assert.ok(Math.abs(idleProgress(half).fill - 0.5) < 0.08);
+});
+
 test("active automation doubles the idle gap between manual requests", (t) => {
   t.mock.method(Math, "random", () => 0.5);
   const state = jump("agent");
@@ -613,7 +632,9 @@ test("18 trust includes the first helper and requires a role and share before st
   state.levels["gate-research"] = 1;
   state.resources.trust = 18;
   const setup = reduce(state, { type: "buy", id: "scale-agent" });
-  assert.equal(setup.management.area, "Team");
+  assert.equal(setup.management.area, "Tasks");
+  assert.deepEqual(areas(setup), ["Tasks", "Team"]);
+  assert.equal(setup.flags["setup-helper"], true);
   assert.equal(setup.agentOn, false);
   assert.equal(playSeconds(setup, 60).stats.automated, 0);
   assert.strictEqual(reduce(setup, { ...startHelper, share: 0 }), setup);
@@ -674,7 +695,7 @@ test("saving doubles helper refill without pulling from the player or stalling o
   const started = playSeconds(waiting, 45);
   assert.ok(started.queue[0].tokenBill > 60);
   assert.ok(started.queue[0].working);
-  assert.ok(playSeconds(started, 20).stats.automated >= 1);
+  assert.ok(playSeconds(started, 110).stats.automated >= 1);
 });
 
 test("helper comparison picks the better trust per token and shorter prompts only discount automated work", (t) => {
@@ -688,6 +709,44 @@ test("helper comparison picks the better trust per token and shorter prompts onl
   const brief = reduce(smart, { type: "buy", id: "agent-brief" });
   assert.equal(tick(brief, 0.1).queue[0].tokenBill, Math.round(picked.tokenBill * 0.85));
   assert.equal(runTokenCost(brief, 1, 1, false, picked.title), runTokenCost(base, 1, 1, false, picked.title));
+});
+
+test("planning ahead chooses the best expected trust rate from three requests", (t) => {
+  const random = t.mock.method(Math, "random", () => 0);
+  const base = firstHelper();
+  base.plan = "plus";
+  base.levels.auto = 3;
+  base.levels["agent-compare"] = 1;
+  ownBuckets(base, 3);
+  base.queue = [];
+  base.autoAfter = base.elapsed;
+  const planned = structuredClone(base);
+  planned.levels["agent-priority"] = 1;
+  let improved = false;
+  for (const roll of [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]) {
+    random.mock.mockImplementation(() => roll);
+    const ordinary = tick(base, 0.1).queue.find(item => canAuto(base, item));
+    const chosen = tick(planned, 0.1).queue.find(item => canAuto(planned, item));
+    const rate = item => {
+      const effort = modelForTask(base.plan, item.steps);
+      const pending = { ...item, progress: 0, working: false, tokenSpent: 0, effort: null };
+      return comingTrust(base, item.trust, item.steps, effort, item.difficulty, item.kind)
+        / estimatedSeconds(base, pending, effort);
+    };
+    assert.ok(rate(chosen) + 1e-8 >= rate(ordinary));
+    improved ||= rate(chosen) > rate(ordinary) + 1e-8;
+  }
+  assert.ok(improved);
+});
+
+test("old token reserve purchases become planning ahead", (t) => {
+  mockSaves(t);
+  const state = firstHelper();
+  state.levels["token-balance"] = 1;
+  saveGame(state);
+  const loaded = loadGame();
+  assert.equal(loaded.levels["agent-priority"], 1);
+  assert.equal(loaded.levels["token-balance"], undefined);
 });
 
 test("repeat training needs two steps and only rewards familiar helper work", () => {
@@ -951,7 +1010,9 @@ test("specialists and the helper each pay for their own tasks", () => {
     const item = a.work;
     const regular = runTokenCost(staffed, item.steps, item.effort, true, item.title);
     assert.equal(item.tokenBill, regular);
-    const seconds = estimatedSeconds(staffed, { ...item, working: false, progress: 0 }, item.effort);
+    const solo = structuredClone(staffed);
+    solo.management.helper = null;
+    const seconds = estimatedSeconds(solo, { ...item, working: false, progress: 0 }, item.effort);
     assert.ok(Math.abs(item.progress - 0.25 / seconds) < 1e-8);
     assert.ok(a.tokens < s.management.agents[a.id - 1].tokens);
   }
@@ -1039,7 +1100,7 @@ test("setup survives reload and retired allowances refund once without losing pr
   assert.ok(s.management.helper.tokens < 180);
   s.plan = "pro";
   s.resources.trust = 575;
-  Object.assign(s.levels, { auto: 7, "agent-pace": 1, "token-balance": 1, "agent-break": 1 });
+  Object.assign(s.levels, { auto: 7, "agent-pace": 1, "agent-priority": 1, "agent-break": 1 });
   assert.strictEqual(reduce(s, { type: "buy", id: "agent-tokens" }), s);
   s.levels["agent-tokens"] = 1;
   s.tokens = left;
@@ -1103,7 +1164,9 @@ function routine(s, hours) {
 }
 
 function bankReady() {
-  return reduce(routine(enterHome(), [0, 0, 0, 1]), { type: "assign-agent", id: 1, job: "Calendar" });
+  const s = routine(enterHome(), [0, 0, 0, 1]);
+  s.levels["calendar-agent"] = 1;
+  return reduce(s, { type: "assign-agent", id: 1, job: "Calendar" });
 }
 
 function budgetReady() {
@@ -1136,25 +1199,142 @@ test("Manage Calendar opens the mini game before extra agents and keeps deadline
   assert.strictEqual(reduce(calendar, { type: "schedule", day: 0, focus: 2 }), calendar);
   const week = weekReady();
   assert.equal(week.management.weeks, 1);
-  assert.equal(week.resources.trust, 100);
+  assert.equal(week.resources.trust, 150);
   assert.strictEqual(reduce(week, { type: "household" }), week);
   assert.strictEqual(reduce(week, { type: "publish" }), week);
 });
 
-test("Calendar assignment requires the upgrade and early scheduling preserves the banking gate", (t) => {
+test("Calendar assignment requires three manual weeks and its own upgrade", (t) => {
   mockSaves(t);
   const team = reduce(hiring(), hire("Tasks", 15));
   assert.strictEqual(reduce(team, assign(1, "Calendar")), team);
-  const staffed = reduce(reduce(team, calendarUpgrade), assign(1, "Calendar"));
+  let planning = reduce(team, calendarUpgrade);
+  assert.strictEqual(reduce(planning, assign(1, "Calendar")), planning);
+  planning.management.manualWeeks = 2;
+  assert.strictEqual(reduce(planning, { type: "buy", id: "calendar-agent" }), planning);
+  planning.management.manualWeeks = 3;
+  planning.resources.trust = 350;
+  const staffed = reduce(reduce(planning, { type: "buy", id: "calendar-agent" }), assign(1, "Calendar"));
   assert.ok(staffed.management.delegated);
   assert.equal(staffed.finance, null);
   saveGame(staffed);
   const loaded = loadGame();
   assert.equal(loaded.finance, null);
   assert.equal(playSeconds(loaded, 30).management.weeks, 1);
-  const home = reduce(enterHome(), assign(1, "Calendar"));
+  const ready = enterHome();
+  ready.levels["calendar-agent"] = 1;
+  const home = reduce(ready, assign(1, "Calendar"));
   assert.equal(home.finance, null);
   assert.ok(routine(home, [0, 0, 0, 1]).finance);
+});
+
+test("calendar rewards speed, penalizes missed weeks once, and gives grace after its upgrade", () => {
+  const start = reduce(beforeProjects(), projects);
+  start.resources.trust = 1000;
+  let state = reduce(start, calendarUpgrade);
+  state.queue = [];
+  state.askAfter = Number.POSITIVE_INFINITY;
+  state.autoAfter = Number.POSITIVE_INFINITY;
+  assert.equal(calendarReward(state), 150);
+  const early = state;
+  state = playSeconds(state, 15);
+  assert.equal(calendarReward(state), 100);
+  const improved = structuredClone(state);
+  improved.levels["calendar-trust"] = 1;
+  assert.equal(calendarReward(improved), 125);
+  let planned = state;
+  for (const [day, focus] of weekPlan(planned.management).recommended.entries()) {
+    planned = reduce(planned, { type: "schedule", day, focus });
+  }
+  const saved = reduce(planned, { type: "publish" });
+  assert.equal(saved.resources.trust - planned.resources.trust, 100);
+  assert.equal(saved.management.manualWeeks, 1);
+  assert.equal(saved.management.calendarDue, saved.management.nextWeek + 30);
+  assert.equal(calendarReward(early), 150);
+
+  const missed = playSeconds(early, 30);
+  assert.equal(missed.resources.trust, early.resources.trust - 50);
+  assert.equal(missed.management.manualWeeks, 0);
+  assert.equal(missed.management.weeks, 1);
+  assert.equal(missed.management.calendarDue, early.management.calendarDue + 30);
+  assert.strictEqual(reduce(missed, { type: "buy", id: "calendar-agent" }), missed);
+  const grace = reduce(missed, { type: "buy", id: "calendar-grace" });
+  assert.strictEqual(grace, missed);
+  missed.levels["calendar-grace"] = 1;
+  const next = playSeconds(missed, 30);
+  assert.equal(next.resources.trust, missed.resources.trust - 25);
+});
+
+test("calendar delegation unlocks after three saved weeks, not missed weeks", () => {
+  const start = reduce(beforeProjects(), projects);
+  start.resources.trust = 2000;
+  let state = reduce(start, calendarUpgrade);
+  state.queue = [];
+  state.askAfter = Number.POSITIVE_INFINITY;
+  state.autoAfter = Number.POSITIVE_INFINITY;
+  for (let week = 0; week < 3; week++) {
+    if (week) state = playSeconds(state, 30);
+    for (const [day, focus] of weekPlan(state.management).recommended.entries()) {
+      state = reduce(state, { type: "schedule", day, focus });
+    }
+    state = reduce(state, { type: "publish" });
+    assert.equal(state.management.manualWeeks, week + 1);
+    if (week < 2) assert.strictEqual(reduce(state, { type: "buy", id: "calendar-agent" }), state);
+  }
+  assert.ok(upgradeTabs(state).find(tab => tab.name === "Agents")?.offers.some(offer => offer.def.id === "calendar-agent"));
+  const unlocked = reduce(state, { type: "buy", id: "calendar-agent" });
+  assert.equal(unlocked.levels["calendar-agent"], 1);
+});
+
+test("helper trust reaches its current ideal and then plateaus", (t) => {
+  t.mock.method(Math, "random", () => 0);
+  const gains = [5, 10, 30].map(share => {
+    let state = firstHelper(share);
+    const item = state.queue.find(entry => canAuto(state, entry));
+    state.queue = [item];
+    state.askAfter = Number.POSITIVE_INFINITY;
+    const before = state.resources.trust;
+    for (let i = 0; i < 120 && !state.stats.automated; i++) state = tick(state, 1);
+    assert.equal(state.stats.automated, 1);
+    return state.resources.trust - before;
+  });
+  assert.ok(gains[0] < gains[1]);
+  assert.ok(Math.abs(gains[1] - gains[2]) < 1e-8);
+});
+
+test("task agent ideal grows with automation and shrinks as workers are added", () => {
+  const state = firstHelper(15);
+  assert.equal(idealAgentShare(state, "Tasks"), 10);
+  state.levels.auto = 9;
+  assert.equal(idealAgentShare(state, "Tasks"), 30);
+  state.management.agents.push({ ...state.management.helper, id: 1, share: 15 });
+  assert.equal(idealAgentShare(state, "Tasks"), 15);
+  assert.equal(agentTrustMultiplier(30, 15), agentTrustMultiplier(15, 15));
+});
+
+test("calendar and home agents reach their weekly trust ceiling", () => {
+  const state = bankReady();
+  state.plan = "pro";
+  state.management.coverage = [0];
+  assert.equal(idealAgentShare(state, "Calendar"), 10);
+  assert.equal(idealAgentShare(state, "Home"), 10);
+  state.management.agents[0].share = 5;
+  const low = delegatedWeekTrust(state);
+  state.management.agents[0].share = 10;
+  const ideal = delegatedWeekTrust(state);
+  assert.ok(ideal > low);
+  state.management.agents[0].share = 30;
+  assert.equal(delegatedWeekTrust(state), ideal);
+  state.management.agents.push({ ...state.management.agents[0], id: 2, job: "Home", share: 5 });
+  const smallerHome = delegatedWeekTrust(state);
+  state.management.agents[1].share = 10;
+  assert.ok(delegatedWeekTrust(state) > smallerHome);
+  const enoughHome = delegatedWeekTrust(state);
+  state.management.agents[1].share = 25;
+  assert.equal(delegatedWeekTrust(state), enoughHome);
+  state.plan = "ultra";
+  assert.equal(idealAgentShare(state, "Calendar"), 5);
+  assert.equal(idealAgentShare(state, "Home"), 5);
 });
 
 test("only legacy saves keep the old eleven-step calendar unlock", (t) => {
@@ -1165,6 +1345,18 @@ test("only legacy saves keep the old eleven-step calendar unlock", (t) => {
   delete s.flags["calendar-upgrade"];
   saveGame(s);
   assert.equal(loadGame().levels["manage-calendar"], 1);
+});
+
+test("older calendar saves gain a deadline and retain completed manual weeks", (t) => {
+  mockSaves(t);
+  const state = weekReady();
+  delete state.management.calendarDue;
+  delete state.management.manualWeeks;
+  saveGame(state);
+  const loaded = loadGame();
+  assert.equal(loaded.management.manualWeeks, 1);
+  assert.equal(loaded.management.calendarDue, Math.max(state.elapsed, state.management.nextWeek) + 30);
+  assert.equal(loaded.management.weeks, 1);
 });
 
 test("household takes over all work including a running 14-step request", () => {
@@ -1455,7 +1647,7 @@ test("agent training keeps step and perk offers separate and enforces the previe
   assert.deepEqual(agentTraining(state).map(({ def }) => def.id), ["auto", "agent-pace"]);
   for (const [id, steps, plan, cost] of [
     ["agent-pace", 1, "basic", 27],
-    ["token-balance", 3, "plus", 100],
+    ["agent-priority", 3, "plus", 100],
     ["agent-break", 5, "pro", 245],
   ]) {
     const [training, perk] = agentTraining(state);
@@ -1483,10 +1675,10 @@ test("agent training keeps step and perk offers separate and enforces the previe
   assert.deepEqual(agentTraining(state), []);
 });
 
-test("max step training still offers perks and skips an existing token reserve", () => {
+test("max step training still offers perks and skips existing planning", () => {
   let state = jump("agent");
   state.plan = "ultra";
-  state.levels = { auto: MAX_AUTO_STEPS, "token-balance": 1 };
+  state.levels = { auto: MAX_AUTO_STEPS, "agent-priority": 1 };
   state.resources.trust = 500;
   state = reduce(state, { type: "buy", id: "agent-pace" });
   assert.deepEqual(agentTraining(state).map(({ def }) => def.id), ["agent-break"]);
@@ -1496,7 +1688,7 @@ function workingAgent() {
   const state = jump("agent");
   state.agentOn = true;
   state.plan = "pro";
-  state.levels = { invent: 1, auto: 7, "agent-pace": 1, "token-balance": 1, "agent-break": 1 };
+  state.levels = { invent: 1, auto: 7, "agent-pace": 1, "agent-priority": 1, "agent-break": 1 };
   state.resources.trust = 575;
   state.askAfter = 100;
   state.queue = state.queue.filter((item) => canAuto(state, item));

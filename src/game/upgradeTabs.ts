@@ -26,7 +26,7 @@ const MIND_UPGRADES = new Set(["invent", "think-wait", "think-stay", "think-thro
 
 function category(def: UpgradeDef): TabName {
   if (def.tokens) return "Analyze";
-  if (def.id === "scale-agent") return "Agents";
+  if (def.id === "scale-agent" || def.id === "calendar-agent") return "Agents";
   if (def.ingenuity || MIND_UPGRADES.has(def.id)) return "Mind";
   return "Tasks";
 }
@@ -100,7 +100,7 @@ export function upgradeTabs(state: GameState): UpgradeTab[] {
   const seen = new Set(state.upgradesSeen);
   const visible: UpgradeDef[] = [];
   for (const def of UPGRADES) {
-    if (def.phase === "agent") continue;
+    if (def.phase === "agent" && !def.id.startsWith("calendar-")) continue;
     // Keep unlocked tabs in place after their last offer is bought.
     if (avery && def.phase === "principal" && upgradeLevel(def, state.levels)) group(category(def));
     if (upgradeVisible(state, def)) visible.push(def);
@@ -110,9 +110,9 @@ export function upgradeTabs(state: GameState): UpgradeTab[] {
     group(category(def)).push({ def, needs: [], key: `${def.id}:${upgradeLevel(def, state.levels)}` });
   }
   if (state.phase === "agent") {
-    groups.set("Agents", agentTraining(state).map(({ def, needs }) => ({
+    groups.set("Agents", [...(groups.get("Agents") ?? []), ...agentTraining(state).map(({ def, needs }) => ({
       def, needs, key: `${def.id}:${upgradeLevel(def, state.levels)}`,
-    })));
+    }))]);
   }
   // Keep Mind in place after Daydream, even when the next plan sits below the tabs.
   if (avery && (state.levels.invent || state.plan !== "basic")) group("Mind");

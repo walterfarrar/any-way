@@ -131,6 +131,8 @@ export interface UpgradeDef {
   /** Agent perks unlock in order as the helper learns longer tasks. */
   minSteps?: number;
   minAgents?: number;
+  /** Manual calendar weeks required before this upgrade appears. */
+  minWeeks?: number;
   /** Last phase this upgrade can still be bought. Defaults to phase. */
   until?: PhaseId;
   name: string;
@@ -202,6 +204,8 @@ export interface GameState {
   spawnIn: number;
   /** Elapsed time when the next ask may appear. The wait starts after a task finishes. */
   askAfter: number;
+  /** Length of the current idle wait, used to fill the idle timer bar. */
+  idleFor: number;
   /** Note sent during the current idle. Empty means not yet. */
   checkInNote: string;
   /** Trust earned from the note sent during the current idle. */

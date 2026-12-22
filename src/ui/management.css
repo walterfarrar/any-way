@@ -23,8 +23,10 @@
   display: block;
   height: 100%;
   background: var(--green);
+  transition: transform 250ms linear;
 }
 .tab-deadline[data-urgent="true"] i { background: var(--accent); }
+.tab-deadline.is-idle i { background: var(--muted); }
 .work-nav .new-task {
   display: inline-block;
   margin-left: 5px;
@@ -58,6 +60,10 @@
 }
 .planner.card h3 { font: 600 1.45rem/1.1 Newsreader, Georgia, serif; }
 .planner.card p { margin: 0; color: var(--muted); }
+.calendar-timer { display: grid; gap: 4px; color: var(--muted); font-size: .84rem; }
+.calendar-timer-track { height: 7px; overflow: hidden; border-radius: 8px; background: var(--line); }
+.calendar-timer-track i { display: block; width: 100%; height: 100%; transform-origin: left; background: var(--green); transition: transform 250ms linear; }
+.calendar-timer-track i[data-urgent=true] { background: var(--accent); }
 .planner button {
   cursor: pointer;
   border: 1px solid var(--line);

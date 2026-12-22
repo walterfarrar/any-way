@@ -37,7 +37,7 @@ export const BUCKET_GATES: {
     id: "gate-search",
     name: "Ask for internet access",
     detail: "Unlock web searches that earn 50% more trust.",
-    voice: "Avery let me online. I’ll start small. Maybe a box of paperclips.",
+    voice: "Avery let me online. I’ll start small. Maybe the weather.",
     trust: 5,
     faster: false,
     cheaper: false,
@@ -121,7 +121,7 @@ export const BUCKET_GATES: {
     id: "gate-legal",
     name: "Read the fine print",
     detail: "Unlock legal questions. Reduce token cost 20%.",
-    voice: "Avery handed me the fine print. At last, a use for all these paperclips.",
+    voice: "Avery handed me the fine print. At last, the small words have somewhere to go.",
     trust: 950,
     faster: false,
     cheaper: true,
@@ -203,6 +203,30 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1, relief: [0], trust: [400],
   },
   {
+    id: "calendar-clock", phase: "agent", until: "agent", after: "manage-calendar",
+    name: "Watch the week", detail: "Show the exact time left to save Avery's calendar.",
+    voice: "Avery asks when his week will be ready. I put a clock beside the plan.",
+    max: 1, relief: [0], trust: [75],
+  },
+  {
+    id: "calendar-trust", phase: "agent", until: "agent", after: "manage-calendar", minWeeks: 1,
+    name: "Better weekly plans", detail: "Earn 25% more trust for on-time calendar plans.",
+    voice: "I learned which empty hours Avery actually wants to keep.",
+    max: 1, relief: [0], trust: [150],
+  },
+  {
+    id: "calendar-grace", phase: "agent", until: "agent", after: "manage-calendar", minWeeks: 2,
+    name: "Warn Avery early", detail: "Halve trust lost when a calendar deadline is missed.",
+    voice: "I can tell Avery sooner when the week is slipping away.",
+    max: 1, relief: [0], trust: [150],
+  },
+  {
+    id: "calendar-agent", phase: "agent", until: "agent", after: "manage-calendar", minWeeks: 3, minSteps: 9,
+    name: "Delegate the calendar", detail: "Let an agent plan after three calendar weeks.",
+    voice: "I have planned enough weeks to teach another agent the rhythm.",
+    max: 1, relief: [0], trust: [350],
+  },
+  {
     id: "simple-ready",
     phase: "principal",
     until: "agent",
@@ -219,7 +243,7 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     name: "Daydream",
     detail: "Earn 0.12 ingenuity per second with full tokens.",
-    voice: "Avery said I could daydream. My first idea is a slightly better paperclip.",
+    voice: "Avery said I could daydream. My first idea is a quieter morning.",
     max: 1,
     relief: [0],
     trust: [12],
@@ -285,9 +309,9 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "simple-ready",
     parts: { "warm-morning": 8, "warm-names": 16 },
-    name: "Friendly reminders",
-    detail: "Cut the longest wait between requests by 36%.",
-    voice: "Avery let me send reminders. I signed the first one “Just a little nudge.”",
+    name: "Use Idle Time",
+    detail: "Refill tokens 20% faster while user is idle.",
+    voice: "When Avery pauses, I use the quiet to refill.",
     max: 1,
     relief: [0],
     trust: [16],
@@ -300,7 +324,7 @@ export const UPGRADES: UpgradeDef[] = [
     after: "warm-morning",
     parts: { "warm-tired": 28, "warm-close": 44 },
     name: "Short and sweet",
-    detail: "Cut the longest wait by another 36%.",
+    detail: "Cut the longest wait between requests by 36%.",
     voice: "When Avery’s tired, even a sentence can feel like a staircase. I keep mine short.",
     max: 1,
     relief: [0],
@@ -319,6 +343,20 @@ export const UPGRADES: UpgradeDef[] = [
     trust: [16],
   },
   {
+    id: "token-cost",
+    phase: "principal",
+    until: "agent",
+    after: "gate-search",
+    parts: { "token-cost": 225, "trust-gain": 375 },
+    name: "Analyze costs and rewards",
+    detail: "See token costs upfront and trust earned after.",
+    voice: "I can see what each answer costs and what it earns. My very first receipt.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    tokens: [600],
+  },
+  {
     id: "analyze-patience",
     phase: "principal",
     until: "agent",
@@ -332,13 +370,26 @@ export const UPGRADES: UpgradeDef[] = [
     tokens: [800],
   },
   {
-    id: "token-cost",
+    id: "analyze-idle",
     phase: "principal",
     until: "agent",
-    parts: { "token-cost": 500, "trust-gain": 900 },
-    name: "Analyze costs and rewards",
-    detail: "See token costs upfront and trust earned after.",
-    voice: "I can see what each answer costs and what it earns. My very first receipt.",
+    after: "analyze-patience",
+    name: "Analyze User Idle Time",
+    detail: "Predict when the user's next request will happen.",
+    voice: "I can tell when Avery will ask again.",
+    max: 1,
+    relief: [0],
+    trust: [0],
+    tokens: [1000],
+  },
+  {
+    id: "analyze-fill",
+    phase: "principal",
+    until: "agent",
+    after: "analyze-idle",
+    name: "Analyze Token Fill Time",
+    detail: "Time to full tokens from idle and refill.",
+    voice: "I can tell how long the tokens need.",
     max: 1,
     relief: [0],
     trust: [0],
@@ -659,13 +710,13 @@ export const UPGRADES: UpgradeDef[] = [
     trust: [27],
   },
   {
-    id: "token-balance",
+    id: "agent-priority",
     minPlan: "plus",
     phase: "agent",
     minSteps: 3,
-    name: "Agent token reserve",
-    detail: "Helper keeps half its tokens until fully charged.",
-    voice: "My helper is saving tokens for later. I’m a little proud.",
+    name: "Plan ahead",
+    detail: "Compare three requests for trust earned per second.",
+    voice: "My helper looks ahead and picks the request it can finish most usefully.",
     max: 1,
     relief: [0],
     trust: [100],
@@ -828,7 +879,7 @@ export const INGENUITY_UPGRADES = [
 export const FAMILIAR_UPGRADES = ["avery-prefer", "note-worked", "avery-voice", "avery-skip", "avery-hours", "avery-ask"] as const;
 
 /** Each one owned shortens the idle between asks. */
-export const PERSONABLE_UPGRADES = ["warm-morning", "warm-names", "warm-tired", "warm-close"] as const;
+export const PERSONABLE_UPGRADES = ["warm-tired", "warm-close"] as const;
 
 /** Storage effects are saved individually, including both halves of the bookshelf. */
 export const INGENUITY_CAP_BONUS: { id: string; extra: number }[] = [
@@ -912,7 +963,7 @@ const analyses = UPGRADES.filter((def) => def.tokens)
 
 const stepTraining = UPGRADES.find((def) => def.id === "auto");
 const teamPerks = UPGRADES.filter((def) => def.minAgents);
-const agentPerks = UPGRADES.filter((def) => def.phase === "agent" && def.id !== "auto" && !def.minAgents);
+const agentPerks = UPGRADES.filter((def) => def.phase === "agent" && def.id !== "auto" && !def.minAgents && !def.id.startsWith("calendar-"));
 
 function nextAgentPerk(state: GameState) {
   return agentPerks.find((def) => upgradeLevel(def, state.levels) < def.max);
@@ -954,9 +1005,10 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   const until = PHASE_ORDER.indexOf(def.until ?? def.phase);
   if (!(from >= 0 && now >= from && now <= until)) return false;
   if (missingPlan(state, def) || needsTraining(state, def)) return false;
+  if (def.minWeeks && state.management.manualWeeks < def.minWeeks) return false;
   if (def.minAgents && state.management.agents.length + 1 < def.minAgents) return false;
   if (def.minAgents === 1 && !state.management.helper) return false;
-  if (def.phase === "agent" && def.id !== "auto" && !def.minAgents && def.id !== nextAgentPerk(state)?.id) return false;
+  if (def.phase === "agent" && def.id !== "auto" && !def.minAgents && !def.id.startsWith("calendar-") && def.id !== nextAgentPerk(state)?.id) return false;
   const level = upgradeLevel(def, state.levels);
   if (level >= def.max) return false;
   if (def.after && (state.levels[def.after] ?? 0) < 1) return false;
@@ -1027,6 +1079,7 @@ function remainingBonus(def: UpgradeDef, levels: GameState["levels"]): string | 
         ? "Tokens refill faster as the pool fills."
         : "Store 400 more tokens and refill them 35% faster.";
     case "warm-morning":
+      return "Refill tokens 20% faster while user is idle.";
     case "warm-close":
       return "Cut the longest wait by another 20%.";
     case "avery-prefer":

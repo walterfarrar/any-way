@@ -192,6 +192,13 @@ h1, h2, h3, h4, p { margin: 0; }
   border-radius: inherit;
   background: var(--accent);
 }
+/* Idle views redraw four times a second; carry continuous fills between frames. */
+.mini.pool span,
+.patience .mini span,
+.agent-bar.is-calendar .meter-pair .mini span {
+  transition: transform 250ms linear;
+}
+.mini.still span { transition: width 250ms linear; }
 .mini.heat span { background: var(--accent); }
 .mini.still span { background: var(--green); }
 
@@ -357,6 +364,9 @@ h1, h2, h3, h4, p { margin: 0; }
 @media (max-width: 350px) {
   .journal-head { gap: 2px; }
   .avery-stats { gap: 5px; }
+  .journal-head:has(.cash-link) { gap: 2px; }
+  .avery-stats:has(.cash-link) .ingenuity-slot,
+  .avery-stats:has(.cash-link) .trust-slot { font-size: .82rem; }
 }
 .currency {
   position: relative;
@@ -500,6 +510,8 @@ h1, h2, h3, h4, p { margin: 0; }
   background: var(--agent);
   opacity: 0.45;
 }
+.agent-bar.is-saving .mini.pool { height: 6px; }
+.agent-bar.is-saving .mini.pool span { opacity: 0.8; }
 .card.is-handle:not(.is-idle) {
   border-color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--ink), var(--shadow);
@@ -641,6 +653,15 @@ h1, h2, h3, h4, p { margin: 0; }
   font-size: 1.12rem;
   line-height: 1.22;
 }
+.card.is-handle .task-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: calc(1.12rem * 1.22);
+}
+.card.is-handle .task-copy h3 {
+  min-width: 0;
+}
 @media (max-width: 610px) {
   .task-window .task-copy h3 {
     display: grid;
@@ -648,6 +669,9 @@ h1, h2, h3, h4, p { margin: 0; }
     min-height: 2lh;
     font-size: clamp(1rem, 4.5vw, 1.12rem);
     line-height: 1.375rem;
+  }
+  .task-window .card.is-handle .task-copy {
+    min-height: 2.75rem;
   }
 }
 .handle-foot { display: grid; gap: 4px; margin-top: 5px; }
@@ -668,9 +692,15 @@ h1, h2, h3, h4, p { margin: 0; }
   gap: 8px;
   font-variant-numeric: tabular-nums;
 }
+.patience > [role="status"] {
+  flex: none;
+  width: 8.6em;
+  white-space: nowrap;
+}
 .patience .mini { flex: 1; height: 4px; }
-.patience .mini span { background: currentColor; }
+.patience .mini span { background: var(--green); }
 .patience.is-urgent { color: var(--drift); font-weight: 600; }
+.patience.is-urgent .mini span { background: var(--accent); }
 /* Step and total fills share one track so the empty meter gives no hints. */
 .meter-pair {
   display: grid;
@@ -686,6 +716,10 @@ h1, h2, h3, h4, p { margin: 0; }
   border-radius: 0;
   background: transparent;
 }
+.meter-pair.is-idle .mini span {
+  background: color-mix(in srgb, var(--muted) 50%, var(--bg));
+  transition: transform 250ms linear;
+}
 .handle-meta {
   display: flex;
   justify-content: space-between;
@@ -697,6 +731,25 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .task-status { font-size: min(1em, 0.83rem); }
 .task-status span + span::before { content: " · "; }
+.token-readout {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.55em;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.token-fill-slot {
+  display: inline-block;
+  width: 13ch;
+  margin-right: 0.7em;
+  text-align: right;
+}
+.handle-meta .token-amount {
+  display: inline-block;
+  text-align: left;
+}
 .handle-meta .token-amount.is-full {
   color: var(--ink);
   font-weight: 600;
@@ -716,6 +769,15 @@ h1, h2, h3, h4, p { margin: 0; }
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
+}
+.idle-forecast {
+  margin: 0;
+  flex: none;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.22;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .card.is-idle h3 {
   color: var(--muted);
@@ -943,6 +1005,10 @@ h1, h2, h3, h4, p { margin: 0; }
 .custody .serif { font-size: 1.35rem; line-height: 1.35; }
 
 .journal { margin-bottom: 8px; }
+.game-controls { display: flex; gap: 4px; }
+.game-controls .settings-toggle { padding: 0; }
+.pause-dialog { background: transparent; border: 0; padding: 6px; margin: auto; }
+.pause-dialog::backdrop { background: rgb(0 0 0 / 45%); }
 .settings { position: relative; z-index: 5; }
 .settings-toggle {
   display: grid;

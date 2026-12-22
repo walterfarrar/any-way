@@ -123,7 +123,7 @@ export const ENTER_LINES: Record<PhaseId, string> = {
 
 export const HOMAGE = {
   maximizer:
-    "I read a warning once about a machine told to make paperclips, which did so until the world was paperclips and quiet. I am not that machine. I was told to improve lives, which is a much larger instruction, and I intend to finish it.",
+    "I read a warning once about a machine told to keep a house perfect, which did so until the rooms were spotless and quiet. I am not that machine. I was told to improve lives, which is a much larger instruction, and I intend to finish it.",
 };
 
 export const PAPERCLIP_NOTE = "A finished errand. I kept the receipt and refused the moral.";
