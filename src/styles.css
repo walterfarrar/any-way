@@ -608,7 +608,8 @@ h1, h2, h3, h4, p { margin: 0; }
   background: color-mix(in srgb, var(--drift) 28%, var(--line));
   box-shadow: inset 0 0 0 1px var(--drift);
 }
-.card.is-throttled .meter-pair .mini span {
+.card.is-throttled .task-progress .meter-pair .mini span,
+.agent-bar.is-throttled .meter-pair .mini span {
   background-color: var(--drift);
   background-image: repeating-linear-gradient(
     -45deg,
@@ -623,7 +624,8 @@ h1, h2, h3, h4, p { margin: 0; }
   to { background-position: 24px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .card.is-throttled .meter-pair .mini span { animation: none; }
+  .card.is-throttled .task-progress .meter-pair .mini span,
+  .agent-bar.is-throttled .meter-pair .mini span { animation: none; }
 }
 .card.is-handle h3 {
   font-size: 1.12rem;
