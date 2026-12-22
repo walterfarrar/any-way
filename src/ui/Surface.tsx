@@ -24,6 +24,7 @@ import {
   goals,
   helperSavingsTarget,
   tokenSupply,
+  totalSupply,
   standardsReady,
   stepLabel,
   stepStatus,
@@ -31,6 +32,7 @@ import {
 } from "../game/engine.ts";
 import { consentWord, formatFixed, formatNum, formatOutcome, formatTrust, formatTrustHeader, money } from "../game/format.ts";
 import { clearGame, reloadLatest, saveGame } from "../game/storage.ts";
+import { agentCap } from "../game/team.ts";
 import type { Action, GameState, WorkItem } from "../game/types.ts";
 
 interface Props {
@@ -165,6 +167,15 @@ function ProgressMeter({ item, label, fraction = item?.progress ?? 0 }: { item?:
       <div className="mini" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
         <span style={{ transform: `translateX(${progress - 100}%)` }} />
       </div>
+    </div>
+  );
+}
+
+function PoolMeter({ tokens, cap, label }: { tokens: number; cap: number; label: string }) {
+  const fill = cap > 0 ? Math.max(0, Math.min(1, tokens / cap)) : 0;
+  return (
+    <div className="mini pool" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={Math.max(cap, 1)} aria-valuenow={Math.floor(tokens)}>
+      <span style={{ transform: `scaleX(${fill})` }} />
     </div>
   );
 }
@@ -351,11 +362,16 @@ function AgentProgress({ state, item }: { state: GameState; item?: WorkItem }) {
     : timed && !item.effort ? "Waiting for tokens"
     : timed && item.effort ? `${stepLabel(item.steps || 1)} · ~${Math.ceil(estimatedSeconds(state, item, item.effort))}s`
     : !item.progress && !canSeeSteps(state) ? "Waiting" : stepLabel(item.steps || 1);
+  const capacity = totalSupply(state).cap;
+  const helperCap = helper ? agentCap(capacity, helper.share) : 0;
   return <div className="agent-progress" aria-label="Agent progress" role="group">
     <div className={item && isTokenThrottled(state, item) ? "agent-bar is-throttled" : "agent-bar"}>
       <p className="agent-steps">Helper · {status}</p>
-      <ProgressMeter item={saving ? undefined : item} fraction={saving ? helper.tokens / target : undefined}
-        label={saving ? "Helper token savings" : "Helper task progress"} />
+      <div className="agent-meters">
+        <ProgressMeter item={saving ? undefined : item} fraction={saving ? helper.tokens / target : undefined}
+          label={saving ? "Helper token savings" : "Helper task progress"} />
+        {helper && helperCap > 0 && <PoolMeter tokens={helper.tokens} cap={helperCap} label="Helper tokens" />}
+      </div>
     </div>
     {m.agents.map(agent => {
       const tasks = agent.job === "Tasks";
@@ -367,9 +383,13 @@ function AgentProgress({ state, item }: { state: GameState; item?: WorkItem }) {
       const detail = paused ? "Off" : !tasks ? m.delegated ? `${Math.ceil(remaining)}s` : `${m.coverage.length}/3 chores`
         : work ? stepLabel(work.steps) : timed && resting > 0 ? `Break · ${resting}s` : "Idle";
       const fraction = tasks ? work?.progress : paused ? 0 : m.delegated ? 1 - remaining / WEEK_SECONDS : m.coverage.length / 3;
+      const cap = agentCap(capacity, agent.share);
       return <div className="agent-bar" key={agent.id} title={work?.title}>
         <p className="agent-steps">{name} · {detail}</p>
-        <ProgressMeter item={work} fraction={fraction} label={name + " progress"} />
+        <div className="agent-meters">
+          <ProgressMeter item={work} fraction={fraction} label={name + " progress"} />
+          {cap > 0 && <PoolMeter tokens={agent.tokens} cap={cap} label={name + " tokens"} />}
+        </div>
       </div>;
     })}
   </div>;
