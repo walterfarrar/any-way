@@ -506,7 +506,7 @@ export const UPGRADES: UpgradeDef[] = [
     after: "check-in",
     parts: { "follow-up": 8, "stay-note": 16 },
     name: "Follow up with Avery",
-    detail: "Check-ins now earn 0.2 trust per second.",
+    detail: "Check-ins now earn 0.5 trust per second.",
     voice: "I stayed a little longer. Sometimes that’s the whole point of a check-in.",
     max: 1,
     relief: [0],

@@ -761,9 +761,10 @@ function checkIn(state: GameState, dt: number) {
     state.checkInNote = note;
     state.checkInTrust = 0;
   }
-  const followUp = (state.levels["follow-up"] ?? 0) > 0 ? 2 : 1;
-  const stay = (state.levels["stay-note"] ?? 0) > 0 ? 2 : 1;
-  const gain = CHECK_IN_PER_SECOND * followUp * stay * dt;
+  const followUp = (state.levels["follow-up"] ?? 0) > 0;
+  const stay = (state.levels["stay-note"] ?? 0) > 0;
+  const rate = followUp && stay ? 0.5 : followUp || stay ? 0.1 : CHECK_IN_PER_SECOND;
+  const gain = rate * dt;
   state.checkInTrust += gain;
   addTrust(state, gain);
 }

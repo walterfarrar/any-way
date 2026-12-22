@@ -195,9 +195,10 @@ export default function App() {
           next.nextLogId !== current.nextLogId;
         // Simulate every frame, but don't redraw unrelated screens for background work.
         const area = currentArea(next);
-        const drawing = (area === "Tasks" || area === "Team") &&
-          (next.queue.some(item => item.working && item.progress < 1) ||
-            (next.agentOn && next.management.agents.some(agent => agent.share && agent.work)));
+        const drawing = (area === "Tasks" && next.tokens > current.tokens) ||
+          ((area === "Tasks" || area === "Team") &&
+            (next.queue.some(item => item.working && item.progress < 1) ||
+              (next.agentOn && next.management.agents.some(agent => agent.share && agent.work))));
         const interval = drawing ? 1 / 60 : 0.25;
         if (urgent || acc >= interval - 0.0001) {
           acc = urgent ? 0 : Math.max(0, acc - interval) % interval;

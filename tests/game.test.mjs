@@ -524,7 +524,7 @@ test("the combined follow-up applies both idle trust bonuses", () => {
   state.resources.ingenuity = 14;
   const upgraded = reduce(state, { type: "buy", id: "stay-note" });
   assert.ok(Math.abs(tick(state, 1).checkInTrust - 0.05) < 1e-8);
-  assert.ok(Math.abs(tick(upgraded, 1).checkInTrust - 0.2) < 1e-8);
+  assert.ok(Math.abs(tick(upgraded, 1).checkInTrust - 0.5) < 1e-8);
 });
 
 test("fully automated work and the helper's break count as one idle check-in", () => {
