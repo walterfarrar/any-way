@@ -736,10 +736,11 @@ h1, h2, h3, h4, p { margin: 0; }
 /* Only Avery's two full-width meters carry text. Keep the labels still over the moving fill. */
 .task-meter {
   --meter-fill: #eaa782;
+  --step-height: 5px;
   position: relative;
   display: flex;
   align-items: center;
-  height: 1.125rem;
+  height: calc(1.125rem + 3px);
   border-radius: 99px;
   overflow: hidden;
   background: #eee7dd;
@@ -755,7 +756,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .task-meter[data-state="waiting"] { --meter-fill: #93c6ac; }
 .task-meter[data-state="urgent"] { --meter-fill: #ef977a; color: #6c230d; }
 .task-meter[data-state="idle"] { --meter-fill: #c9beaf; }
-.task-meter[data-state="tokens"] { --meter-fill: #a9c6d5; }
+.task-meter[data-state="tokens"] { --meter-fill: #a9c6d5; height: 1.125rem; }
 .is-throttled .task-meter { --meter-fill: #e8bd78; }
 .is-throttled .task-meter[data-state="tokens"] {
   background: #f6e3c6;
@@ -773,10 +774,11 @@ h1, h2, h3, h4, p { margin: 0; }
   opacity: 1;
 }
 /* Show the current step along the lower edge without splitting the text across fills. */
+.task-meter:has(.mini.step) { padding-bottom: var(--step-height); }
 .task-meter .mini.step {
   position: absolute;
   inset: auto 0 0;
-  height: 2px;
+  height: var(--step-height);
   z-index: 1;
 }
 .task-meter .mini.step span { background: var(--accent); }

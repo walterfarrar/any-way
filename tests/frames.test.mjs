@@ -2,6 +2,50 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createGame, reduce, tick } from "../src/game/engine.ts";
 import { calendarFill, createFrames, idleFill, patienceFill, workProgress } from "../src/ui/frames.ts";
+import { watchGameVisibility } from "../src/ui/visibility.ts";
+
+function gameWindow(standalone) {
+  const win = new EventTarget();
+  win.navigator = { standalone };
+  win.matchMedia = () => ({ matches: false });
+  win.document = new EventTarget();
+  win.document.hidden = false;
+  win.document.hasFocus = () => false;
+  return win;
+}
+
+test("a visible iOS home-screen game runs and returns from the background without a focus event", () => {
+  const win = gameWindow(true);
+  const changes = [];
+  const stop = watchGameVisibility(win, () => changes.push("play"), () => changes.push("pause"));
+  win.dispatchEvent(new Event("blur"));
+  assert.deepEqual(changes, ["play"]);
+  win.document.hidden = true;
+  win.document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(changes.at(-1), "pause");
+  win.document.hidden = false;
+  win.document.dispatchEvent(new Event("visibilitychange"));
+  assert.equal(changes.at(-1), "play");
+  win.dispatchEvent(new Event("pagehide"));
+  assert.equal(changes.at(-1), "pause");
+  win.dispatchEvent(new Event("pageshow"));
+  stop();
+  win.dispatchEvent(new Event("pagehide"));
+  assert.deepEqual(changes, ["play", "pause", "play", "pause", "play"]);
+});
+
+test("a regular tab still pauses when unfocused or hidden", () => {
+  const win = gameWindow(false);
+  const changes = [];
+  const stop = watchGameVisibility(win, () => changes.push("play"), () => changes.push("pause"));
+  win.document.hasFocus = () => true;
+  win.dispatchEvent(new Event("focus"));
+  win.dispatchEvent(new Event("blur"));
+  win.document.hidden = true;
+  win.dispatchEvent(new Event("focus"));
+  stop();
+  assert.deepEqual(changes, ["pause", "play", "pause", "pause"]);
+});
 
 test("idle and token fills keep advancing between screen redraws, including at the token cap", () => {
   const state = reduce(createGame(), { type: "jump", phase: "principal" });

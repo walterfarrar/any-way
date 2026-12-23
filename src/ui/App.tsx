@@ -8,6 +8,7 @@ import { clearGame, loadChangedGame, loadGame, reloadLatest, saveGame } from "..
 import type { Action, GameState, Passage } from "../game/types.ts";
 import { RisingAmount, Surface } from "./Surface.tsx";
 import { createFrames, Frames } from "./frames.ts";
+import { watchGameVisibility } from "./visibility.ts";
 
 const GAME_TITLE = "I’ll Take It From Here";
 
@@ -162,7 +163,6 @@ export default function App() {
     let acc = 0;
     let saveAcc = 0;
     let frame = 0;
-    const away = () => document.hidden || !document.hasFocus();
     let paused = true;
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
@@ -209,8 +209,7 @@ export default function App() {
       cancelAnimationFrame(frame);
       saveGame(frames.get());
     };
-    const onVisible = () => {
-      if (away()) return pause();
+    const resume = () => {
       if (!paused) return;
       const updated = loadChangedGame();
       if (updated) {
@@ -222,21 +221,12 @@ export default function App() {
       lastInput = last;
       frame = requestAnimationFrame(loop);
     };
-    onVisible();
+    const stopWatching = watchGameVisibility(window, resume, pause);
     for (const event of inputEvents) window.addEventListener(event, recordInput, { passive: true });
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("blur", pause);
-    window.addEventListener("focus", onVisible);
-    window.addEventListener("pagehide", pause);
-    window.addEventListener("pageshow", onVisible);
     return () => {
       cancelAnimationFrame(frame);
       for (const event of inputEvents) window.removeEventListener(event, recordInput);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("blur", pause);
-      window.removeEventListener("focus", onVisible);
-      window.removeEventListener("pagehide", pause);
-      window.removeEventListener("pageshow", onVisible);
+      stopWatching();
     };
   }, [frames, manualPause]);
 

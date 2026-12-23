@@ -88,6 +88,8 @@ export interface WorkItem {
   manual?: boolean;
   /** Active seconds spent waiting for the player to start. */
   waited?: number;
+  /** No player activity since this request arrived during an unattended stretch. */
+  unattended?: boolean;
   progress: number;
   working: boolean;
   /** Tokens already taken for this run. Spent as progress fills. */

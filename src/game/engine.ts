@@ -695,17 +695,21 @@ export function requestPatience(state: GameState, item: WorkItem) {
   return { limit, remaining };
 }
 
-function waitForResponse(state: GameState, item: WorkItem, dt: number) {
+function waitForResponse(state: GameState, item: WorkItem, dt: number, mode: PlayMode) {
   const patience = requestPatience(state, item);
   if (!patience || dt <= 0) return;
+  // Keep visible timers moving. Only waive a miss if the entire wait was unattended.
+  if (!item.waited && mode === "inactive") item.unattended = true;
+  if (item.unattended && mode === "active") delete item.unattended;
   item.waited = (item.waited ?? 0) + dt;
-  if (patience.limit - item.waited <= 10) {
+  if (!item.unattended && patience.limit - item.waited <= 10) {
     sayOnce(state, "patience-intro", "I just need to start before Avery moves on.");
   }
   if (item.waited + 1e-6 < patience.limit) return;
 
   state.queue = state.queue.filter((entry) => entry.id !== item.id);
   beginIdle(state);
+  if (item.unattended) return;
   if (state.finance) {
     say(state, "Avery moved on before I started.");
     return;
@@ -2265,10 +2269,7 @@ function advance(state: GameState, step: number, mode: PlayMode) {
       const agentFree = state.phase === "agent" ? progressAutos(state, step) : step;
       refillFor = Math.min(manualFree, agentFree);
       progressPitch(state, step);
-      // A focused but unattended window must not drain trust repeatedly.
-      if (waiting && state.queue.includes(waiting) && (mode !== "inactive" || waiting.waited)) {
-        waitForResponse(state, waiting, step);
-      }
+      if (waiting && state.queue.includes(waiting)) waitForResponse(state, waiting, step, mode);
       break;
     }
     case "household":

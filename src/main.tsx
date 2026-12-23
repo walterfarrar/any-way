@@ -1,16 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./ui/App.tsx";
+import { isHomeScreen } from "./ui/visibility.ts";
 import "./styles.css";
-
-function isHomeScreen(): boolean {
-  const nav = navigator as Navigator & { standalone?: boolean };
-  return window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true;
-}
 
 /** Home-screen iOS keeps the first page it opened. Swap in a newer build when one is published. */
 async function refreshHomeScreen(): Promise<boolean> {
-  if (!isHomeScreen()) return false;
+  if (!isHomeScreen(window)) return false;
   try {
     if (sessionStorage.getItem("anyway-refreshed") === "1") return false;
     const indexUrl = new URL("index.html", document.baseURI);

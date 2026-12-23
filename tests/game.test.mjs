@@ -2664,16 +2664,32 @@ test("the first request counts down immediately from 15 seconds even after leavi
   }
 });
 
-test("an unattended window finishes one countdown and holds subsequent timers", () => {
+test("an unattended window keeps counting down without repeatedly draining trust", (t) => {
+  t.mock.method(Math, "random", () => 0);
   let state = playSeconds(timedRequest(), 14);
+  const before = state.resources.trust;
   state = tick(state, 1, "inactive");
   assert.equal(state.queue.length, 0);
   const trust = state.resources.trust;
+  assert.ok(trust < before);
+  state = tick(state, 2, "inactive");
+  const waiting = state.queue[0];
+  const next = tick(state, 1, "inactive");
+  assert.equal(requestPatience(next, next.queue[0]).remaining, requestPatience(state, waiting).limit - 1);
+  state = next;
   for (let i = 0; i < 60; i++) state = tick(state, 5, "inactive");
   assert.equal(state.resources.trust, trust);
-  const waiting = state.queue[0];
-  assert.equal(requestPatience(state, waiting).remaining, requestPatience(state, waiting).limit);
-  assert.equal(tick(state, 1).queue[0].waited, 1);
+  assert.ok(state.nextWorkId > waiting.id + 1);
+});
+
+test("interacting during an unattended wait keeps its progress and restores the ordinary deadline", () => {
+  const state = timedRequest();
+  const waiting = tick(state, 5, "inactive");
+  const active = tick(waiting, 1);
+  assert.equal(active.queue[0].waited, 6);
+  const missed = tick(tick(active, 5, "inactive"), 4, "inactive");
+  assert.equal(missed.queue.length, 0);
+  assert.ok(missed.resources.trust < state.resources.trust);
 });
 
 test("deadlines expire into the normal idle gap without completing a task", (t) => {
