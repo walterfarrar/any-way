@@ -12,19 +12,21 @@ interface Props {
   item?: WorkItem;
   read?: FrameValue;
   throttled?: boolean;
-  change?: string;
+  title?: string;
 }
 
 /** Compact progress and token readouts for the main Tasks card. */
-export function AgentMeters({ state, agent, cap, status, item, read, throttled, change }: Props) {
-  const name = agent?.id ? `Agent ${agent.id} · ${agent.job}` : "Helper";
+export function AgentMeters({ state, agent, cap, status, item, read, throttled, title }: Props) {
+  const prefix = agent?.id ? `Agent ${agent.id} · ` : "";
+  const role = agent?.id ? agent.job : "Helper";
+  const name = prefix + role;
   const reward = agent && <AgentOutcome state={state} agent={agent} />;
   const hasPool = agent && cap > 0;
-  return <div className={`agent-row${throttled ? " is-throttled" : ""}${change ? " has-rate" : ""}`}
-    role="group" aria-label={name} title={item?.title}>
+  return <div className={throttled ? "agent-row is-throttled" : "agent-row"}
+    role="group" aria-label={name} title={title ?? item?.title}>
     <div className="task-meter">
       <ProgressMeter item={item} read={read} label={name + " progress"} />
-      <span>{name}</span>
+      <span>{role === "Calendar" ? <span className="calendar-prefix">{prefix}</span> : prefix}{role}</span>
       {!hasPool && reward}
       <span>{status}</span>
     </div>
@@ -34,7 +36,6 @@ export function AgentMeters({ state, agent, cap, status, item, read, throttled, 
         : frame.management.agents.find(a => a.id === agent.id)?.tokens ?? 0} />
       <span className="agent-balance"><span>Tokens </span>{Math.floor(agent.tokens)}/{cap}</span>
       {reward}
-      {change && <span>{change}</span>}
     </div>}
   </div>;
 }

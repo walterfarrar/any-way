@@ -793,17 +793,14 @@ h1, h2, h3, h4, p { margin: 0; }
 .agent-balance:has(+ .agent-reward) > span { display: none; }
 /* Keep the fill visible when a payout briefly takes the balance's place. */
 @container (width < 33rem) {
-  .agent-row.has-rate { grid-template-columns: minmax(0, 1fr); }
-  .agent-row:not(.has-rate) .agent-balance:has(+ .agent-reward) { display: none; }
-  .agent-row:not(.has-rate) .agent-reward { margin-inline: auto; }
+  .agent-row .agent-balance:has(+ .agent-reward) { display: none; }
+  .agent-row .agent-reward { margin-inline: auto; }
 }
-@container (width >= 33rem) {
-  .agent-row.has-rate .agent-balance > span { display: none; }
-  .agent-row.has-rate .agent-balance:has(+ .agent-reward) { display: none; }
-  .agent-row.has-rate .agent-reward { margin-right: auto; }
+@container (width < 24rem) {
+  .calendar-prefix { display: none; }
 }
 @container (width < 18.75rem) {
-  .agent-row:not(.has-rate) { grid-template-columns: minmax(0, 1fr) 5.875rem; }
+  .agent-row { grid-template-columns: minmax(0, 1fr) 5.875rem; }
   .agent-row .task-meter { padding-inline: 5px; }
   .agent-balance > span { display: none; }
 }

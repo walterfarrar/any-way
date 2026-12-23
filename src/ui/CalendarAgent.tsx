@@ -17,8 +17,10 @@ export function CalendarAgent({ state, agent }: { state: GameState; agent: Speci
     throttled ? "Throttled" : `${workLeft ? "−" : "+"}${rate || "<0.1"} tokens/s`;
   const read = (frame: GameState) => throttled ? 0 : calendarPhase(frame).progress;
   if (area === "Tasks") {
+    const shortActivity = throttled ? "Waiting" : ready ? "Week set" : !workLeft ? "Refilling"
+      : label === "Setting schedule" ? "Scheduling" : label;
     return <AgentMeters state={state} agent={agent} cap={cap} read={read} throttled={throttled}
-      status={`${activity} · ${Math.ceil(seconds)}s`} change={change} />;
+      status={`${shortActivity} · ${Math.ceil(seconds)}s`} title={`${name} · ${activity} · ${change}`} />;
   }
   return <div className={`agent-bar is-calendar${throttled ? " is-throttled" : ""}`} role="group" aria-label={name}>
     {area !== "Team" && <AgentOutcome state={state} agent={agent} />}
