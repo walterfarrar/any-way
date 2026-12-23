@@ -293,9 +293,11 @@ function AveryTask({ state, dispatch }: Props) {
                   Full in {Math.ceil(secondsToFull(state))} s
                 </span>
               ) : null}
-              <span>{throttled ? "Token limited:" : "Tokens:"}</span>
-              <span className={`${tokenAmountClass(state.tokens, cap)}${generatingIngenuity ? " is-generating" : ""}`} style={{ width: tokenAmountWidth(cap) }}>
-                {Math.floor(state.tokens)}/{cap}
+              <span className="token-balance">
+                {throttled ? "Token limited:" : "Tokens:"}
+                <span className={`${tokenAmountClass(state.tokens, cap)}${generatingIngenuity ? " is-generating" : ""}`} style={{ width: tokenAmountWidth(cap) }}>
+                  {Math.floor(state.tokens)}/{cap}
+                </span>
               </span>
             </span>
           </div>

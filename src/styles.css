@@ -707,7 +707,12 @@ h1, h2, h3, h4, p { margin: 0; }
     min-height: 2.75rem;
   }
 }
-.handle-foot { display: grid; gap: 4px; margin-top: 5px; }
+.handle-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-top: 5px;
+}
 .task-progress {
   display: flex;
   align-items: center;
@@ -754,9 +759,9 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 .handle-meta {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  column-gap: 6px;
   min-height: 1.2em;
   color: var(--muted);
   font-size: clamp(0.75rem, 3.55vw, 0.92rem);
@@ -764,19 +769,24 @@ h1, h2, h3, h4, p { margin: 0; }
 .task-status { font-size: min(1em, 0.83rem); }
 .task-status span + span::before { content: " · "; }
 .token-readout {
-  display: inline-flex;
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: flex-end;
-  gap: 0.55em;
-  margin-left: auto;
+  column-gap: 1.25em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .token-fill-slot {
   display: inline-block;
   width: 13ch;
-  margin-right: 0.7em;
   text-align: right;
+}
+.token-balance {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.55em;
 }
 .handle-meta .token-amount {
   display: inline-block;
