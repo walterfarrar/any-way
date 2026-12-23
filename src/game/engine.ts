@@ -2028,7 +2028,7 @@ function applyAction(prev: GameState, action: Action): GameState {
       if (line) say(state, line);
       return state;
     }
-    case "deposit": case "withdraw": case "risk": {
+    case "select-fund": case "deposit": case "withdraw": case "risk": {
       if (!state.finance || !manage(state.finance, action, !!state.levels["crypto-wallet"])) return prev;
       if (action.type === "deposit") state.flags["bank-used"] = true;
       return state;

@@ -244,6 +244,18 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1, relief: [0], trust: [1500],
   },
   {
+    id: "cost-basis", phase: "principal", until: "agent", after: "manage-finances",
+    name: "Track purchase prices", detail: "See average price paid, units held and return %.",
+    voice: "Avery asked what we paid. I kept the receipts.",
+    max: 1, relief: [0], trust: [0], cash: [10000],
+  },
+  {
+    id: "market-range", phase: "principal", until: "agent", after: "cost-basis",
+    name: "Track price ranges", detail: "See the 20-day low, average and high.",
+    voice: "I put today’s price next to a month of closing prices. Avery stopped squinting at the graph.",
+    max: 1, relief: [0], trust: [0], cash: [20000],
+  },
+  {
     id: "market-odds", phase: "principal", until: "agent", after: "manage-finances",
     name: "Backtest the markets", detail: "Show the odds behind Safe, Moderate and Risky.",
     voice: "I replayed ten years of prices overnight. The past is very confident.",

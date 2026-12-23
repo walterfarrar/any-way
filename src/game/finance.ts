@@ -32,13 +32,14 @@ const MOOD_TURN = 0.1;
 const START_PRICE: Record<MarketId, number> = { stocks: 10_000, crypto: 25_000 };
 
 export type FinanceAction =
+  | { type: "select-fund"; fund: FundId }
   | { type: "deposit" | "withdraw"; fund: FundId; percent: number }
   | { type: "risk"; market: MarketId; risk: Risk };
 
 export interface Fund {
   price: number;
   units: number;
-  /** Net cash paid in, for showing the gain. */
+  /** Cash paid for the remaining units. Keep fractional cents after partial sales. */
   basis: number;
   risk: Risk;
   mood: 1 | -1;
@@ -46,6 +47,7 @@ export interface Fund {
 }
 
 export interface Finance {
+  selectedFund: FundId;
   cash: number;
   savings: number;
   /** Interest earned since the last payout, in fractional cents. */
@@ -74,6 +76,7 @@ export function createFinance(): Finance {
   const fund = (market: MarketId): Fund =>
     ({ price: START_PRICE[market], units: 0, basis: 0, risk: "safe", mood: 1, history: [START_PRICE[market]] });
   const account: Finance = {
+    selectedFund: "savings",
     cash: STARTING_CASH, savings: 0, accrued: 0, interest: 0, stocks: fund("stocks"), crypto: fund("crypto"),
     day: 0, seconds: 0, desk: { calls: 0, skipped: 0, saved: 0, note: "" },
   };
@@ -84,6 +87,30 @@ export function createFinance(): Finance {
 
 export function value(fund: Fund): number {
   return Math.round(fund.units * fund.price);
+}
+
+/** The trader can add units without spending any more of Avery's cash. */
+export function positionStats(fund: Fund) {
+  const average = fund.units > 0 && fund.basis > 0 ? fund.basis / fund.units : null;
+  return {
+    average,
+    gain: value(fund) - Math.round(fund.basis),
+    returnRate: average === null ? null : fund.price / average - 1,
+  };
+}
+
+export function marketStats(fund: Fund) {
+  const recent = fund.history.slice(-MONTH);
+  if (!recent.length) recent.push(fund.price);
+  const previous = fund.history.at(-2);
+  const start = fund.history.at(-MONTH - 1);
+  return {
+    day: previous ? fund.price / previous - 1 : null,
+    month: start ? fund.price / start - 1 : null,
+    low: Math.min(...recent),
+    high: Math.max(...recent),
+    mean: recent.reduce((sum, price) => sum + price, 0) / recent.length,
+  };
 }
 
 export function held(account: Finance, fund: FundId): number {
@@ -102,19 +129,26 @@ export function interestDue(account: Finance): number {
 
 /** Cents a deposit or withdrawal would move. Zero when it cannot go ahead. */
 export function quote(account: Finance, action: FinanceAction, crypto: boolean): number {
-  if (action.type === "risk" || !SIZES.includes(action.percent)) return 0;
+  if (!("percent" in action) || !SIZES.includes(action.percent)) return 0;
   if (!Object.hasOwn(FUND_NAMES, action.fund) || (action.fund === "crypto" && !crypto)) return 0;
   const source = action.type === "deposit" ? account.cash : held(account, action.fund);
   return Math.max(0, Math.floor(source * action.percent / 100));
 }
 
 export function manage(account: Finance, action: FinanceAction, crypto: boolean): boolean {
+  if (action.type === "select-fund") {
+    if (!Object.hasOwn(FUND_NAMES, action.fund) || (action.fund === "crypto" && !crypto)) return false;
+    if (account.selectedFund === action.fund) return false;
+    account.selectedFund = action.fund;
+    return true;
+  }
   if (action.type === "risk") {
     if (!MARKETS.includes(action.market) || !RISKS.includes(action.risk)) return false;
     if (action.market === "crypto" && !crypto) return false;
     const fund = account[action.market];
     if (fund.risk === action.risk) return false;
     fund.risk = action.risk;
+    account.selectedFund = action.market;
     return true;
   }
   const amount = quote(account, action, crypto);
@@ -133,7 +167,7 @@ export function manage(account: Finance, action: FinanceAction, crypto: boolean)
     const before = value(fund);
     const remaining = (before - amount) / before;
     fund.units *= remaining;
-    fund.basis = Math.round(fund.basis * remaining);
+    fund.basis *= remaining;
   }
   return true;
 }
@@ -216,15 +250,21 @@ export function restoreFinance(raw: unknown): { account: Finance; crypto: boolea
   if (!raw || typeof raw !== "object") return { account, crypto: false };
   if (!("positions" in raw)) {
     const saved = raw as Partial<Finance>;
-    return {
-      account: {
-        ...account, ...saved,
-        stocks: { ...account.stocks, ...saved.stocks },
-        crypto: { ...account.crypto, ...saved.crypto },
-        desk: { ...account.desk, ...saved.desk },
-      },
-      crypto: false,
+    const restored = {
+      ...account, ...saved,
+      stocks: { ...account.stocks, ...saved.stocks },
+      crypto: { ...account.crypto, ...saved.crypto },
+      desk: { ...account.desk, ...saved.desk },
     };
+    for (const market of MARKETS) {
+      if (!RISKS.includes(restored[market].risk)) restored[market].risk = "safe";
+    }
+    // Older saves kept the risk choices but didn't record which fund was open.
+    if (!saved.selectedFund || !Object.hasOwn(FUND_NAMES, saved.selectedFund)) {
+      restored.selectedFund = MARKETS.find(id => restored[id].risk !== "safe")
+        ?? MARKETS.find(id => restored[id].units > 0) ?? "savings";
+    }
+    return { account: restored, crypto: false };
   }
   const old = raw as LegacyFinance;
   const worth = { stocks: 0, crypto: 0 };

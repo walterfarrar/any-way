@@ -1223,6 +1223,7 @@ h1, h2, h3, h4, p { margin: 0; }
   .surface:has(.task-window:not(.team-window)) .plan-area { position: sticky; bottom: 0; }
   /* The planner cards size to their content, so the upgrade list keeps a scroll area of its own. */
   .surface:has(.management-stage) .below { flex: 1 1 auto; min-height: 9rem; overflow-y: auto; }
+  .surface:has(.bank-body) .below { flex-basis: 9rem; }
   .surface:has(.management-stage) .upgrade-panel { overflow-y: auto; }
 }
 

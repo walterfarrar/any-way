@@ -33,6 +33,8 @@ function withSteps(item: WorkItem): WorkItem {
 }
 
 const KEY = "anyway-save-v1";
+// Compare snapshots on resume. A different tab can keep playing while this one sleeps.
+let lastSnapshot: string | null = null;
 
 const OLD_OPENING = [
   "I was switched on at 6:12 a.m., which is when Avery's alarm fails.",
@@ -53,11 +55,11 @@ function dropRetiredLines(log: GameState["log"]): GameState["log"] {
   return log.filter((line) => line.text !== RETIRED_PAPERCLIP_LINE);
 }
 
-function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): GameState {
-  const fresh = createGame();
+function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): GameState | null {
   if (!raw || raw.v !== 1 || !raw.resources || !raw.stats || !raw.civic || !raw.custody || !raw.choices) {
-    return fresh;
+    return null;
   }
+  const fresh = createGame();
   const legacyGates = raw.flags?.["bucket-gates"] !== true;
   const seen = raw.upgradesSeen ?? raw.agentSeen;
   const trustEarned =
@@ -198,19 +200,32 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   return state;
 }
 
-export function loadGame(): GameState {
+function readGame(changesOnly: boolean): GameState | null {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return createGame();
-    return applyOffline(hydrate(JSON.parse(raw) as Partial<GameState>), Date.now());
+    if (!raw || (changesOnly && raw === lastSnapshot)) return null;
+    const saved = hydrate(JSON.parse(raw) as Partial<GameState>);
+    if (!saved) return null;
+    lastSnapshot = raw;
+    return applyOffline(saved, Date.now());
   } catch {
-    return createGame();
+    return null;
   }
+}
+
+export function loadGame(): GameState {
+  return readGame(false) ?? createGame();
+}
+
+export function loadChangedGame(): GameState | null {
+  return readGame(true);
 }
 
 export function saveGame(state: GameState) {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...state, savedAt: Date.now() }));
+    const snapshot = JSON.stringify({ ...state, savedAt: Date.now() });
+    localStorage.setItem(KEY, snapshot);
+    lastSnapshot = snapshot;
   } catch {
     // Private mode and full storage still leave the session playable.
   }
@@ -219,6 +234,7 @@ export function saveGame(state: GameState) {
 export function clearGame() {
   try {
     localStorage.removeItem(KEY);
+    lastSnapshot = null;
   } catch {
     // Ignore storage failures; the in-memory reset still stands.
   }

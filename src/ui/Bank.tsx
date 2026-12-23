@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  FUND_NAMES, MONTH, ODDS, RISKS, SAVINGS_RATE, SIZES, balance, held, interestDue, quote, value,
+  FUND_NAMES, MONTH, ODDS, RISKS, SAVINGS_RATE, SIZES, balance, held, interestDue, marketStats, positionStats, quote, value,
   type Fund, type FundId, type MarketId, type Risk,
 } from "../game/finance.ts";
 import { money } from "../game/format.ts";
@@ -29,37 +29,56 @@ function delta(cents: number) {
   return <span className={cents < 0 ? "loss" : "gain"}>{cents > 0 ? "+" : ""}{money(cents)}</span>;
 }
 
-function Trend({ fund }: { fund: Fund }) {
-  const series = fund.history.slice(-60);
-  const past = fund.history.slice(-MONTH - 1);
-  const start = past[0] ?? fund.price;
-  const change = start ? (fund.price / start - 1) * 100 : 0;
+function change(rate: number | null) {
+  if (rate === null) return "—";
+  const percent = Number((rate * 100).toFixed(2));
+  return <b className={percent < 0 ? "loss" : percent > 0 ? "gain" : undefined}>
+    {percent > 0 ? "+" : ""}{percent.toFixed(2)}%
+  </b>;
+}
+
+function Trend({ fund, showCost, showRange }: { fund: Fund; showCost: boolean; showRange: boolean }) {
+  const stats = marketStats(fund);
+  const position = positionStats(fund);
+  const series = fund.history.slice(-3 * MONTH - 1);
   const low = Math.min(...series);
   const high = Math.max(...series);
   const y = (price: number) => high === low ? 48 : 92 - 88 * (price - low) / (high - low);
   const line = series.length < 2 ? "0,48 100,48"
     : series.map((price, i) => `${100 * i / (series.length - 1)},${y(price)}`).join(" ");
-  return (
-    <span className={change < 0 ? "trend loss" : "trend gain"}>
-      <svg viewBox="0 0 100 96" preserveAspectRatio="none" aria-hidden="true">
-        <polygon points={`0,96 ${line} 100,96`} fill="currentColor" opacity=".08" />
-        <polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      </svg>
-      {change > 0 ? "+" : ""}{change.toFixed(1)}% · {MONTH} days
-    </span>
-  );
+  return <>
+    <div className="market-stats">
+      <span>Price <b>{money(fund.price)}</b></span>
+      <span>Today {change(stats.day)}</span>
+      <span>{MONTH} days {change(stats.month)}</span>
+    </div>
+    <svg className={(stats.month ?? 0) < 0 ? "trend loss" : "trend gain"} viewBox="0 0 100 96"
+      preserveAspectRatio="none" role="img" aria-label={`Price over ${series.length - 1} days`}>
+      <polygon points={`0,96 ${line} 100,96`} fill="currentColor" opacity=".08" />
+      <polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+    {showRange && <div className="market-stats">
+      <span>{MONTH}d low <b>{money(stats.low)}</b></span>
+      <span>{MONTH}d average <b>{money(stats.mean)}</b></span>
+      <span>{MONTH}d high <b>{money(stats.high)}</b></span>
+    </div>}
+    <p className="position-total">Held {money(value(fund))}{fund.units > 0 && <> ({delta(position.gain)})</>}</p>
+    {showCost && <div className="market-stats">
+      <span>Avg paid <b>{position.average === null ? "—" : money(position.average)}</b></span>
+      <span>Units <b>{fund.units.toLocaleString("en-US", { maximumFractionDigits: 4 })}</b></span>
+      <span>Return {change(position.returnRate)}</span>
+    </div>}
+  </>;
 }
 
 export function Bank({ state, dispatch }: Props) {
   const bank = state.finance!;
   const crypto = !!state.levels["crypto-wallet"];
-  const [picked, setPicked] = useState<FundId>("savings");
   const [percent, setPercent] = useState(25);
-  const fund = picked === "crypto" && !crypto ? "savings" : picked;
+  const fund = bank.selectedFund === "crypto" && !crypto ? "savings" : bank.selectedFund;
   const funds: FundId[] = crypto ? ["savings", "stocks", "crypto"] : ["savings", "stocks"];
   const payday = MONTH - bank.day % MONTH;
   const market = fund === "savings" ? null : bank[fund];
-  const heldNow = market ? value(market) : 0;
   const trader = !!market && state.management.agents.some(a => a.job === "Trading" && a.share > 0)
     && (fund === "stocks" || !!state.levels["trader-crypto"]);
   const odds = market && state.levels["market-odds"] ? ODDS[fund as MarketId][market.risk] : null;
@@ -73,7 +92,7 @@ export function Bank({ state, dispatch }: Props) {
     </div>
     <div className="sizes" role="group" aria-label="Fund">
       {funds.map(id => (
-        <button key={id} aria-pressed={fund === id} onClick={() => setPicked(id)}>
+        <button key={id} aria-pressed={fund === id} onClick={() => dispatch({ type: "select-fund", fund: id })}>
           {FUND_NAMES[id]}
           <small>{money(held(bank, id))}</small>
         </button>
@@ -85,27 +104,24 @@ export function Bank({ state, dispatch }: Props) {
         <p>Earns {SAVINGS_RATE * 100}% each month</p>
         <p>Next interest +{money(interestDue(bank))} in {payday} {payday === 1 ? "day" : "days"}</p>
       </> : <>
-        <Trend fund={market} />
-        <p>Held {money(heldNow)}{heldNow > 0 && <> ({delta(heldNow - market.basis)})</>}</p>
-        <div className="sizes" role="group" aria-label={FUND_NAMES[fund] + " risk"}>
+        <Trend fund={market} showCost={!!state.levels["cost-basis"]} showRange={!!state.levels["market-range"]} />
+        <div className="sizes risk-options" role="group" aria-label={FUND_NAMES[fund] + " risk"}>
           {RISKS.map(risk => (
-            <button key={risk} aria-pressed={market.risk === risk}
-              onClick={() => dispatch({ type: "risk", market: fund as MarketId, risk })}>
+            <button key={risk} data-risk={risk} aria-pressed={market.risk === risk}
+              onClick={() => dispatch({ type: "risk", market: fund, risk })}>
               {risk[0].toUpperCase() + risk.slice(1)}
             </button>
           ))}
         </div>
-        <p className="portfolio-note">{RISK_COPY[fund as MarketId][market.risk]}</p>
-        <p className="portfolio-note" style={odds ? undefined : { visibility: "hidden" }}>
-          {odds
-            ? `Typical day: ${Math.round(odds.up * 100)}% chance of +${(odds.gain * 100).toFixed(1)}%, otherwise −${(odds.loss * 100).toFixed(1)}%`
-            : "\u00a0"}
+        <p className="portfolio-note" role="status">
+          <b>Next day</b> · {RISK_COPY[fund][market.risk]}
         </p>
-        <p className="portfolio-note is-trader" style={trader ? undefined : { visibility: "hidden" }}>
-          {trader
-            ? `Trader · ${bank.desk.note || "Watching the market"}${bank.desk.saved > 0 ? ` · ${money(bank.desk.saved)} saved this month` : ""}`
-            : "\u00a0"}
-        </p>
+        {odds && <p className="portfolio-note">
+          Base odds {Math.round(odds.up * 100)}% up · Typical move +{Number((odds.gain * 100).toFixed(2))}% / −{Number((odds.loss * 100).toFixed(2))}%
+        </p>}
+        {trader && <p className="portfolio-note is-trader">
+          Trader · {bank.desk.note || "Watching the market"}{bank.desk.saved > 0 ? ` · ${money(bank.desk.saved)} saved this month` : ""}
+        </p>}
       </>}
     </div>
     <div className="sizes" role="group" aria-label="Amount">

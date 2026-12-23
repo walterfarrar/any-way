@@ -4,7 +4,7 @@ import { reduce, tick } from "../game/engine.ts";
 import { currentArea } from "../game/management.ts";
 import { calendarPhase } from "../game/team.ts";
 import { consentWord, formatNum, formatTrustHeader } from "../game/format.ts";
-import { clearGame, loadGame, reloadLatest, saveGame } from "../game/storage.ts";
+import { clearGame, loadChangedGame, loadGame, reloadLatest, saveGame } from "../game/storage.ts";
 import type { Action, GameState, Passage } from "../game/types.ts";
 import { RisingAmount, Surface } from "./Surface.tsx";
 import { createFrames, Frames } from "./frames.ts";
@@ -162,7 +162,7 @@ export default function App() {
     let saveAcc = 0;
     let frame = 0;
     const away = () => document.hidden || !document.hasFocus();
-    let paused = away();
+    let paused = true;
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
@@ -202,7 +202,6 @@ export default function App() {
       }
       frame = requestAnimationFrame(loop);
     };
-    if (!paused) frame = requestAnimationFrame(loop);
     const pause = () => {
       if (paused) return;
       paused = true;
@@ -212,11 +211,17 @@ export default function App() {
     const onVisible = () => {
       if (away()) return pause();
       if (!paused) return;
+      const updated = loadChangedGame();
+      if (updated) {
+        frames.publish(updated);
+        setState(updated);
+      }
       paused = false;
       last = performance.now();
       lastInput = last;
       frame = requestAnimationFrame(loop);
     };
+    onVisible();
     for (const event of inputEvents) window.addEventListener(event, recordInput, { passive: true });
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("blur", pause);

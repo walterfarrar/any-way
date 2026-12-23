@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_TASK_STEPS, MAX_AUTO_STEPS, PHASE_ORDER, PLAN_ORDER, POOL } from "../src/game/content.ts";
-import { advanceFinance, balance, createFinance, DAY_SECONDS, MONTH, ODDS, PAYDAY, STARTING_CASH, value } from "../src/game/finance.ts";
+import { advanceFinance, balance, createFinance, DAY_SECONDS, marketStats, MONTH, ODDS, PAYDAY, positionStats, STARTING_CASH, value } from "../src/game/finance.ts";
 import { BUCKET_GATES, UPGRADES, agentTraining, ingenuityCap, storageUnlock, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
 import {
   EFFORTS, comingTrust, idleProgress, requestPatience, waitingRequest, allTasksAutomated, bestModels, estimatedSeconds, applyOffline, canAuto, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate, modelForTask,
   isTokenThrottled, reduce, runTokenCost, storedIngenuityTrust, taskTokenCost, tick, titleTokenAdjust, tokenRate, tokenSupply, totalSupply,
 } from "../src/game/engine.ts";
-import { loadGame, saveGame } from "../src/game/storage.ts";
+import { loadChangedGame, loadGame, saveGame } from "../src/game/storage.ts";
 import { areas, calendarReward, currentArea, tasksAutomated, weekPlan } from "../src/game/management.ts";
 import { agentTrustMultiplier, allocated, delegatedWeekTrust, idealAgentShare, TRADE_SHARE } from "../src/game/team.ts";
 import { subscriptionOffer, subscriptionProgress, upgradeTabs } from "../src/game/upgradeTabs.ts";
@@ -45,6 +45,7 @@ function mockSaves(t) {
     if (original) Object.defineProperty(globalThis, "localStorage", original);
     else delete globalThis.localStorage;
   });
+  return storage;
 }
 
 test("save and reload preserve low token balances without mutating live state", (t) => {
@@ -187,7 +188,7 @@ test("each plan has a reachable set of new purchases before moving up", () => {
     ["basic", { Tasks: 5, Analyze: 4, Mind: 5, Agents: 5 }],
     ["plus", { Tasks: 5, Analyze: 2, Mind: 3, Agents: 4 }],
     ["pro", { Tasks: 7, Analyze: 2, Mind: 4, Agents: 3 }],
-    ["ultra", { Tasks: 7, Analyze: 1, Mind: 6, Agents: 4, Tech: 4 }],
+    ["ultra", { Tasks: 7, Analyze: 1, Mind: 6, Agents: 4, Tech: 5 }],
   ]) {
     assert.equal(state.plan, plan);
     const purchases = {};
@@ -1473,6 +1474,95 @@ test("invalid bank actions, empty sources and a repeated risk leave the same sta
   const risky = reduce(bank, { type: "risk", market: "stocks", risk: "risky" });
   assert.equal(risky.finance.stocks.risk, "risky");
   assert.strictEqual(reduce(risky, { type: "risk", market: "stocks", risk: "risky" }), risky);
+});
+
+test("resuming a suspended tab picks up risk changes made in another tab only once", (t) => {
+  const storage = mockSaves(t);
+  const bank = financeReady();
+  saveGame(bank);
+  assert.equal(loadChangedGame(), null);
+  const [key] = storage.keys();
+  const changed = reduce(bank, { type: "risk", market: "stocks", risk: "risky" });
+  storage.set(key, JSON.stringify(changed));
+  assert.deepEqual(loadChangedGame().finance, changed.finance);
+  assert.equal(loadChangedGame(), null);
+  storage.set(key, "{}");
+  assert.equal(loadChangedGame(), null);
+});
+
+test("the Bank reopens on the last fund and keeps both risks through time away", (t) => {
+  mockSaves(t);
+  let s = financeReady();
+  assert.strictEqual(reduce(s, { type: "select-fund", fund: "crypto" }), s);
+  assert.strictEqual(reduce(s, { type: "select-fund", fund: "bonds" }), s);
+  s.levels["crypto-wallet"] = 1;
+  s = reduce(s, { type: "view", area: "Bank" });
+  s = reduce(s, { type: "risk", market: "stocks", risk: "risky" });
+  s = reduce(s, { type: "risk", market: "crypto", risk: "moderate" });
+  s = reduce(s, { type: "select-fund", fund: "stocks" });
+  s = reduce(reduce(s, { type: "view", area: "Team" }), { type: "view", area: "Bank" });
+  saveGame(s);
+  const resumed = applyOffline(loadGame(), Date.now() + 86400000);
+  assert.equal(currentArea(resumed), "Bank");
+  assert.equal(resumed.finance.selectedFund, "stocks");
+  assert.equal(resumed.finance.stocks.risk, "risky");
+  assert.equal(resumed.finance.crypto.risk, "moderate");
+  assert.deepEqual(resumed.finance, s.finance);
+  saveGame(reduce(resumed, { type: "select-fund", fund: "savings" }));
+  assert.equal(loadGame().finance.selectedFund, "savings");
+  delete s.finance.selectedFund;
+  saveGame(s);
+  assert.equal(loadGame().finance.selectedFund, "stocks");
+});
+
+test("average paid weights purchases by units and stays fixed on partial withdrawals", () => {
+  let s = financeReady();
+  const stats = () => positionStats(s.finance.stocks);
+  assert.deepEqual(stats(), { average: null, gain: 0, returnRate: null });
+  s.finance.stocks.price = 10000;
+  s = reduce(s, { type: "deposit", fund: "stocks", percent: 50 });
+  s.finance.stocks.price = 20000;
+  s = reduce(s, { type: "deposit", fund: "stocks", percent: 100 });
+  assert.equal(s.finance.stocks.units, 7.5);
+  assert.equal(stats().gain, 50000);
+  assert.equal(stats().returnRate, 0.5);
+  const expected = 100000 / 7.5;
+  assert.equal(stats().average, expected);
+  s.finance.stocks.price = 20101;
+  for (let i = 0; i < 4; i++) {
+    s = reduce(s, { type: "withdraw", fund: "stocks", percent: 25 });
+    assert.ok(Math.abs(stats().average - expected) < 1e-8);
+  }
+  s = reduce(s, { type: "withdraw", fund: "stocks", percent: 100 });
+  assert.deepEqual(stats(), { average: null, gain: 0, returnRate: null });
+});
+
+test("market stats compare with the previous close and use just the last month for the range", () => {
+  const fund = createFinance().crypto;
+  fund.price = 150;
+  fund.history = [999, 75, ...Array(MONTH - 1).fill(100), 150];
+  assert.deepEqual(marketStats(fund), { day: 0.5, month: 1, low: 100, mean: 102.5, high: 150 });
+  fund.history = [150];
+  assert.deepEqual(marketStats(fund), { day: null, month: null, low: 150, mean: 150, high: 150 });
+});
+
+test("Tech sells purchase tracking before price ranges and preserves holdings", (t) => {
+  mockSaves(t);
+  let s = reduce(financeReady(), { type: "deposit", fund: "stocks", percent: 50 });
+  const original = structuredClone(s.finance.stocks);
+  const offers = () => upgradeTabs(s).find(tab => tab.name === "Tech").offers.map(o => o.def.id);
+  assert.ok(offers().includes("cost-basis"));
+  assert.ok(!offers().includes("market-range"));
+  assert.strictEqual(reduce(s, { type: "buy", id: "market-range" }), s);
+  s = reduce(s, { type: "buy", id: "cost-basis" });
+  assert.ok(offers().includes("market-range"));
+  s = reduce(s, { type: "buy", id: "market-range" });
+  assert.equal(s.finance.cash, 20000);
+  saveGame(s);
+  const loaded = loadGame();
+  assert.equal(loaded.levels["cost-basis"], 1);
+  assert.equal(loaded.levels["market-range"], 1);
+  assert.deepEqual(loaded.finance.stocks, original);
 });
 
 test("crypto deposits and risk stay locked until the wallet upgrade", () => {
