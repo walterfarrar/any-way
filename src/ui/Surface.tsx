@@ -21,7 +21,6 @@ import {
   comingTrust,
   runTokenCost,
   idleProgress,
-  nextRequestIn,
   requestPatience,
   secondsToFull,
   isTokenThrottled,
@@ -74,15 +73,6 @@ export function RisingAmount({
 }) {
   const rising = useRising(value);
   return <strong className={`currency is-${tone}${rising ? " is-rising" : ""}`}>{children}</strong>;
-}
-
-function tokenAmountClass(pool: number, cap: number): string {
-  return cap > 0 && pool >= cap ? "token-amount is-full" : "token-amount";
-}
-
-function tokenAmountWidth(cap: number): string {
-  const digits = String(Math.max(0, Math.floor(cap))).length;
-  return `${digits * 2 + 1}ch`;
 }
 
 function groupQueue(queue: WorkItem[]) {
@@ -238,22 +228,22 @@ function actionsFor(state: GameState, item: WorkItem, dispatch: Props["dispatch"
   );
 }
 
-function PatienceMeter({ state, item }: { state: GameState; item?: WorkItem }) {
+function TaskMeter({ state, item, throttled }: { state: GameState; item?: WorkItem; throttled: boolean }) {
   const patience = item && requestPatience(state, item);
-  if (!patience) {
-    const idle = !item && state.levels["analyze-idle"] ? idleProgress(state) : null;
-    if (idle) return <ProgressMeter key={state.askAfter} label="Time until next request" read={idleFill} idle />;
-    return <ProgressMeter item={item} label={item && isTokenThrottled(state, item) ? "Task progress, throttled based on token usage" : "Task progress"} />;
-  }
-  const { remaining } = patience;
-  const urgent = remaining <= 10;
+  const idle = !item && state.levels["analyze-idle"] ? idleProgress(state) : null;
+  const urgent = patience && patience.remaining <= 10;
+  const status = patience ? (urgent ? "Start soon" : "Avery is waiting")
+    : item ? stepStatus(item.kind, item.steps || 1, item.progress, item.title)
+    : idle ? "Next request" : "Waiting for Avery";
+  const label = patience ? "Time left to start" : idle ? "Time until next request"
+    : throttled ? "Task progress, throttled based on token usage" : "Task progress";
   return (
-    <div className={urgent ? "patience is-urgent" : "patience"}>
-      <span role="status">{urgent ? "Start soon" : "Avery is waiting"}</span>
-      <div className="mini" aria-hidden="true">
-        <MeterFill read={patienceFill} />
-      </div>
-      {state.levels["analyze-patience"] ? <span role="timer">{Math.ceil(remaining)}s</span> : null}
+    <div className="task-meter" data-state={urgent ? "urgent" : patience ? "waiting" : item ? "working" : "idle"}>
+      <ProgressMeter item={item?.working ? item : undefined} label={label} read={patience ? patienceFill : idle ? idleFill : undefined} />
+      <span role="status">{status}</span>
+      {item && canSeeSteps(state) && <span>{stepLabel(item.steps || 1)}</span>}
+      {patience && !!state.levels["analyze-patience"] && <span role="timer">{Math.ceil(patience.remaining)}s</span>}
+      {idle && <span role="timer">in {Math.ceil(idle.remaining)}s</span>}
     </div>
   );
 }
@@ -265,7 +255,7 @@ function AveryTask({ state, dispatch }: Props) {
   const cap = tokenSupply(state).cap;
   const generatingIngenuity = state.tokens >= cap && !!state.levels.invent &&
     state.resources.ingenuity < ingenuityCap(state) && !item?.working && !state.passage;
-  const throttled = item && isTokenThrottled(state, item);
+  const throttled = !!item && isTokenThrottled(state, item);
   const previews = Number(canSeeTokenCost(state)) + Number(canSeeTrustAhead(state)) + Number(!!state.levels["task-time"]);
   const best = item && !item.working && state.levels["model-yield"] ? bestModels(state, item) : null;
   return (
@@ -274,34 +264,19 @@ function AveryTask({ state, dispatch }: Props) {
       <article className={`card is-handle${item ? "" : " is-idle"}${throttled ? " is-throttled" : ""}`} data-stakes={item?.stakes}>
         <div className="task-copy">
           <h3>{item?.title ?? (allTasksAutomated(state) ? "All unlocked tasks are automated" : "User is idle")}</h3>
-          {!item && state.levels["analyze-idle"] && nextRequestIn(state) != null ? (
-            <p className="idle-forecast" role="timer">Next request in {Math.ceil(nextRequestIn(state) ?? 0)}s</p>
-          ) : null}
         </div>
         <div className="handle-foot">
-          <div className="task-progress">
-            <PatienceMeter state={state} item={item} />
-          </div>
-          <div className="handle-meta">
-            <span className="task-status">
-              {item && canSeeSteps(state) ? <span>{stepLabel(item.steps || 1)}</span> : null}
-              {item?.working ? <span>{stepStatus(item.kind, item.steps || 1, item.progress, item.title)}</span> : null}
-            </span>
-            <span className={`token-readout${throttled ? " throttle-note" : ""}`}>
-              {state.levels["analyze-fill"] ? (
-                <span className="token-fill-slot" role="timer">
-                  Full in {Math.ceil(secondsToFull(state))} s
-                </span>
-              ) : null}
-              <span className="token-balance">
-                {throttled ? "Token limited:" : "Tokens:"}
-                <span className={`${tokenAmountClass(state.tokens, cap)}${generatingIngenuity ? " is-generating" : ""}`} style={{ width: tokenAmountWidth(cap) }}>
-                  {Math.floor(state.tokens)}/{cap}
-                </span>
+          <TaskMeter state={state} item={item} throttled={throttled} />
+          <div className="task-meter" data-state="tokens">
+            <PoolMeter read={frame => frame.tokens} cap={cap} label="Tokens" />
+            <span>
+              {throttled ? "Token limited" : "Tokens"}{" "}
+              <span className={generatingIngenuity ? "token-amount is-generating" : "token-amount"}>
+                {Math.floor(state.tokens)}/{cap}
               </span>
             </span>
+            {!!state.levels["analyze-fill"] && <span role="timer">{state.tokens >= cap ? "Full" : `Full in ${Math.ceil(secondsToFull(state))}s`}</span>}
           </div>
-          <PoolMeter read={frame => frame.tokens} cap={cap} label="Tokens" />
           <div className="card-actions">
             {item ? effortButtons(state, item, dispatch) : state.checkInNote ? <p className="idle-note">{state.checkInNote}</p> : null}
           </div>

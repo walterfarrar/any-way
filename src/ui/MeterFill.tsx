@@ -6,13 +6,13 @@ export function MeterFill({ read }: { read: FrameValue }) {
   return <span style={{ transform: `scaleX(${fill})` }} />;
 }
 
-export function ProgressMeter({ item, label, read, idle = false }: { item?: WorkItem; label: string; read?: FrameValue; idle?: boolean }) {
+export function ProgressMeter({ item, label, read }: { item?: WorkItem; label: string; read?: FrameValue }) {
   const fraction = useFrameValue(read ?? (state => item ? workProgress(state, item) : 0));
   const progress = Math.max(0, Math.min(100, fraction * 100));
   const steps = item?.steps || 1;
   const stepWidth = progress >= 100 ? 100 : (Math.max(0, progress) * steps) % 100;
   return (
-    <div className={idle ? "meter-pair is-idle" : "meter-pair"}>
+    <div className="meter-pair">
       {steps > 1 && progress > 0 ? (
         <div className="mini step" role="meter" aria-label="Step progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(stepWidth)}>
           <span style={{ transform: `translateX(${stepWidth - 100}%)` }} />
