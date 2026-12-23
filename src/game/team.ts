@@ -128,6 +128,17 @@ export function newAgent(id: number, job: Job, share: number): Specialist {
   return { id, job, share, tokens: 0, work: null, saved: {}, next: 0, completed: 0 };
 }
 
+/** The task agent keeps its current work and runs outside the shared token split. */
+export function spinOffTasks(s: GameState) {
+  const helper = s.management.helper ??= newAgent(0, "Tasks", 15);
+  helper.own = true;
+  helper.share = 15;
+  helper.tokens = Math.min(helper.tokens, agentCap(totalSupply(s).cap, helper.share));
+  s.agentOn = true;
+  delete s.flags["setup-helper"];
+  for (const item of s.queue) item.manual = false;
+}
+
 export function roleAvailable(s: GameState, job: Job, id?: number) {
   const m = s.management;
   if (!JOBS.includes(job)) return false;

@@ -5,7 +5,6 @@ import { CalendarAgent } from "./CalendarAgent.tsx";
 import { AgentOutcome } from "./Outcome.tsx";
 import { ingenuityCap, storageUnlock } from "../game/upgrades.ts";
 import { calendarForecast, canAuto, helperSavingsTarget, totalSupply } from "../game/engine.ts";
-import { tasksAutomated } from "../game/management.ts";
 import { DAY_SECONDS, value as fundValue } from "../game/finance.ts";
 import { formatWorkPrice, money } from "../game/format.ts";
 import {
@@ -127,8 +126,6 @@ export function Team({ state, dispatch }: Props) {
       </div>
     </div>
     {!setup && !state.agentOn && <button onClick={() => dispatch({ type: "agent", on: true })}>Resume agents</button>}
-    {!setup && state.agentOn && tasksAutomated(state) && !state.levels["tasks-spinoff"] &&
-      <button onClick={() => dispatch({ type: "agent", on: false })}>Pause task agents</button>}
     {members.map(agent => <div key={agent.id} className="team-member" role="group"
       aria-label={agent.id === 0 ? (agent.own ? "Task agent" : "Helper") : "Agent " + agent.id}>
       <AgentOutcome state={state} agent={agent} />

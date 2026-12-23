@@ -1,7 +1,7 @@
 import { MAX_AUTO_STEPS, MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
 import { restoreFinance, retireTrust } from "./finance.ts";
 import { AREAS } from "./management.ts";
-import { allocated, agentCap, MAX_SHARED, newAgent, SHARE_STEP, type Job, type Specialist } from "./team.ts";
+import { allocated, agentCap, MAX_SHARED, newAgent, SHARE_STEP, spinOffTasks, type Job, type Specialist } from "./team.ts";
 import { applyOffline, createGame, grantLegacyBucketGates, planSupply, runTokenCost, taskTokenCost, tokenPoolBonus, tokenSupply, totalSupply } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
@@ -128,8 +128,13 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   }
   if (management.helper) management.helper = migrateSpecialist(management.helper);
   management.agents = management.agents.map(migrateSpecialist);
-  if (raw.phase === "agent" && !raw.flags?.["setup-helper"] &&
-      (!raw.management || !("helper" in raw.management) || management.helper?.share === 0 || (hadAllowance && !management.helper))) {
+  const hasBank = legacyBank || legacy.home || legacy.banked || levels["manage-finances"] || raw.finance;
+  // Existing bank owners already passed the new requirement and have no trust to spend.
+  if (hasBank && (levels.auto === MAX_AUTO_STEPS || levels["automate-all"])) levels["tasks-spinoff"] = 1;
+  delete levels["automate-all"];
+  if (raw.phase === "agent" && !levels["tasks-spinoff"] && !raw.flags?.["setup-helper"] &&
+      (!raw.management || !("helper" in raw.management) || management.helper?.share === 0 ||
+        (!management.helper && (hadAllowance || levels.auto === MAX_AUTO_STEPS)))) {
     // Existing helpers keep working. Make room for a minimum share in a fully allocated roster.
     const cap = planSupply(raw.plan ?? "basic").cap + tokenPoolBonus(levels).cap;
     if (allocated(management) === MAX_SHARED) {
@@ -147,7 +152,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     tokens -= helper.tokens;
     management.helper = helper;
   }
-  const restored = legacyBank || legacy.home || legacy.banked || levels["manage-finances"] || raw.finance ? restoreFinance(raw.finance) : null;
+  const restored = hasBank ? restoreFinance(raw.finance) : null;
   const finance = restored?.account ?? null;
   if (restored) {
     levels["manage-finances"] = 1;
@@ -189,6 +194,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     v: 1,
   };
   if (finance) retireTrust(state);
+  if (state.phase === "agent" && levels["tasks-spinoff"]) spinOffTasks(state);
   // Old RAM purchases could leave the player and agents above their current caps.
   if (levels.ram) {
     state.tokens = Math.min(state.tokens, tokenSupply(state).cap);

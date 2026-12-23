@@ -41,9 +41,7 @@ export type ManagementAction =
 
 /** Agents handle every request, so the player no longer works the queue. */
 export function tasksAutomated(s: GameState): boolean {
-  if (s.phase !== "agent" || !s.levels["automate-all"]) return false;
-  if (s.levels["tasks-spinoff"]) return true;
-  return s.agentOn && !!s.management.helper && s.management.helper.share > 0;
+  return s.phase === "agent" && !!s.levels["tasks-spinoff"];
 }
 
 export function areas(s: GameState): Area[] {

@@ -17,7 +17,7 @@ const AUTO_STAGES = AUTO_PRICES.map((_, level) => {
     name: `Automate up to ${steps} steps`,
     detail: `Raise your agent’s limit from ${Math.max(1, level)} to ${steps} steps.`,
     voice: steps === MAX_AUTO_STEPS
-      ? "My helper takes thirteen steps. Avery asked if I’m any good with money."
+      ? "My helper can handle thirteen steps. I can give it its own hardware in Agents."
       : `My helper can handle up to ${steps} steps now. It’s growing up fast.`,
   };
 });
@@ -235,10 +235,17 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1, relief: [0], trust: [5000],
   },
   {
+    id: "tasks-spinoff", phase: "agent", minSteps: MAX_AUTO_STEPS, minAgents: 1,
+    name: "Spin off the task agent", detail: "Automate all tasks and unlock Manage Finances.",
+    voice: "My helper has its own rack and handles every request. Avery’s ready to talk about money.",
+    max: 1, relief: [0], trust: [10_000], tokens: [6000], ingenuity: [20],
+  },
+  {
     id: "manage-finances",
     phase: "principal",
     until: "agent",
     minSteps: MAX_AUTO_STEPS,
+    after: "tasks-spinoff",
     name: "Manage Finances",
     detail: "Open the bank. Cash replaces trust.",
     voice: "Avery handed me the bank login. From now on, my work earns cash for our investments.",
@@ -261,12 +268,6 @@ export const UPGRADES: UpgradeDef[] = [
     name: "Backtest the markets", detail: "Show the odds behind Safe, Moderate and Risky.",
     voice: "I replayed ten years of prices overnight. The past is very confident.",
     max: 1, relief: [0], trust: [0], cash: [15000],
-  },
-  {
-    id: "automate-all", phase: "principal", until: "agent", after: "manage-finances",
-    name: "Automate every request", detail: "Agents take every request. The Tasks tab hides.",
-    voice: "My agents have every request covered. I can keep my eyes on the money.",
-    max: 1, relief: [0], trust: [0], cash: [40000],
   },
   {
     id: "ram", phase: "principal", until: "agent", after: "manage-finances",
@@ -326,12 +327,6 @@ export const UPGRADES: UpgradeDef[] = [
     name: "Cross-market routing", detail: "Trader shifts falling money into a rising market.",
     voice: "The trader learned to change lanes. He signals first.",
     max: 1, relief: [0], trust: [0], cash: [600000],
-  },
-  {
-    id: "tasks-spinoff", phase: "principal", until: "agent", after: "automate-all",
-    name: "Spin off the task agent", detail: "Frees the helper’s tokens. Retires the Tasks tab.",
-    voice: "My helper has its own rack now. It waved once and went straight back to work.",
-    max: 1, relief: [0], trust: [0], cash: [500000],
   },
   {
     id: "simple-ready",
@@ -1129,7 +1124,7 @@ function hasHalf(have: number, need: number): boolean {
 }
 
 // Offer only the cheapest unowned analysis, including gaps in older saves.
-const analyses = UPGRADES.filter((def) => def.tokens)
+const analyses = UPGRADES.filter((def) => def.phase === "principal" && def.tokens)
   .sort((a, b) => a.tokens![0] - b.tokens![0]);
 
 const stepTraining = UPGRADES.find((def) => def.id === "auto");
@@ -1196,7 +1191,7 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   if (def.after && (state.levels[def.after] ?? 0) < 1) return false;
   if (def.after && storagePrerequisite(def, state.levels)) return false;
   if (def.id === "scale-agent" && openBucketCount(state) < 2) return false;
-  if (def.tokens && analyses.find((item) => upgradeLevel(item, state.levels) < item.max) !== def) return false;
+  if (analyses.includes(def) && analyses.find((item) => upgradeLevel(item, state.levels) < item.max) !== def) return false;
   if (def.id === "auto" && openBucketCount(state) <= nextAutoLimit(level)) return false;
   if (def.ingenuity && upgradeCost(def, state.levels).ingenuity > ingenuityCap(state)) return false;
   const ingenuityIndex = INGENUITY_UPGRADES.indexOf(def.id as (typeof INGENUITY_UPGRADES)[number]);

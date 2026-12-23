@@ -31,8 +31,7 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
     cost.tokens > 0 ? `${formatNum(cost.tokens)} tokens` : "",
     cost.cash > 0 ? money(cost.cash).replace(/\.00$/, "") : "",
   ]
-    .filter(Boolean)
-    .join(" · ");
+    .filter(Boolean);
   return (
     <article className={`upgrade is-${kind}${afford ? " is-ready" : ""}`}>
       <div className="upgrade-copy">
@@ -45,7 +44,8 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
           <p>Lower token shares in Team to make room.</p>}
       </div>
       <button type="button" className="btn" disabled={!afford} onClick={() => dispatch({ type: "buy", id: def.id })}>
-        {needs.length > 0 ? <><small>Needs</small><span>{needs.join(" + ")}</span></> : <span>{price || "Free"}</span>}
+        {needs.length > 0 ? <><small>Needs</small><span>{needs.join(" + ")}</span></>
+          : price.length ? price.map(line => <span key={line}>{line}</span>) : <span>Free</span>}
         {partial ? <small>With credit</small> : null}
       </button>
     </article>

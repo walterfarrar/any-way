@@ -13,6 +13,7 @@ import {
   PLAN_ORDER,
   POOL,
   POLICY_VOICE,
+  MAX_AUTO_STEPS,
   MAX_TASK_STEPS,
   isCurrentHandleTask,
   THRESHOLD_VOICE,
@@ -24,7 +25,7 @@ import {
 import { subscriptionOffer } from "./upgradeTabs.ts";
 import {
   allocated, agentCap, agentTrustMultiplier, calendarGoal, calendarPhase, CALENDAR_REFILL_SECONDS,
-  delegatedWeekTrust, idealAgentShare, nextCalendarTrust, startCalendarWeek, updateTeam, teamCost, teamTime, TRADE_SHARE, type Specialist,
+  delegatedWeekTrust, idealAgentShare, nextCalendarTrust, spinOffTasks, startCalendarWeek, updateTeam, teamCost, teamTime, TRADE_SHARE, type Specialist,
 } from "./team.ts";
 import { calendarPenalty, calendarReward, createManagement, manageLife, WEEK_SECONDS, tasksAutomated } from "./management.ts";
 import { totalSupply } from "./supply.ts";
@@ -1907,17 +1908,11 @@ function buy(prev: GameState, id: string): GameState {
     state.finance ??= createFinance();
     retireTrust(state);
   }
-  if (id === "automate-all") {
-    state.agentOn = true;
-    for (const item of state.queue) item.manual = false;
+  // Older accounts could open the bank before finishing training and no longer earn trust.
+  if (id === "auto" && state.finance && state.levels.auto === MAX_AUTO_STEPS) state.levels["tasks-spinoff"] = 1;
+  if (state.levels["tasks-spinoff"] && !prev.levels["tasks-spinoff"]) {
+    spinOffTasks(state);
     refill(state);
-  }
-  if (id === "tasks-spinoff" && state.management.helper) {
-    const helper = state.management.helper;
-    helper.own = true;
-    helper.share = 15;
-    helper.tokens = Math.min(helper.tokens, agentCap(totalSupply(state).cap, 15));
-    state.agentOn = true;
   }
   if (id === "auto" && state.flags["hold-household"]) {
     if (state.levels.auto === 9) say(state, "I can train a specialist now. Time to pick a role in Team.");
