@@ -1,7 +1,7 @@
 import { MAX_AUTO_STEPS, MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
 import { restoreFinance, retireTrust } from "./finance.ts";
 import { AREAS } from "./management.ts";
-import { allocated, agentCap, MAX_SHARED, newAgent, SHARE_STEP, spinOffTasks, type Job, type Specialist } from "./team.ts";
+import { allocated, agentCap, discountCalendarWeek, MAX_SHARED, newAgent, SHARE_STEP, spinOffTasks, type Job, type Specialist } from "./team.ts";
 import { applyOffline, createGame, grantLegacyBucketGates, planSupply, runTokenCost, taskTokenCost, tokenPoolBonus, tokenSupply, totalSupply } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
@@ -65,6 +65,9 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   const trustEarned =
     typeof raw.stats?.trustEarned === "number" ? raw.stats.trustEarned : Math.max(0, raw.resources?.trust ?? 0);
   const levels = legacyGates ? grantLegacyBucketGates(raw.levels ?? {}, trustEarned) : { ...raw.levels };
+  const replaceForecast = levels["calendar-forecast"] && !levels["calendar-recurring"];
+  if (replaceForecast) levels["calendar-recurring"] = 1;
+  delete levels["calendar-forecast"];
   if (levels["token-balance"]) levels["agent-priority"] = 1;
   delete levels["token-balance"];
   // Existing access to money includes the newly preceding life choices.
@@ -194,6 +197,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     v: 1,
   };
   if (finance) retireTrust(state);
+  if (replaceForecast) discountCalendarWeek(state);
   if (state.phase === "agent" && levels["tasks-spinoff"]) spinOffTasks(state);
   // Old RAM purchases could leave the player and agents above their current caps.
   if (levels.ram) {

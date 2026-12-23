@@ -228,10 +228,10 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1, relief: [0], trust: [350],
   },
   {
-    id: "calendar-forecast", phase: "agent", after: "calendar-agent",
-    name: "Calendar forecast",
-    detail: "Preview next week’s trust and token shortfall.",
-    voice: "I can see how much my planner will have left when next week starts.",
+    id: "calendar-recurring", phase: "agent", after: "calendar-agent",
+    name: "Recurring Events",
+    detail: "Full calendar plans cost 50% fewer tokens.",
+    voice: "Avery calls home every Sunday. I only had to learn that once.",
     max: 1, relief: [0], trust: [5000],
   },
   {
@@ -1180,7 +1180,7 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   if (!(from >= 0 && now >= from && now <= until)) return false;
   if (missingPlan(state, def) || needsTraining(state, def)) return false;
   if (def.minWeeks && state.management.manualWeeks < def.minWeeks) return false;
-  if (def.id === "calendar-forecast" && !state.flags["calendar-assigned"]) return false;
+  if (def.id === "calendar-recurring" && !state.flags["calendar-assigned"]) return false;
   if (def.cash && !state.finance) return false;
   if (def.id === "trader-crypto" && !state.levels["trading-agent"]) return false;
   if (def.minAgents && state.management.agents.length + 1 < def.minAgents) return false;

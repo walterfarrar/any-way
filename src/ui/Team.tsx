@@ -4,11 +4,11 @@ import { MeterFill } from "./MeterFill.tsx";
 import { CalendarAgent } from "./CalendarAgent.tsx";
 import { AgentOutcome } from "./Outcome.tsx";
 import { ingenuityCap, storageUnlock } from "../game/upgrades.ts";
-import { calendarForecast, canAuto, helperSavingsTarget, totalSupply } from "../game/engine.ts";
+import { canAuto, helperSavingsTarget, totalSupply } from "../game/engine.ts";
 import { DAY_SECONDS, value as fundValue } from "../game/finance.ts";
-import { formatWorkPrice, money } from "../game/format.ts";
+import { formatWorkPrice } from "../game/format.ts";
 import {
-  agentCap, agentPrice, allocated, JOBS, MAX_SHARED, roleAvailable, SHARE_STEP,
+  agentCap, agentPrice, allocated, calendarGoal, JOBS, MAX_SHARED, roleAvailable, SHARE_STEP,
   type Job, type Specialist,
 } from "../game/team.ts";
 import type { Action, GameState } from "../game/types.ts";
@@ -55,8 +55,7 @@ export function Team({ state, dispatch }: Props) {
     const work = helper ? state.queue.find(item => canAuto(state, item)) : agent?.work;
     const target = helper && work ? helperSavingsTarget(state, work) : 0;
     const saving = !!agent && agent.tokens < target;
-    const forecast = agent && role === "Calendar" && percent && state.levels["calendar-forecast"]
-      ? calendarForecast(state, agent) : null;
+    const weeklyCost = role === "Calendar" && state.levels["calendar-recurring"] ? calendarGoal(state).tokens : 0;
     const hint = role === "Tasks" ? "Handles requests as training allows."
       : role === "Calendar" ? "Plans each week automatically." : "Trades Avery’s investments.";
     return <>
@@ -84,7 +83,7 @@ export function Team({ state, dispatch }: Props) {
               else setRequested(value);
             }} />
         </label>}
-      {forecast && <p>Next week · +{state.finance ? money(forecast.trust) : forecast.trust + " trust"} · {forecast.shortfall ? `${forecast.shortfall} tokens short` : "Full refill"}</p>}
+      {weeklyCost > 0 && <p>Full week · {weeklyCost} tokens · {Math.ceil(weeklyCost * 100 / capacity / SHARE_STEP) * SHARE_STEP}% share</p>}
       {!agent ? <p>{hint} {setup && "Share sets capacity and refill."}</p>
         : !agent.share && role !== "Tasks" ? <p>Off duty · Raise this share to resume.</p>
         : role === "Calendar" ? <CalendarAgent state={state} agent={agent} />

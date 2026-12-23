@@ -1550,6 +1550,36 @@ test("manual and delegated calendar plans pay cash and missing deadlines cannot 
   for (const s of [published, missed, paid]) assert.equal(s.resources.trust, 0);
 });
 
+test("Calendar Forecast saves get Recurring Events once without paying again or restarting the week", (t) => {
+  mockSaves(t);
+  const state = tick(bankReady(), 1);
+  state.levels["calendar-forecast"] = 1;
+  const { calendarGoal, calendarSpent } = state.management;
+  saveGame(state);
+  const migrated = loadGame();
+  assert.equal(migrated.levels["calendar-recurring"], 1);
+  assert.equal(migrated.levels["calendar-forecast"], undefined);
+  assert.equal(migrated.management.calendarGoal.tokens, calendarSpent + (calendarGoal.tokens - calendarSpent) / 2);
+  assert.equal(migrated.management.calendarSpent, calendarSpent);
+  assert.equal(migrated.management.nextWeek, state.management.nextWeek);
+  assert.equal(migrated.finance.cash, state.finance.cash);
+  assert.strictEqual(reduce(migrated, { type: "buy", id: "calendar-recurring" }), migrated);
+  saveGame(migrated);
+  assert.deepEqual(loadGame().management.calendarGoal, migrated.management.calendarGoal);
+});
+
+test("Recurring Events can be bought with cash after banking and keeps the full calendar payout", () => {
+  const state = bankReady();
+  state.queue = [];
+  state.autoAfter = 1e9;
+  const upgraded = reduce(state, { type: "buy", id: "calendar-recurring" });
+  assert.equal(upgraded.finance.cash, state.finance.cash - 5000);
+  assert.equal(upgraded.management.calendarGoal.tokens, state.management.calendarGoal.tokens / 2);
+  const paid = playSeconds(upgraded, 30);
+  assert.equal(paid.finance.cash - upgraded.finance.cash, Math.round(state.management.calendarGoal.trust));
+  assert.equal(paid.resources.trust, 0);
+});
+
 test("banking leaves upgrades, plan changes and training reachable with no trust", () => {
   const s = withHelper(financeReady());
   for (const tab of upgradeTabs(s)) for (const { def } of tab.offers) {

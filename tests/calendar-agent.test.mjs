@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calendarForecast, calendarPace, createGame, reduce, tick, tokenRate, totalSupply } from "../src/game/engine.ts";
+import { calendarPace, createGame, reduce, tick, tokenRate, totalSupply } from "../src/game/engine.ts";
 import { MAX_AUTO_STEPS } from "../src/game/content.ts";
 import { upgradeTabs } from "../src/game/upgradeTabs.ts";
 import { calendarReward, WEEK_SECONDS, weekPlan } from "../src/game/management.ts";
@@ -21,7 +21,7 @@ function calendar(tokens, share = 5, upgrades = []) {
 
 const pace = state => calendarPace(state, state.management.agents[0]);
 const balance = state => state.management.agents[0].tokens;
-const forecast = state => calendarForecast(state, state.management.agents[0]);
+const recurring = { type: "buy", id: "calendar-recurring" };
 
 function advance(state, seconds, step = 5) {
   for (; seconds > 1e-8; seconds -= step) state = tick(state, Math.min(step, seconds));
@@ -97,7 +97,6 @@ test("the calendar agent popup shows the whole weekly payout", () => {
 
 test("a 45% Ultra share spends all 4050 tokens, then works with the actual refill", () => {
   const state = calendar(4050, 45);
-  assert.deepEqual(forecast(state), { trust: 1170, shortfall: 1350 });
   for (let phase = 1; phase <= 3; phase++) {
     const later = advance(state, phase * 2, 1 / 60);
     assert.ok(Math.abs(balance(later) - (4050 - phase * 1350)) < 1e-6);
@@ -216,9 +215,9 @@ test("agent momentum is a separate purchase after the final automation step", ()
   assert.ok(pace(after).refill > pace(upgraded).refill);
 });
 
-test("the forecast unlocks on first calendar assignment, stays available and costs 5000 trust", () => {
+test("Recurring Events unlocks on first calendar assignment, stays available and costs 5000 trust", () => {
   const state = calendar(2700, 30);
-  const buy = { type: "buy", id: "calendar-forecast" };
+  const buy = recurring;
   const offered = s => upgradeTabs(s).find(tab => tab.name === "Agents").offers.some(o => o.def.id === buy.id);
   const prior = reduce(state, { type: "assign-agent", id: 1, job: "Tasks" });
   delete prior.flags["calendar-assigned"];
@@ -233,6 +232,52 @@ test("the forecast unlocks on first calendar assignment, stays available and cos
   assert.equal(purchased.levels[buy.id], 1);
   assert.equal(offered(purchased), false);
   assert.equal(delegatedWeekTrust(purchased), delegatedWeekTrust(hired));
+  assert.equal(pace(purchased).spend, pace(hired).spend / 2);
+  assert.equal(balance(advance(purchased, 6)), 1350);
+  assert.equal(balance(advance(hired, 6)), 0);
+});
+
+test("recurring plans use half the tokens across refill upgrades and keep the full weekly payout", () => {
+  const upgrades = ["token-flow", "token-surge", "agent-momentum"];
+  for (const [i, share] of [30, 25, 20, 15].entries()) {
+    const levels = ["spare-charge", "token-well", "token-reservoir", ...upgrades.slice(0, i)];
+    const cost = share * 114 / 2;
+    const before = calendar(cost * 2, share, levels);
+    const target = Math.ceil(share / 10) * 5;
+    const after = calendar(target * 114, target, [...levels, recurring.id]);
+    assert.equal(pace(after).count, 3);
+    assert.equal(pace(after).spend, pace(before).spend / 2);
+    assert.ok(delegatedWeekTrust(calendar(cost - 1, target, [...levels, recurring.id])) < 1482);
+    for (const dt of [5, 1 / 60]) {
+      const finished = advance(after, 6, dt);
+      assert.ok(Math.abs(finished.management.calendarSpent - cost) < 1e-6);
+      assert.ok(Math.abs(balance(finished) - (balance(after) - cost)) < 1e-6);
+      const twice = advance(after, 2 * WEEK_SECONDS, dt);
+      assert.equal(twice.resources.trust - after.resources.trust, 2 * delegatedWeekTrust(before));
+      assert.equal(pace(twice).count, 3);
+    }
+  }
+});
+
+test("buying midweek halves only the remaining cost and does not replay steps or change finished plans", () => {
+  const start = calendar(2700, 30);
+  start.resources.trust = 5000;
+  const mid = tick(start, 2);
+  const purchased = reduce(mid, recurring);
+  assert.equal(pace(purchased).label, "Planning");
+  assert.equal(pace(purchased).spend, 225);
+  assert.equal(balance(purchased), balance(mid));
+  const finished = tick(purchased, 4);
+  assert.equal(finished.management.calendarSpent, 1800);
+  assert.equal(balance(finished), 900);
+  assert.equal(pace(finished).refill, 112.5);
+  assert.equal(delegatedWeekTrust(finished), 1170);
+  const next = advance(finished, 24);
+  assert.equal(next.resources.trust, 1170);
+  assert.equal(next.management.calendarGoal.tokens, 1350);
+  const late = advance(calendar(900, 10), 10);
+  late.resources.trust = 5000;
+  assert.equal(delegatedWeekTrust(reduce(late, recurring)), delegatedWeekTrust(late));
 });
 
 test("refill upgrades free slider steps without giving excess allocations extra trust", () => {
@@ -242,38 +287,35 @@ test("refill upgrades free slider steps without giving excess allocations extra 
     for (const share of [target - 5, target, target + 5]) {
       const state = calendar(114 * share, share, levels);
       const peak = totalSupply(state).cap * 0.13;
-      const preview = forecast(state);
-      assert.equal(preview.shortfall, share > target ? 570 : 0);
+      const payout = delegatedWeekTrust(state);
       if (share < target) {
-        assert.ok(preview.trust < peak);
+        assert.ok(payout < peak);
         assert.equal(pace(state).count, 2);
       } else {
-        assert.equal(preview.trust, peak);
+        assert.equal(payout, peak);
         assert.equal(pace(state).count, 3);
       }
       assert.equal(balance(advance(state, pace(state).workLeft)), 0);
-      const mid = advance(state, 13);
-      assert.deepEqual(forecast(mid), preview);
+      assert.equal(delegatedWeekTrust(advance(state, 13)), payout);
       for (const dt of [5, 1 / 60]) {
         const next = advance(state, WEEK_SECONDS, dt);
-        assert.ok(Math.abs(balance(next) - (share * 114 - preview.shortfall)) < 1e-5);
-        assert.equal(next.resources.trust - state.resources.trust, preview.trust);
-        assert.equal(delegatedWeekTrust(next), preview.trust);
+        assert.ok(Math.abs(balance(next) - Math.min(share, target) * 114) < 1e-5);
+        assert.equal(next.resources.trust - state.resources.trust, payout);
+        assert.equal(delegatedWeekTrust(next), payout);
         assert.equal(pace(next).throttled, false);
       }
     }
   }
 });
 
-test("the forecast accounts for tokens transferred late in refill and the actual remaining time", () => {
+test("moving tokens late in refill leaves only the remaining time to fund next week", () => {
   const state = advance(calendar(4050, 45, ["agent-momentum"]), 26);
   const changed = reduce(state, { type: "agent-share", id: 1, share: 25 });
-  const preview = forecast(changed);
-  assert.ok(preview.shortfall > 0 && preview.trust < 1170);
+  assert.equal(balance(changed), 0);
   const next = advance(changed, 4, 0.1);
-  assert.equal(Math.ceil(2250 - balance(next)), preview.shortfall);
-  assert.equal(delegatedWeekTrust(next), preview.trust);
-  assert.equal(advance(next, WEEK_SECONDS).resources.trust - next.resources.trust, preview.trust);
+  assert.ok(Math.abs(balance(next) - 1125 * (3 ** (4 / 24) - 1)) < 1e-6);
+  assert.equal(delegatedWeekTrust(next), 39);
+  assert.equal(advance(next, WEEK_SECONDS).resources.trust - next.resources.trust, 39);
 });
 
 test("a legacy in-progress week keeps its activity when a share changes", () => {

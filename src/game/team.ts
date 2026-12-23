@@ -40,11 +40,16 @@ export function teamCost(s: GameState) {
 const CALENDAR_WORK = ["Researching", "Planning", "Setting schedule"];
 const STEP_SECONDS = 2;
 export const CALENDAR_REFILL_SECONDS = WEEK_SECONDS - CALENDAR_WORK.length * STEP_SECONDS;
+const RECURRING_COST = 0.5;
 
-export function calendarGoal(s: GameState) {
+export function calendarRefillTarget(s: GameState) {
   // Each late refill upgrade frees one slider step for the rest of the team.
   const upgrades = ["token-flow", "token-surge", "agent-momentum"].filter(id => s.levels[id]).length;
-  const tokens = agentCap(totalSupply(s).cap, 30 - SHARE_STEP * upgrades);
+  return agentCap(totalSupply(s).cap, 30 - SHARE_STEP * upgrades);
+}
+
+export function calendarGoal(s: GameState) {
+  const tokens = calendarRefillTarget(s) * (s.levels["calendar-recurring"] ? RECURRING_COST : 1);
   return { tokens, trust: peakCalendarTrust(s) };
 }
 
@@ -60,6 +65,19 @@ export function startCalendarWeek(s: GameState, agent: Specialist) {
   m.calendarSteps = calendarSteps(agent.tokens, m.calendarGoal.tokens);
   m.calendarSpent = 0;
   delete m.calendarTrust;
+}
+
+export function discountCalendarWeek(s: GameState) {
+  const m = s.management;
+  if (!m.delegated || !m.calendarGoal || !calendarPhase(s).workLeft) return;
+  // Keep completed work and the current phase. Only the unpaid part gets cheaper.
+  const spent = m.calendarSpent ?? 0;
+  const remaining = Math.max(0, m.calendarGoal.tokens - spent);
+  m.calendarGoal = { ...m.calendarGoal, tokens: spent + remaining * RECURRING_COST };
+  if (m.nextWeek - s.elapsed >= WEEK_SECONDS) {
+    const agent = m.agents.find(a => a.job === "Calendar");
+    if (agent) m.calendarSteps = calendarSteps(agent.tokens, m.calendarGoal.tokens);
+  }
 }
 
 export function calendarPhase(state: GameState, now = state.elapsed) {
@@ -109,9 +127,11 @@ function weekTrust(goal: NonNullable<Management["calendarGoal"]>, tokens: number
   return Math.round(Math.min(goal.trust, plan + credit) + 1e-8);
 }
 
-export function nextCalendarTrust(s: GameState, tokens: number) {
-  const goal = calendarGoal(s);
-  return weekTrust(goal, tokens, calendarSteps(tokens, goal.tokens));
+// Spread only the unpaid portion of a recurring plan over its remaining steps.
+export function calendarWorkTokens(s: GameState, agent: Specialist) {
+  if (!s.levels["calendar-recurring"]) return agent.tokens;
+  const goal = s.management.calendarGoal ?? calendarGoal(s);
+  return Math.min(agent.tokens, Math.max(0, goal.tokens - (s.management.calendarSpent ?? 0)));
 }
 
 export function delegatedWeekTrust(s: GameState) {
@@ -119,7 +139,7 @@ export function delegatedWeekTrust(s: GameState) {
   const calendar = m.agents.find(agent => agent.job === "Calendar" && agent.share > 0);
   const { count, workLeft } = calendarPhase(s);
   // Preview only affordable work. At payout the week is over and only paid tokens count.
-  const pending = calendar && workLeft ? calendar.tokens : 0;
+  const pending = calendar && workLeft ? calendarWorkTokens(s, calendar) : 0;
   const goal = m.calendarGoal ?? calendarGoal(s);
   return weekTrust(goal, (m.calendarSpent ?? 0) + pending, count, m.calendarTrust);
 }

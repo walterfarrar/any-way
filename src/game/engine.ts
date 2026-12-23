@@ -25,7 +25,8 @@ import {
 import { subscriptionOffer } from "./upgradeTabs.ts";
 import {
   allocated, agentCap, agentTrustMultiplier, calendarGoal, calendarPhase, CALENDAR_REFILL_SECONDS,
-  delegatedWeekTrust, idealAgentShare, nextCalendarTrust, spinOffTasks, startCalendarWeek, updateTeam, teamCost, teamTime, TRADE_SHARE, type Specialist,
+  calendarRefillTarget, calendarWorkTokens, delegatedWeekTrust, discountCalendarWeek, idealAgentShare,
+  spinOffTasks, startCalendarWeek, updateTeam, teamCost, teamTime, TRADE_SHARE, type Specialist,
 } from "./team.ts";
 import { calendarPenalty, calendarReward, createManagement, manageLife, WEEK_SECONDS, tasksAutomated } from "./management.ts";
 import { totalSupply } from "./supply.ts";
@@ -1406,11 +1407,11 @@ function agentSupply(state: GameState, agent: Specialist, supply = totalSupply(s
   return { cap, rate };
 }
 
-// A dedicated refill window recovers one full plan. Increasing storage alone
-// must not increase throughput. Use the same curve for live ticks and forecasts.
-function calendarRefill(state: GameState, agent: Specialist, tokens: number, seconds: number) {
+// Recurring Events cuts spending without slowing the existing refill.
+function calendarRefill(state: GameState, agent: Specialist, seconds: number) {
+  const tokens = agent.tokens;
   const cap = agentCap(totalSupply(state).cap, agent.share);
-  const goal = calendarGoal(state).tokens;
+  const goal = calendarRefillTarget(state);
   const limit = Math.min(goal, cap);
   if (tokens >= limit) return { cap, tokens, rate: 0 };
   const momentum = !!state.levels["agent-momentum"];
@@ -1424,17 +1425,11 @@ function calendarRefill(state: GameState, agent: Specialist, tokens: number, sec
   return { cap, tokens: tokens + gain >= limit - 1e-6 ? limit : tokens + gain, rate };
 }
 
-export function calendarForecast(state: GameState, agent: Specialist) {
-  const { seconds, workLeft } = calendarPhase(state);
-  const { cap, tokens } = calendarRefill(state, agent, workLeft ? 0 : agent.tokens, seconds - workLeft);
-  return { trust: nextCalendarTrust(state, tokens), shortfall: Math.max(0, Math.ceil(cap - tokens - 1e-6)) };
-}
-
 export function calendarPace(state: GameState, agent: Specialist) {
   const phase = calendarPhase(state);
-  const { cap, rate } = calendarRefill(state, agent, agent.tokens, 0);
+  const { cap, rate } = calendarRefill(state, agent, 0);
   const { workLeft } = phase;
-  const spend = workLeft > 0 ? agent.tokens / workLeft : 0;
+  const spend = workLeft > 0 ? calendarWorkTokens(state, agent) / workLeft : 0;
   const refill = !workLeft && agent.tokens < cap ? rate : 0;
   const throttled = workLeft > 0 && agent.tokens <= 0;
   return { ...phase, cap, spend, refill, throttled };
@@ -1444,13 +1439,13 @@ function advanceCalendarPool(state: GameState, agent: Specialist, workLeft: numb
   const working = Math.min(dt, workLeft);
   if (working > 0) {
     const m = state.management;
-    const paid = agent.tokens * (working / workLeft);
+    const paid = calendarWorkTokens(state, agent) * (working / workLeft);
     agent.tokens -= paid;
     m.calendarSpent = (m.calendarSpent ?? 0) + paid;
   }
   const refillTime = dt - working;
   if (refillTime <= 0) return;
-  agent.tokens = calendarRefill(state, agent, agent.tokens, refillTime).tokens;
+  agent.tokens = calendarRefill(state, agent, refillTime).tokens;
 }
 
 function progressCalendar(state: GameState, dt: number) {
@@ -1916,6 +1911,7 @@ function buy(prev: GameState, id: string): GameState {
   state.tokens = Math.max(0, state.tokens - cost.tokens);
   if (cost.cash && state.finance) state.finance.cash -= cost.cash;
   grantUpgrade(def, state.levels);
+  if (id === "calendar-recurring") discountCalendarWeek(state);
 
   if (id.startsWith("gate-") || id === "auto") refill(state);
   if (id === "hiring-screen") {
