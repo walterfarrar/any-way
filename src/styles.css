@@ -754,7 +754,6 @@ h1, h2, h3, h4, p { margin: 0; }
   white-space: nowrap;
 }
 .task-meter[data-state="waiting"] { --meter-fill: #93c6ac; }
-.task-meter[data-state="urgent"] { --meter-fill: #ef977a; color: #6c230d; }
 .task-meter[data-state="idle"] { --meter-fill: #c9beaf; }
 .task-meter[data-state="tokens"] { --meter-fill: #a9c6d5; height: 1.125rem; }
 .is-throttled .task-meter { --meter-fill: #e8bd78; }
@@ -772,6 +771,13 @@ h1, h2, h3, h4, p { margin: 0; }
   border-radius: 0;
   background: var(--meter-fill);
   opacity: 1;
+}
+/* The remaining time drives both the width and the color, with orange at halfway. */
+.task-meter[data-state="waiting"] .mini span {
+  --green-weight: max(0%, var(--progress) * 2 - 100%);
+  --red-weight: max(0%, 100% - var(--progress) * 2);
+  --warm: color-mix(in srgb, #ffac51, var(--meter-fill) var(--green-weight));
+  background-color: color-mix(in srgb, var(--warm), #f26565 var(--red-weight));
 }
 /* Show the current step along the lower edge without splitting the text across fills. */
 .task-meter:has(.mini.step) { padding-bottom: var(--step-height); }

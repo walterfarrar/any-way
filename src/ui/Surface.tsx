@@ -238,7 +238,7 @@ function TaskMeter({ state, item, throttled }: { state: GameState; item?: WorkIt
   const label = patience ? "Time left to start" : idle ? "Time until next request"
     : throttled ? "Task progress, throttled based on token usage" : "Task progress";
   return (
-    <div className="task-meter" data-state={urgent ? "urgent" : patience ? "waiting" : item ? "working" : "idle"}>
+    <div className="task-meter" data-state={patience ? "waiting" : item ? "working" : "idle"}>
       <ProgressMeter item={item?.working ? item : undefined} label={label} read={patience ? patienceFill : idle ? idleFill : undefined} />
       <span role="status">{status}</span>
       {item && canSeeSteps(state) && <span>{stepLabel(item.steps || 1)}</span>}

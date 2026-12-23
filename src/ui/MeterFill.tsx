@@ -9,6 +9,7 @@ export function MeterFill({ read }: { read: FrameValue }) {
 export function ProgressMeter({ item, label, read }: { item?: WorkItem; label: string; read?: FrameValue }) {
   const fraction = useFrameValue(read ?? (state => item ? workProgress(state, item) : 0));
   const progress = Math.max(0, Math.min(100, fraction * 100));
+  const fillStyle = { transform: `translateX(${progress - 100}%)`, "--progress": `${progress}%` };
   const steps = item?.steps || 1;
   const stepWidth = progress >= 100 ? 100 : (Math.max(0, progress) * steps) % 100;
   return (
@@ -19,7 +20,7 @@ export function ProgressMeter({ item, label, read }: { item?: WorkItem; label: s
         </div>
       ) : null}
       <div className="mini" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}>
-        <span style={{ transform: `translateX(${progress - 100}%)` }} />
+        <span style={fillStyle} />
       </div>
     </div>
   );
