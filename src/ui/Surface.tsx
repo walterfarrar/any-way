@@ -2,7 +2,8 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { delegatedWeekFill, idleFill, patienceFill, useFrameValue, workProgress } from "./frames.ts";
 import { MeterFill, PoolMeter, ProgressMeter } from "./MeterFill.tsx";
 import { CalendarAgent } from "./CalendarAgent.tsx";
-import { AgentOutcome, TaskOutcome } from "./Outcome.tsx";
+import { AgentMeters } from "./AgentMeters.tsx";
+import { TaskOutcome } from "./Outcome.tsx";
 import { BALLOTS, BLURBS, METRICS, PHASE_META, POLICIES, THRESHOLDS } from "../game/content.ts";
 import { ingenuityCap } from "../game/upgrades.ts";
 import { PlanDock, UpgradePanel } from "./UpgradePanel.tsx";
@@ -261,11 +262,11 @@ function AveryTask({ state, dispatch }: Props) {
   return (
     <div className="task-window" data-previews={previews} data-plan={state.plan}>
       <TaskOutcome state={state} floating />
-      <article className={`card is-handle${item ? "" : " is-idle"}${throttled ? " is-throttled" : ""}`} data-stakes={item?.stakes}>
+      <article className={`card is-handle${item ? "" : " is-idle"}`} data-stakes={item?.stakes}>
         <div className="task-copy">
           <h3>{item?.title ?? (allTasksAutomated(state) ? "All unlocked tasks are automated" : "User is idle")}</h3>
         </div>
-        <div className="handle-foot">
+        <div className={throttled ? "handle-foot is-throttled" : "handle-foot"}>
           <TaskMeter state={state} item={item} throttled={throttled} />
           <div className="task-meter" data-state="tokens">
             <PoolMeter read={frame => frame.tokens} cap={cap} label="Tokens" />
@@ -310,14 +311,8 @@ function AgentProgress({ state, item }: { state: GameState; item?: WorkItem }) {
   const capacity = totalSupply(state).cap;
   const helperCap = helper ? agentCap(capacity, helper.share) : 0;
   return <div className="agent-progress" aria-label="Agent progress" role="group">
-    <div className={`agent-bar${item && isTokenThrottled(state, item) ? " is-throttled" : ""}${saving ? " is-saving" : ""}`}>
-      {helper && <AgentOutcome state={state} agent={helper} />}
-      <p className="agent-steps">Helper · {status}</p>
-      <div className="agent-meters">
-        <ProgressMeter item={saving ? undefined : item} label="Helper task progress" />
-        {helper && helperCap > 0 && <PoolMeter read={frame => frame.management.helper?.tokens ?? 0} cap={helperCap} label="Helper tokens" />}
-      </div>
-    </div>
+    <AgentMeters state={state} agent={helper} cap={helperCap} status={status}
+      item={saving ? undefined : item} throttled={item && isTokenThrottled(state, item)} />
     {m.agents.map(agent => {
       if (agent.job === "Calendar" && agent.share && m.delegated) {
         return <CalendarAgent key={agent.id} state={state} agent={agent} />;
@@ -325,7 +320,6 @@ function AgentProgress({ state, item }: { state: GameState; item?: WorkItem }) {
       const tasks = agent.job === "Tasks";
       const trading = agent.job === "Trading";
       const work = tasks ? agent.work ?? undefined : undefined;
-      const name = `Agent ${agent.id} · ${agent.job}`;
       const remaining = Math.max(0, m.nextWeek - state.elapsed);
       const resting = Math.ceil(agent.next - state.elapsed);
       const paused = !agent.share || (tasks && !state.agentOn);
@@ -333,15 +327,8 @@ function AgentProgress({ state, item }: { state: GameState; item?: WorkItem }) {
         : work ? stepLabel(work.steps) : timed && resting > 0 ? `Break · ${resting}s` : "Idle";
       const read = trading ? ((frame: GameState) => (frame.finance?.seconds ?? 0) / DAY_SECONDS)
         : tasks ? undefined : paused ? () => 0 : delegatedWeekFill;
-      const cap = agentCap(capacity, agent.share);
-      return <div className="agent-bar" key={agent.id} title={work?.title}>
-        <AgentOutcome state={state} agent={agent} />
-        <p className="agent-steps">{name} · {detail}</p>
-        <div className="agent-meters">
-          <ProgressMeter item={work} read={read} label={name + " progress"} />
-          {cap > 0 && <PoolMeter read={frame => frame.management.agents.find(a => a.id === agent.id)?.tokens ?? 0} cap={cap} label={name + " tokens"} />}
-        </div>
-      </div>;
+      return <AgentMeters key={agent.id} state={state} agent={agent} cap={agentCap(capacity, agent.share)}
+        status={detail} item={work} read={read} />;
     })}
   </div>;
 }

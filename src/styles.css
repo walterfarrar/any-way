@@ -473,28 +473,16 @@ h1, h2, h3, h4, p { margin: 0; }
 .card.is-handle { padding: 10px 12px; }
 .agent-progress {
   display: grid;
-  gap: 5px;
+  container-type: inline-size;
+  gap: 4px;
   max-height: min(10rem, 22dvh);
   overflow-y: auto;
   min-width: 0;
 }
-.is-handle > .agent-progress { max-height: min(16rem, 34dvh); }
 .agent-bar {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, min(13rem, 65%)) minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  min-height: 10px;
-}
-.card .agent-steps {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.78rem;
-  letter-spacing: 0.04em;
-  white-space: nowrap;
 }
 .agent-bar .mini span { background: var(--agent); }
 .agent-meters {
@@ -502,15 +490,10 @@ h1, h2, h3, h4, p { margin: 0; }
   gap: 2px;
   min-width: 0;
 }
-/* Keep space above each meter so a reward never moves the row below it. */
-.agent-progress .agent-meters { padding-top: 1.25rem; }
-.agent-bar .mini.pool { height: 3px; }
 .agent-bar .mini.pool span {
   background: var(--agent);
   opacity: 0.45;
 }
-.agent-bar.is-saving .mini.pool { height: 6px; }
-.agent-bar.is-saving .mini.pool span { opacity: 0.8; }
 .agent-bar.is-calendar {
   font-size: .78rem;
   font-variant-numeric: tabular-nums;
@@ -579,11 +562,6 @@ h1, h2, h3, h4, p { margin: 0; }
   white-space: nowrap;
   font-size: .75rem;
   padding: 2px 5px;
-}
-.agent-progress .agent-reward {
-  grid-column: 2;
-  top: 0;
-  bottom: auto;
 }
 @keyframes reward-float {
   from { opacity: 0; transform: translate(-50%, 2px) scale(0.94); }
@@ -658,7 +636,7 @@ h1, h2, h3, h4, p { margin: 0; }
   }
 }
 .mini.pool span { background: var(--ink); opacity: 0.45; }
-.card.is-throttled .task-meter .meter-pair .mini:not(.step) span,
+.is-throttled > .task-meter .meter-pair .mini:not(.step) span,
 .agent-bar.is-throttled .meter-pair .mini span {
   background-color: var(--meter-fill, var(--drift));
   background-image: repeating-linear-gradient(
@@ -674,7 +652,7 @@ h1, h2, h3, h4, p { margin: 0; }
   to { background-position: 24px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .card.is-throttled .task-meter .meter-pair .mini span,
+  .is-throttled > .task-meter .meter-pair .mini span,
   .agent-bar.is-throttled .meter-pair .mini span { animation: none; }
 }
 .card.is-handle h3 {
@@ -733,7 +711,7 @@ h1, h2, h3, h4, p { margin: 0; }
   border-radius: 0;
   background: transparent;
 }
-/* Only Avery's two full-width meters carry text. Keep the labels still over the moving fill. */
+/* Keep task and agent labels still over the moving fill. */
 .task-meter {
   --meter-fill: #82c4be;
   --step-height: 5px;
@@ -756,8 +734,8 @@ h1, h2, h3, h4, p { margin: 0; }
 .task-meter[data-state="waiting"] { --meter-fill: #93c6ac; }
 .task-meter[data-state="idle"] { --meter-fill: #c9beaf; }
 .task-meter[data-state="tokens"] { --meter-fill: #a9c6d5; height: 1.125rem; }
-.is-throttled .task-meter { --meter-fill: #e8bd78; }
-.is-throttled .task-meter[data-state="tokens"] {
+.is-throttled > .task-meter { --meter-fill: #e8bd78; }
+.is-throttled > .task-meter[data-state="tokens"] {
   background: #f6e3c6;
   box-shadow: inset 0 0 0 1px var(--drift);
 }
@@ -790,6 +768,45 @@ h1, h2, h3, h4, p { margin: 0; }
 .task-meter .mini.step span { background: #19635e; }
 .task-meter > span { position: relative; }
 .task-meter > span:first-of-type { margin-right: auto; }
+.agent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max(7.5rem, 36%);
+  align-items: center;
+  gap: 2px 5px;
+}
+.agent-row > :only-child { grid-column: 1 / -1; }
+.agent-row .task-meter {
+  font-size: .75rem;
+  padding-inline: 7px;
+  gap: 4px;
+}
+.agent-row .outcome.agent-reward {
+  position: relative;
+  inset: auto;
+  transform: none;
+  animation: outcome-fade .18s ease-out reverse;
+  padding-inline: 4px;
+  max-width: none;
+  line-height: 1;
+  box-shadow: none;
+}
+.agent-balance:has(+ .agent-reward) > span { display: none; }
+/* Keep the fill visible when a payout briefly takes the balance's place. */
+@container (width < 33rem) {
+  .agent-row.has-rate { grid-template-columns: minmax(0, 1fr); }
+  .agent-row:not(.has-rate) .agent-balance:has(+ .agent-reward) { display: none; }
+  .agent-row:not(.has-rate) .agent-reward { margin-inline: auto; }
+}
+@container (width >= 33rem) {
+  .agent-row.has-rate .agent-balance > span { display: none; }
+  .agent-row.has-rate .agent-balance:has(+ .agent-reward) { display: none; }
+  .agent-row.has-rate .agent-reward { margin-right: auto; }
+}
+@container (width < 18.75rem) {
+  .agent-row:not(.has-rate) { grid-template-columns: minmax(0, 1fr) 5.875rem; }
+  .agent-row .task-meter { padding-inline: 5px; }
+  .agent-balance > span { display: none; }
+}
 .token-amount { display: inline-block; }
 .token-amount.is-generating {
   color: var(--thought);
