@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  FUND_NAMES, MONTH, ODDS, RISKS, SAVINGS_RATE, SIZES, balance, held, interestDue, marketStats, positionStats, quote, value,
+  FUND_NAMES, MONTH, RISKS, SAVINGS_RATE, SIZES, balance, held, interestDue, marketOdds, marketStats, positionStats, quote, value,
   type Fund, type FundId, type MarketId, type Risk,
 } from "../game/finance.ts";
 import { money } from "../game/format.ts";
@@ -81,7 +81,7 @@ export function Bank({ state, dispatch }: Props) {
   const market = fund === "savings" ? null : bank[fund];
   const trader = !!market && state.management.agents.some(a => a.job === "Trading" && a.share > 0)
     && (fund === "stocks" || !!state.levels["trader-crypto"]);
-  const odds = market && state.levels["market-odds"] ? ODDS[fund as MarketId][market.risk] : null;
+  const odds = fund !== "savings" && state.levels["market-odds"] ? marketOdds(fund, bank[fund].risk, state.levels) : null;
   const deposit = quote(bank, { type: "deposit", fund, percent }, crypto);
   const withdraw = quote(bank, { type: "withdraw", fund, percent }, crypto);
   return <>

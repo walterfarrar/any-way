@@ -1,3 +1,5 @@
+import type { GameState } from "./types.ts";
+
 // Cash and savings are integer cents. Funds hold fractional units of a moving price.
 export const STARTING_CASH = 100_000;
 export const PAYDAY = 5_000;
@@ -26,6 +28,18 @@ export const ODDS: Record<MarketId, Record<Risk, { up: number; gain: number; los
     risky: { up: 0.48, gain: 0.06, loss: 0.045 },
   },
 };
+
+/** Hardware improves the stock picks at every risk level, even without a trader. */
+export function marketOdds(market: MarketId, risk: Risk, levels?: GameState["levels"]) {
+  const base = ODDS[market][risk];
+  if (market !== "stocks" || !levels) return base;
+  return {
+    up: base.up + 0.02 * (levels.ram ?? 0),
+    gain: base.gain * (1 + 0.05 * (levels["cpu-cores"] ?? 0)),
+    loss: base.loss * (1 - 0.05 * (levels.gpu ?? 0)),
+  };
+}
+
 // Markets run in streaks. A bull or bear mood shifts the daily odds until it turns.
 const MOOD_SWING = 0.1;
 const MOOD_TURN = 0.1;
@@ -172,9 +186,9 @@ export function manage(account: Finance, action: FinanceAction, crypto: boolean)
   return true;
 }
 
-function move(fund: Fund, market: MarketId): number {
+function move(fund: Fund, market: MarketId, levels?: GameState["levels"]): number {
   if (Math.random() < MOOD_TURN) fund.mood = fund.mood === 1 ? -1 : 1;
-  const odds = ODDS[market][fund.risk];
+  const odds = marketOdds(market, fund.risk, levels);
   const rising = Math.random() < odds.up + fund.mood * MOOD_SWING;
   const change = (rising ? odds.gain : -odds.loss) * (0.5 + Math.random());
   fund.price = Math.max(1, fund.price * (1 + change));
@@ -186,9 +200,9 @@ function percent(change: number): string {
   return `${change > 0 ? "+" : "−"}${Math.abs(change * 100).toFixed(1)}%`;
 }
 
-function tradeDay(account: Finance, desk?: Desk) {
+function tradeDay(account: Finance, desk?: Desk, levels?: GameState["levels"]) {
   const before = { stocks: value(account.stocks), crypto: value(account.crypto) };
-  const change = { stocks: move(account.stocks, "stocks"), crypto: move(account.crypto, "crypto") };
+  const change = { stocks: move(account.stocks, "stocks", levels), crypto: move(account.crypto, "crypto", levels) };
   if (!desk) return;
   for (const market of desk.markets) {
     const stake = before[market];
@@ -212,7 +226,7 @@ function tradeDay(account: Finance, desk?: Desk) {
 }
 
 /** Advance only on a simulated trading day. Keep previous game snapshots immutable. */
-export function advanceFinance(prev: Finance, dt: number, desk?: Desk): Finance {
+export function advanceFinance(prev: Finance, dt: number, desk?: Desk, levels?: GameState["levels"]): Finance {
   const seconds = prev.seconds + dt;
   if (seconds + 1e-8 < DAY_SECONDS) return { ...prev, seconds };
   const account = structuredClone(prev);
@@ -220,7 +234,7 @@ export function advanceFinance(prev: Finance, dt: number, desk?: Desk): Finance 
   while (account.seconds + 1e-8 >= DAY_SECONDS) {
     account.seconds = Math.max(0, account.seconds - DAY_SECONDS);
     account.day++;
-    tradeDay(account, desk);
+    tradeDay(account, desk, levels);
     // Earn on each day's balance, then settle whole cents on payday.
     account.accrued += account.savings * SAVINGS_RATE / MONTH;
     if (account.day % MONTH === 0) {

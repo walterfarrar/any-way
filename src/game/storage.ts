@@ -2,7 +2,7 @@ import { MAX_AUTO_STEPS, MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./co
 import { restoreFinance } from "./finance.ts";
 import { AREAS } from "./management.ts";
 import { allocated, agentCap, MAX_SHARED, newAgent, SHARE_STEP, type Job, type Specialist } from "./team.ts";
-import { applyOffline, createGame, grantLegacyBucketGates, planSupply, runTokenCost, taskTokenCost, tokenPoolBonus } from "./engine.ts";
+import { applyOffline, createGame, grantLegacyBucketGates, planSupply, runTokenCost, taskTokenCost, tokenPoolBonus, tokenSupply, totalSupply } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
 function asTaskJob(job: string | undefined): Job {
@@ -188,6 +188,14 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     outcomeAuto: raw.outcomeAuto === true,
     v: 1,
   };
+  // Old RAM purchases could leave the player and agents above their current caps.
+  if (levels.ram) {
+    state.tokens = Math.min(state.tokens, tokenSupply(state).cap);
+    const { cap } = totalSupply(state);
+    for (const agent of [management.helper, ...management.agents]) {
+      if (agent) agent.tokens = Math.min(agent.tokens, agentCap(cap, agent.share));
+    }
+  }
   if (management.delegated || management.agents.some(a => a.job === "Calendar")) state.flags["calendar-assigned"] = true;
   if (hadAllowance) {
     // Credit completed work so the helper pays only for the remaining progress.

@@ -1264,7 +1264,7 @@ function handleSeconds(state: GameState, item: WorkItem, effort = item.effort ??
 }
 
 function agentPace(state: GameState): number {
-  return teamTime(state) * AUTO_TIME * (state.levels["agent-pace"] ? 0.85 : 1) * 0.9 ** (state.levels.gpu ?? 0);
+  return teamTime(state) * AUTO_TIME * (state.levels["agent-pace"] ? 0.85 : 1);
 }
 
 // Estimate one job from the current pool. Another job can spend shared tokens
@@ -2239,7 +2239,7 @@ function advance(state: GameState, step: number, mode: PlayMode) {
     }
   }
   if (m.delegated) progressCalendar(state, step);
-  if (state.finance) state.finance = advanceFinance(state.finance, step, tradingDesk(state));
+  if (state.finance) state.finance = advanceFinance(state.finance, step, tradingDesk(state), state.levels);
   let refillFor = step;
   switch (state.phase) {
     case "principal":

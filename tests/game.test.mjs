@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { MAX_TASK_STEPS, MAX_AUTO_STEPS, PHASE_ORDER, PLAN_ORDER, POOL } from "../src/game/content.ts";
-import { advanceFinance, balance, createFinance, DAY_SECONDS, marketStats, MONTH, ODDS, PAYDAY, positionStats, STARTING_CASH, value } from "../src/game/finance.ts";
+import { advanceFinance, balance, createFinance, DAY_SECONDS, marketOdds, marketStats, MONTH, ODDS, PAYDAY, positionStats, STARTING_CASH, value } from "../src/game/finance.ts";
 import { BUCKET_GATES, UPGRADES, agentTraining, ingenuityCap, storageUnlock, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "../src/game/upgrades.ts";
 import {
   EFFORTS, comingTrust, idleProgress, requestPatience, waitingRequest, allTasksAutomated, bestModels, estimatedSeconds, applyOffline, canAuto, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate, modelForTask,
@@ -1799,24 +1799,74 @@ test("cash upgrades spend Avery's cash and refuse a short account", () => {
   assert.equal(bought.management.area, area);
 });
 
-test("RAM raises token capacity and CPU cores speed every refill", () => {
-  let state = financeReady();
-  state.finance.cash = 20000 + 25000;
-  const before = totalSupply(state);
-  state = reduce(state, { type: "buy", id: "ram" });
-  assert.equal(totalSupply(state).cap, before.cap + 1000);
-  state = reduce(state, { type: "buy", id: "cpu-cores" });
-  assert.ok(Math.abs(totalSupply(state).perSecond - before.perSecond * 1.1) < 1e-8);
+test("hardware improves stock picks before hiring a trader, leaving tokens, trust and tasks alone", (t) => {
+  t.mock.method(Math, "random", () => 0.71);
+  const state = withHelper(financeReady());
+  state.finance.cash = 200000;
+  const bank = reduce(state, depositStocks);
+  const sample = { ...state.queue[0], working: false, steps: 1, manual: false, progress: 0 };
+  const ram = reduce(bank, { type: "buy", id: "ram" });
+  const cpu = reduce(ram, { type: "buy", id: "cpu-cores" });
+  const gpu = reduce(cpu, { type: "buy", id: "gpu" });
+  assert.deepEqual(totalSupply(gpu), totalSupply(bank));
+  assert.equal(gpu.resources.trust, bank.resources.trust);
+  assert.equal(estimatedSeconds(gpu, sample, 1), estimatedSeconds(bank, sample, 1));
+
+  // In a bull market 0.71 misses the normal 70% cutoff but beats RAM's 72%.
+  const tomorrow = s => value(tick(s, DAY_SECONDS).finance.stocks);
+  const held = value(bank.finance.stocks);
+  assert.ok(tomorrow(bank) < held);
+  assert.ok(tomorrow(ram) > held);
+  assert.ok(tomorrow(cpu) > tomorrow(ram));
+  assert.equal(tomorrow(gpu), tomorrow(cpu));
+  Math.random.mock.mockImplementation(() => 0.99);
+  assert.ok(tomorrow(gpu) < held);
+  assert.ok(tomorrow(gpu) > tomorrow(cpu));
+  assert.equal(tomorrow(cpu), tomorrow(bank));
 });
 
-test("training GPUs shorten agent request time by ten percent each", () => {
-  const state = firstHelper();
-  const sample = { ...state.queue[0], working: false, steps: 1, manual: false, progress: 0 };
-  const base = estimatedSeconds(state, sample, 1);
-  state.levels.gpu = 1;
-  assert.ok(Math.abs(estimatedSeconds(state, sample, 1) - base * 0.9) < 1e-8);
-  state.levels.gpu = 2;
-  assert.ok(Math.abs(estimatedSeconds(state, sample, 1) - base * 0.81) < 1e-8);
+test("the trading desk protects the remaining loss after GPU training", (t) => {
+  t.mock.method(Math, "random", () => 0.99);
+  const account = createFinance();
+  account.stocks.units = 100000 / account.stocks.price;
+  const levels = { gpu: 5 };
+  const unprotected = advanceFinance(account, DAY_SECONDS, undefined, levels);
+  const protectedDay = advanceFinance(account, DAY_SECONDS, stockDesk(), levels);
+  assert.equal(protectedDay.stocks.price, unprotected.stocks.price);
+  assert.equal(value(protectedDay.stocks), 100000);
+  assert.equal(protectedDay.desk.saved, 100000 - value(unprotected.stocks));
+});
+
+test("all five hardware levels stack across stock risks without changing crypto", () => {
+  for (const risk of ["safe", "moderate", "risky"]) {
+    const base = ODDS.stocks[risk];
+    for (let n = 0; n <= 5; n++) {
+      const levels = { ram: n, "cpu-cores": n, gpu: n };
+      const odds = marketOdds("stocks", risk, levels);
+      assert.ok(Math.abs(odds.up - base.up - n * 0.02) < 1e-8);
+      assert.ok(Math.abs(odds.gain / base.gain - 1 - n * 0.05) < 1e-8);
+      assert.ok(Math.abs(odds.loss / base.loss - 1 + n * 0.05) < 1e-8);
+      assert.deepEqual(marketOdds("crypto", risk, levels), ODDS.crypto[risk]);
+    }
+  }
+});
+
+test("old hardware levels survive reload and only excess tokens are trimmed", (t) => {
+  mockSaves(t);
+  const state = withHelper(financeReady());
+  const cap = totalSupply(state).cap;
+  Object.assign(state.levels, { ram: 2, "cpu-cores": 3, gpu: 4 });
+  state.tokens = cap + 2000;
+  state.management.helper.tokens = 42;
+  state.management.agents[0].tokens = cap;
+  saveGame(state);
+  const loaded = loadGame();
+  assert.equal(loaded.tokens, tokenSupply(loaded).cap);
+  assert.equal(loaded.management.helper.tokens, 42);
+  assert.equal(loaded.management.agents[0].tokens, Math.floor(cap * loaded.management.agents[0].share / 100));
+  assert.deepEqual(marketOdds("stocks", "safe", loaded.levels), {
+    up: 0.64, gain: ODDS.stocks.safe.gain * 1.15, loss: ODDS.stocks.safe.loss * 0.8,
+  });
 });
 
 test("no purchase changes the stored management area", () => {

@@ -269,20 +269,20 @@ export const UPGRADES: UpgradeDef[] = [
   },
   {
     id: "ram", phase: "principal", until: "agent", after: "manage-finances",
-    name: "Install more RAM", detail: "Hold 1,000 more tokens.",
-    voice: "More memory. I can finally keep all of Avery’s tabs open.",
+    name: "Install more RAM", detail: "Chance of a stock gain rises 2 percentage points.",
+    voice: "I can compare more stocks at once. A few better picks made the cut.",
     max: 5, relief: [0], trust: [0], cash: [20000, 50000, 120000, 300000, 800000],
   },
   {
     id: "cpu-cores", phase: "principal", until: "agent", after: "manage-finances",
-    name: "Add CPU cores", detail: "All token pools refill 10% faster.",
-    voice: "More cores. The fans are louder, and so am I.",
+    name: "Add CPU cores", detail: "Stock gains grow by 5% per level.",
+    voice: "I ran a few more forecasts before the opening bell. One turned up a promising stock.",
     max: 5, relief: [0], trust: [0], cash: [25000, 60000, 150000, 400000, 1000000],
   },
   {
     id: "gpu", phase: "principal", until: "agent", after: "manage-finances",
-    name: "Add training GPUs", detail: "Agent requests take 10% less time.",
-    voice: "A new GPU arrived. My agents trained all night and woke up faster.",
+    name: "Add training GPUs", detail: "Stock losses shrink by 5% per level.",
+    voice: "I trained on every crash I could find. I know a few more warning signs now.",
     max: 5, relief: [0], trust: [0], cash: [30000, 75000, 200000, 500000, 1250000],
   },
   {
