@@ -1,4 +1,5 @@
 import { MAX_AUTO_STEPS, MAX_TASK_STEPS, PHASE_ORDER, PLAN_ORDER, PLANS } from "./content.ts";
+import { workPrice } from "./finance.ts";
 import type { GameState, PlanId, UpgradeDef, UpgradeStage } from "./types.ts";
 
 // Sell 2 and 3 separately, then pairs. Step 13 is included in the old final price.
@@ -239,9 +240,9 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     minSteps: MAX_AUTO_STEPS,
     name: "Manage Finances",
-    detail: "Open Avery’s bank to save and invest.",
-    voice: "Avery handed me the bank login. We’re starting a rainy day fund.",
-    max: 1, relief: [0], trust: [1500],
+    detail: "Open the bank. Cash replaces trust.",
+    voice: "Avery handed me the bank login. From now on, my work earns cash for our investments.",
+    max: 1, relief: [0], trust: [50_000],
   },
   {
     id: "cost-basis", phase: "principal", until: "agent", after: "manage-finances",
@@ -1081,8 +1082,8 @@ export function storageUnlock(state: GameState, plan: PlanId) {
   const def = storageUpgrades.find((item) => item.minPlan === plan);
   if (!def || upgradeLevel(def, state.levels) >= def.max) return;
   const extra = remainingStorage(def, state.levels);
-  const trust = upgradeCost(def, state.levels).trust;
-  return { name: def.name, extra, trust, requires: storagePrerequisite(def, state.levels) };
+  const { trust, cash } = upgradeCost(def, state.levels);
+  return { name: def.name, extra, trust, cash, requires: storagePrerequisite(def, state.levels) };
 }
 
 // Keep individual effects in saves so a partly owned bundle retains its benefits and credit.
@@ -1109,12 +1110,13 @@ export function upgradeCost(def: UpgradeDef, levels: GameState["levels"]) {
     }
   }
   const price = (prices?: number[]) => Math.max(0, (prices?.[Math.min(level, prices.length - 1)] ?? 0) - credit);
+  const { trust, cash } = workPrice(levels, price(def.trust));
   return {
     relief: price(def.relief),
-    trust: price(def.trust),
+    trust,
     ingenuity: price(def.ingenuity),
     tokens: price(def.tokens),
-    cash: price(def.cash),
+    cash: price(def.cash) + cash,
   };
 }
 
@@ -1165,10 +1167,18 @@ export function agentTraining(state: GameState) {
   for (const def of teamPerks) if (upgradeUnlocked(state, def)) offers.push({ def, needs: [] });
   return offers.sort((a, b) => Number(b.def === stepTraining) - Number(a.def === stepTraining)
     || Number(!!a.needs.length) - Number(!!b.needs.length)
-    || upgradeCost(a.def, state.levels).trust - upgradeCost(b.def, state.levels).trust);
+    || a.def.trust[0] - b.def.trust[0]);
+}
+
+// Idle check-ins and missed-deadline penalties end when Avery hands over the bank.
+const trustOnly = new Set(["check-in", "stay-note", "expectations", "apologize", "auto-acknowledge", "calendar-grace"]);
+
+export function retiredUpgrade(state: GameState, id: string) {
+  return !!state.finance && trustOnly.has(id);
 }
 
 export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
+  if (retiredUpgrade(state, def.id)) return false;
   const now = PHASE_ORDER.indexOf(state.phase);
   const from = PHASE_ORDER.indexOf(def.phase);
   const until = PHASE_ORDER.indexOf(def.until ?? def.phase);
@@ -1191,7 +1201,8 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   if (def.ingenuity && upgradeCost(def, state.levels).ingenuity > ingenuityCap(state)) return false;
   const ingenuityIndex = INGENUITY_UPGRADES.indexOf(def.id as (typeof INGENUITY_UPGRADES)[number]);
   if (ingenuityIndex > 0) {
-    const previous = UPGRADES.find((item) => item.id === INGENUITY_UPGRADES[ingenuityIndex - 1]);
+    const previousId = INGENUITY_UPGRADES.slice(0, ingenuityIndex).findLast(id => !retiredUpgrade(state, id));
+    const previous = UPGRADES.find((item) => item.id === previousId);
     if (!previous || upgradeLevel(previous, state.levels) < previous.max) return false;
   }
   return isNextBucketGate(state, def.id);
@@ -1307,5 +1318,8 @@ function offerDetail(def: UpgradeDef, state: GameState): string {
 
 export function upgradeOffer(def: UpgradeDef, state: GameState): UpgradeStage {
   const stage = def.stages?.[upgradeLevel(def, state.levels)];
-  return stage ?? { name: def.name, detail: offerDetail(def, state), voice: def.voice };
+  const offer = stage ?? { name: def.name, detail: offerDetail(def, state), voice: def.voice };
+  if (!state.finance) return offer;
+  const cashCopy = (text: string) => text.replace(/\btrust\b/g, "cash");
+  return { name: cashCopy(offer.name), detail: cashCopy(offer.detail), voice: cashCopy(offer.voice) };
 }

@@ -7,6 +7,7 @@ import { ingenuityCap, storageUnlock } from "../game/upgrades.ts";
 import { calendarForecast, canAuto, helperSavingsTarget, totalSupply } from "../game/engine.ts";
 import { tasksAutomated } from "../game/management.ts";
 import { DAY_SECONDS, value as fundValue } from "../game/finance.ts";
+import { formatWorkPrice, money } from "../game/format.ts";
 import {
   agentCap, agentPrice, allocated, JOBS, MAX_SHARED, roleAvailable, SHARE_STEP,
   type Job, type Specialist,
@@ -23,7 +24,7 @@ export function Team({ state, dispatch }: Props) {
   const setup = !!state.flags["setup-helper"];
   const used = allocated(m);
   const free = MAX_SHARED - used;
-  const cost = agentPrice(m);
+  const cost = agentPrice(state);
   const [adding, setAdding] = useState(false);
   const creating = setup || adding;
   const [selection, setSelection] = useState<Job>("Tasks");
@@ -32,7 +33,7 @@ export function Team({ state, dispatch }: Props) {
   const share = Math.min(requested, free);
   const storage = cost.ingenuity > ingenuityCap(state) && cost.ingenuity > state.resources.ingenuity
     ? storageUnlock(state, "ultra") : undefined;
-  const affordable = state.resources.trust >= cost.trust && state.resources.ingenuity >= cost.ingenuity;
+  const affordable = state.resources.trust >= cost.trust && (state.finance?.cash ?? 0) >= cost.cash && state.resources.ingenuity >= cost.ingenuity;
   const draft = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const capacity = totalSupply(state).cap;
@@ -84,7 +85,7 @@ export function Team({ state, dispatch }: Props) {
               else setRequested(value);
             }} />
         </label>}
-      {forecast && <p>Next week · +{forecast.trust} trust · {forecast.shortfall ? `${forecast.shortfall} tokens short` : "Full refill"}</p>}
+      {forecast && <p>Next week · +{state.finance ? money(forecast.trust) : forecast.trust + " trust"} · {forecast.shortfall ? `${forecast.shortfall} tokens short` : "Full refill"}</p>}
       {!agent ? <p>{hint} {setup && "Share sets capacity and refill."}</p>
         : !agent.share && role !== "Tasks" ? <p>Off duty · Raise this share to resume.</p>
         : role === "Calendar" ? <CalendarAgent state={state} agent={agent} />
@@ -144,7 +145,7 @@ export function Team({ state, dispatch }: Props) {
           dispatch({ type: setup ? "start-helper" : "create-agent", job, share });
           setAdding(false);
         }}>
-          {setup ? "Start helper · Included" : "Create agent · " + cost.trust + " trust + " + cost.ingenuity + " ingenuity"}
+          {setup ? "Start helper · Included" : `Create agent · ${formatWorkPrice(cost)} + ${cost.ingenuity} ingenuity`}
         </button>
       </div>
       {!setup && storage && <p>Get "{storage.requires ?? storage.name}" in Mind for more storage.</p>}

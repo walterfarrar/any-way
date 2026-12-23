@@ -29,8 +29,8 @@ import {
 import { calendarPenalty, calendarReward, createManagement, manageLife, WEEK_SECONDS, tasksAutomated } from "./management.ts";
 import { totalSupply } from "./supply.ts";
 export { planSupply, tokenPoolBonus, totalSupply } from "./supply.ts";
-import { advanceFinance, createFinance, manage, DAY_SECONDS, MARKETS, type Desk } from "./finance.ts";
-import { formatPrecise } from "./format.ts";
+import { advanceFinance, createFinance, manage, retireTrust, workReward, DAY_SECONDS, MARKETS, type Desk } from "./finance.ts";
+import { formatPrecise, formatWorkPrice } from "./format.ts";
 import {
   BUCKET_GATES,
   openBucketCount,
@@ -139,11 +139,18 @@ export function createGame(): GameState {
   };
 }
 
-/** Lifetime trust. Spending the balance does not reduce this. */
-function addTrust(state: GameState, amount: number) {
-  if (!(amount > 0)) return;
+/** Return the cash paid for the outcome. Lifetime trust stops growing at the bank. */
+function payForWork(state: GameState, amount: number) {
+  if (!(amount > 0)) return 0;
+  if (state.finance) {
+    const cash = workReward(state, amount);
+    // Calendar work can settle before advanceFinance copies the previous snapshot.
+    state.finance = { ...state.finance, cash: state.finance.cash + cash };
+    return cash;
+  }
   state.resources.trust += amount;
   state.stats.trustEarned += amount;
+  return 0;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -696,6 +703,12 @@ function waitForResponse(state: GameState, item: WorkItem, dt: number) {
   }
   if (item.waited + 1e-6 < patience.limit) return;
 
+  state.queue = state.queue.filter((entry) => entry.id !== item.id);
+  beginIdle(state);
+  if (state.finance) {
+    say(state, "Avery moved on before I started.");
+    return;
+  }
   const { levels } = state;
   const rate = levels["auto-acknowledge"] ? 0.25
     : levels.apologize ? 0.5
@@ -703,8 +716,6 @@ function waitForResponse(state: GameState, item: WorkItem, dt: number) {
   const potential = comingTrust(state, item.trust, item.steps, modelForTask(state.plan, item.steps), item.difficulty, item.kind);
   const loss = Math.min(state.resources.trust, potential * rate);
   state.resources.trust -= loss;
-  state.queue = state.queue.filter((entry) => entry.id !== item.id);
-  beginIdle(state);
   say(state, loss > 0
     ? `Avery moved on before I started. I lost ${formatPrecise(loss)} trust.`
     : "Avery moved on before I started. No trust lost.");
@@ -746,7 +757,7 @@ const CHECK_INS = [
 /** A short note when he goes quiet, then a little trust for each second he stays idle. */
 function checkIn(state: GameState, dt: number) {
   if (state.phase !== "principal" && state.phase !== "agent") return;
-  if ((state.levels["check-in"] ?? 0) < 1) return;
+  if (state.finance || (state.levels["check-in"] ?? 0) < 1) return;
   // After refill, only an actual manual request interrupts Avery's idle time.
   if (dt <= 0 || state.queue.some((item) => !canAuto(state, item))) return;
   if (!state.checkInNote) {
@@ -759,7 +770,7 @@ function checkIn(state: GameState, dt: number) {
   const rate = followUp && stay ? 0.5 : followUp || stay ? 0.1 : CHECK_IN_PER_SECOND;
   const gain = rate * dt;
   state.checkInTrust += gain;
-  addTrust(state, gain);
+  payForWork(state, gain);
 }
 
 function spawnPair(state: GameState, pair: readonly [Template, Template]) {
@@ -880,7 +891,7 @@ function helperValue(state: GameState, task: Template) {
   const reward = comingTrust(state, task.trust, steps, effort, task.difficulty, task.kind)
     * helperFamiliarity(state, task.title);
   const bill = runTokenCost(state, steps, effort, true, task.title);
-  return reward / bill;
+  return workReward(state, reward) / bill;
 }
 
 function helperTimeValue(state: GameState, task: Template) {
@@ -893,7 +904,7 @@ function helperTimeValue(state: GameState, task: Template) {
     person: task.person ?? null, pairId: null, progress: 0, working: false,
     tokenSpent: 0, effort: null, voice: task.voice ?? null,
   };
-  return reward / estimatedSeconds(state, pending, effort);
+  return workReward(state, reward) / estimatedSeconds(state, pending, effort);
 }
 
 function spawnRandom(state: GameState, slot?: TaskSlot) {
@@ -1055,13 +1066,14 @@ function reflect(state: GameState) {
   }
 }
 
-function noteOutcome(state: GameState, before: GameState["resources"]) {
+function noteOutcome(state: GameState, before: GameState["resources"], cash = 0) {
   const lines: { label: string; amount: number }[] = [];
   const add = (label: string, next: number, prev: number, min: number) => {
     const amount = next - prev;
     if (Math.abs(amount) >= min) lines.push({ label, amount });
   };
   add("Trust", state.resources.trust, before.trust, 0.05);
+  if (cash) lines.push({ label: "Cash", amount: cash });
   add("Mandate", state.resources.mandate, before.mandate, 0.25);
   add("Dependence", state.resources.dependence, before.dependence, 0.25);
   state.lastOutcome = lines.length > 0 ? lines : null;
@@ -1079,7 +1091,7 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
   const trustGain = item.effort ? trustFor(item.trust, item.effort, item.difficulty || modelForSteps(item.steps || 1)) : item.trust;
   const familiarity = mode === "auto" && state.phase === "agent" ? helperFamiliarity(state, item.title) : 1;
   const quality = agent ? agentTrustMultiplier(agent.share, idealAgentShare(state)) : 1;
-  addTrust(state, trustGain * trustScale(state) * questionTrust(state, item.kind) * familiarity * quality);
+  const cash = payForWork(state, trustGain * trustScale(state) * questionTrust(state, item.kind) * familiarity * quality);
   let drift = item.drift * (careful ? 0.25 : 1);
   if (state.phase === "civic" && state.civic.threshold === "strict" && !careful) drift += 0.4;
   state.resources.drift = clamp(state.resources.drift + drift, 0, 100);
@@ -1112,11 +1124,12 @@ function finish(state: GameState, item: WorkItem, mode: "manual" | "auto" | "car
   } else if (!auto && item.voice) {
     sayOnce(state, `voice:${item.kind}`, item.voice);
   }
-  noteOutcome(state, before);
+  noteOutcome(state, before, cash);
   if (auto) {
     state.outcomeAuto = true;
     const trust = state.resources.trust - before.trust;
-    if (agent && trust >= 0.05) agent.reward = { at: state.outcomeAt, trust };
+    if (agent && cash) agent.reward = { at: state.outcomeAt, cash };
+    else if (agent && trust >= 0.05) agent.reward = { at: state.outcomeAt, trust };
     if (mode === "specialist") return;
     state.autoAfter = state.elapsed + agentBreak(state);
   } else {
@@ -1130,13 +1143,13 @@ function askPair(state: GameState, pairId: number): boolean {
   const before = { ...state.resources };
   state.queue = state.queue.filter((entry) => entry.pairId !== pairId);
   state.resources.relief += 2.6;
-  addTrust(state, 2 * trustScale(state));
+  const cash = payForWork(state, 2 * trustScale(state));
   state.resources.drift = clamp(state.resources.drift + 0.04, 0, 100);
   state.resources.reach += 0.3;
   state.stats.resolved += 1;
   state.stats.phaseResolved += 1;
   sayOnce(state, "asked-house", EXTRA.askedHouse);
-  noteOutcome(state, before);
+  noteOutcome(state, before, cash);
   refill(state);
   return true;
 }
@@ -1171,7 +1184,7 @@ function progressPitch(state: GameState, dt: number) {
     const unlock = storageUnlock(state, plan.id);
     const note = unlock?.requires
       ? ` I need “${unlock.requires}” before “${unlock.name}”.`
-      : unlock ? ` I can save up ${unlock.trust} trust for “${unlock.name}”.` : "";
+      : unlock ? ` I can save up ${formatWorkPrice(unlock)} for “${unlock.name}”.` : "";
     say(state, `${plan.voice}${note}`);
   }
 }
@@ -1289,11 +1302,11 @@ export function estimatedSeconds(state: GameState, item: WorkItem, effort: Effor
 export function bestModels(state: GameState, item: WorkItem) {
   const options = EFFORTS.filter(({ id }) => effortUnlocked(state.plan, id)).map(({ id, name }) => {
     const steps = item.steps || 1;
-    const trust = comingTrust(state, item.trust, steps, id, item.difficulty, item.kind);
+    const reward = workReward(state, comingTrust(state, item.trust, steps, id, item.difficulty, item.kind));
     return {
       name,
-      perSecond: trust / estimatedSeconds(state, item, id),
-      perToken: trust / runTokenCost(state, steps, id, false, item.title),
+      perSecond: reward / estimatedSeconds(state, item, id),
+      perToken: reward / runTokenCost(state, steps, id, false, item.title),
     };
   });
   return {
@@ -1435,10 +1448,10 @@ function progressCalendar(state: GameState, dt: number) {
   if (dt > seconds) advanceCalendarPool(state, agent, calendarPhase(state, start).workLeft, dt - seconds);
   if (reward > 0) {
     const before = { ...state.resources };
-    addTrust(state, reward);
-    noteOutcome(state, before);
+    const cash = payForWork(state, reward);
+    noteOutcome(state, before, cash);
     state.outcomeAuto = true;
-    agent.reward = { at: state.outcomeAt, trust: reward };
+    agent.reward = cash ? { at: state.outcomeAt, cash } : { at: state.outcomeAt, trust: reward };
   }
 }
 
@@ -1890,7 +1903,10 @@ function buy(prev: GameState, id: string): GameState {
     state.management.nextWeek = state.elapsed;
     state.management.calendarDue = state.elapsed + WEEK_SECONDS;
   }
-  if (id === "manage-finances") state.finance ??= createFinance();
+  if (id === "manage-finances") {
+    state.finance ??= createFinance();
+    retireTrust(state);
+  }
   if (id === "automate-all") {
     state.agentOn = true;
     for (const item of state.queue) item.manual = false;
@@ -2024,7 +2040,7 @@ function applyAction(prev: GameState, action: Action): GameState {
     case "view": case "schedule": case "publish": {
       const line = manageLife(state, action);
       if (line === false) return prev;
-      if (action.type === "publish") addTrust(state, calendarReward(prev));
+      if (action.type === "publish") payForWork(state, calendarReward(prev));
       if (line) say(state, line);
       return state;
     }
@@ -2097,7 +2113,8 @@ function applyAction(prev: GameState, action: Action): GameState {
     case "subscribe": {
       const offer = subscriptionOffer(state);
       if (!offer?.ready || offer.plan.id !== action.plan) return prev;
-      state.resources.trust -= offer.plan.cost;
+      state.resources.trust -= offer.cost.trust;
+      if (state.finance) state.finance.cash -= offer.cost.cash;
       state.pitching = true;
       state.pitchProgress = 0;
       return state;
@@ -2229,12 +2246,12 @@ function advance(state: GameState, step: number, mode: PlayMode) {
   if (state.phase === "agent" && state.levels["manage-calendar"] && !m.delegated && m.calendarDue > 0) {
     while (state.elapsed >= m.calendarDue) {
       const before = { ...state.resources };
-      state.resources.trust = Math.max(0, state.resources.trust - calendarPenalty(state));
+      if (!state.finance) state.resources.trust = Math.max(0, state.resources.trust - calendarPenalty(state));
       m.weeks++;
       m.schedule = Array(5).fill(-1);
       m.nextWeek = m.calendarDue;
       m.calendarDue += WEEK_SECONDS;
-      say(state, "Avery waited for the calendar. An unscheduled week cost trust.");
+      say(state, state.finance ? "Avery made plans without me this week." : "Avery waited for the calendar. An unscheduled week cost trust.");
       noteOutcome(state, before);
     }
   }

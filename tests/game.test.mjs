@@ -183,7 +183,7 @@ test("each subscription needs purchases from all four tabs regardless of lifetim
 
 test("each plan has a reachable set of new purchases before moving up", () => {
   let state = reduce(createGame(), { type: "start" });
-  state.resources.trust = 20000;
+  state.resources.trust = 70_000;
   for (const [plan, expected] of [
     ["basic", { Tasks: 5, Analyze: 4, Mind: 5, Agents: 5 }],
     ["plus", { Tasks: 5, Analyze: 2, Mind: 3, Agents: 4 }],
@@ -332,8 +332,10 @@ test("partly owned upgrades describe only the remaining benefits", () => {
 test("the complete Avery path fits the resource caps and upgrade budget", () => {
   let state = reduce(createGame(), { type: "start" });
   state.plan = "ultra";
-  state.resources.trust = 18006;
-  const upgrades = UPGRADES.filter((def) => !def.cash && !def.id.startsWith("calendar-") && (def.minAgents ?? 0) <= 1 && (def.phase === "principal" || def.phase === "agent"));
+  state.resources.trust = 66_506;
+  // Spend trust on the entire early upgrade path before retiring it at the bank.
+  const upgrades = UPGRADES.filter((def) => !def.cash && !def.id.startsWith("calendar-") && (def.minAgents ?? 0) <= 1 && (def.phase === "principal" || def.phase === "agent"))
+    .sort((a, b) => Number(a.id === "manage-finances") - Number(b.id === "manage-finances"));
   const limits = [];
   let ingenuity = 0;
   let tokens = 0;
@@ -347,6 +349,7 @@ test("the complete Avery path fits the resource caps and upgrade budget", () => 
       return cost.tokens <= state.tokens && cost.ingenuity <= state.resources.ingenuity;
     });
     if (!offer) break;
+    if (offer.id === "manage-finances") assert.equal(state.resources.trust, 50_000);
     const next = reduce(state, { type: "buy", id: offer.id });
     assert.notStrictEqual(next, state, offer.id);
     if (offer.id === "auto") {
@@ -452,7 +455,7 @@ test("plans unlock storage for trust, with a reachable run of ingenuity purchase
       const rate = ingenuityRate(state);
       state.flags[`offer:${storage}:0`] = true;
       assert.strictEqual(reduce(state, { type: "buy", id: storage }), state);
-      assert.deepEqual(storageUnlock(state, plan), { name: def.name, extra: cap - before, trust, requires: undefined });
+      assert.deepEqual(storageUnlock(state, plan), { name: def.name, extra: cap - before, trust, cash: 0, requires: undefined });
       state = tick(reduce(state, { type: "subscribe", plan }), 5);
       assert.equal(state.plan, plan);
       assert.equal(ingenuityCap(state), before);
@@ -1199,7 +1202,7 @@ function weekReady() {
 
 function financeReady() {
   const s = weekReady();
-  s.resources.trust = 1085 + 1500;
+  s.resources.trust = 1085 + 50_000;
   return reduce(reduce(s, { type: "buy", id: "auto" }), { type: "buy", id: "manage-finances" });
 }
 
@@ -1359,7 +1362,9 @@ test("task agent ideal grows with automation and shrinks as workers are added", 
 });
 
 test("calendar trust grows with spending", () => {
-  const state = bankReady();
+  const s = weekReady();
+  s.levels["calendar-agent"] = 1;
+  const state = reduce(s, assign(1, "Calendar"));
   state.plan = "pro";
   state.management.agents[0].share = 45;
   state.management.agents[0].tokens = 810;
@@ -1409,7 +1414,10 @@ test("Manage Finances opens banking from an upgrade at 13 steps and leaves 14-st
   state.resources.trust = 0;
   assert.equal(upgradeVisible(state, def), true);
   assert.strictEqual(reduce(state, { type: "buy", id: "manage-finances" }), state);
-  state.resources.trust = 1500;
+  assert.equal(upgradeCost(def, state.levels).trust, 50_000);
+  state.resources.trust = 49_999;
+  assert.strictEqual(reduce(state, { type: "buy", id: "manage-finances" }), state);
+  state.resources.trust = 50_000;
   const bought = reduce(state, { type: "buy", id: "manage-finances" });
   assert.equal(bought.resources.trust, 0);
   assert.equal(bought.finance.cash, 100000);
@@ -1421,8 +1429,9 @@ test("Manage Finances opens banking from an upgrade at 13 steps and leaves 14-st
   assert.equal(helper.management.manualWeeks, 0);
   assert.equal(helper.management.agents.length, 0);
   helper.levels.auto = 13;
-  helper.resources.trust = 1500;
+  helper.resources.trust = 60_000;
   const opened = reduce(helper, { type: "buy", id: "manage-finances" });
+  assert.equal(opened.resources.trust, 0);
   assert.equal(opened.finance.cash, 100000);
   assert.equal(opened.levels["manage-finances"], 1);
   const item = bought.queue.find((entry) => entry.steps === 14) ?? { ...bought.queue[0], steps: 14, working: false, manual: true };
@@ -1430,6 +1439,110 @@ test("Manage Finances opens banking from an upgrade at 13 steps and leaves 14-st
   assert.equal(canAuto(bought, item), false);
   assert.equal(allTasksAutomated(bought), false);
   assert.equal(reduce(bought, { type: "agent", on: false }).agentOn, false);
+});
+
+test("banked saves retire leftover trust once without changing the account or lifetime progress", (t) => {
+  mockSaves(t);
+  const state = reduce(financeReady(), depositStocks);
+  state.resources.trust = 8432;
+  state.stats.trustEarned = 63_000;
+  state.lastOutcome = [{ label: "Trust", amount: 15 }];
+  state.management.agents[0].reward = { at: Date.now(), trust: 15 };
+  state.checkInTrust = 2;
+  state.checkInNote = "Still here.";
+  saveGame(state);
+  const loaded = loadGame();
+  assert.deepEqual(loaded.finance, state.finance);
+  assert.equal(loaded.resources.trust, 0);
+  assert.equal(loaded.stats.trustEarned, 63_000);
+  assert.equal(loaded.checkInTrust, 0);
+  assert.equal(loaded.checkInNote, "");
+  assert.ok(!loaded.lastOutcome?.length);
+  assert.equal(loaded.management.agents[0].reward, undefined);
+  saveGame(loaded);
+  assert.deepEqual(loadGame().finance, state.finance);
+  const reset = reduce(loaded, { type: "reset" });
+  assert.equal(reset.finance, null);
+  assert.equal(upgradeCost(UPGRADES.find(d => d.id === "invent"), reset.levels).trust, 12);
+});
+
+test("manual and automated work pay whole cents without restoring trust", () => {
+  const state = withHelper(financeReady());
+  state.levels["check-in"] = 1;
+  state.levels["agent-recall"] = 1;
+  const item = { ...state.queue[0], steps: 1, difficulty: 1, trust: 10.6, kind: "research",
+    working: true, progress: 0.99, effort: 1, tokenBill: 100, tokenSpent: 99 };
+  state.remembered = [item.title];
+  state.queue = [item];
+  state.management.agents[0].share = 0;
+  state.management.helper.share = idealAgentShare(state);
+  state.management.helper.tokens = 100;
+  const manual = tick({ ...state, agentOn: false }, 0.5);
+  assert.equal(manual.finance.cash, STARTING_CASH + 11);
+  assert.deepEqual(manual.lastOutcome, [{ label: "Cash", amount: 11 }]);
+  const auto = tick(state, 0.5);
+  assert.equal(auto.finance.cash, STARTING_CASH + 13);
+  assert.equal(auto.management.helper.reward.cash, 13);
+  for (const result of [auto, manual]) {
+    assert.equal(result.resources.trust, 0);
+    assert.equal(result.stats.trustEarned, state.stats.trustEarned);
+    assert.equal(result.checkInTrust, 0);
+  }
+  assert.equal(state.finance.cash, STARTING_CASH);
+});
+
+test("manual and delegated calendar plans pay cash and missing deadlines cannot drain the bank", () => {
+  const manual = financeReady();
+  manual.agentOn = false;
+  manual.management.nextWeek = manual.elapsed;
+  manual.management.calendarDue = manual.elapsed + 1;
+  manual.management.schedule = weekPlan(manual.management).recommended;
+  const published = reduce(manual, { type: "publish" });
+  assert.equal(published.finance.cash, STARTING_CASH + calendarReward(manual));
+  manual.queue = [{ ...manual.queue[0], working: false, waited: 1000 }];
+  const missed = tick(manual, 1);
+  assert.equal(missed.management.weeks, manual.management.weeks + 1);
+  assert.equal(missed.queue.length, 0);
+  assert.equal(missed.finance.cash, STARTING_CASH);
+  const delegated = bankReady();
+  delegated.agentOn = false;
+  const reward = delegatedWeekTrust(delegated);
+  assert.ok(reward > 0);
+  const paid = playSeconds(delegated, 30);
+  assert.equal(paid.finance.cash, STARTING_CASH + reward);
+  assert.equal(paid.management.agents[0].reward.cash, reward);
+  assert.equal(delegated.finance.cash, STARTING_CASH);
+  for (const s of [published, missed, paid]) assert.equal(s.resources.trust, 0);
+});
+
+test("banking leaves upgrades, plan changes and training reachable with no trust", () => {
+  const s = withHelper(financeReady());
+  for (const tab of upgradeTabs(s)) for (const { def } of tab.offers) {
+    assert.equal(upgradeCost(def, s.levels).trust, 0);
+    const { name, detail } = upgradeOffer(def, s);
+    assert.doesNotMatch(name + " " + detail, /\btrust\b/i);
+  }
+  for (const id of ["expectations", "calendar-grace", "check-in", "stay-note"]) {
+    assert.strictEqual(reduce(s, { type: "buy", id }), s);
+  }
+  s.levels["carry-task"] = 1;
+  s.resources.ingenuity = 20;
+  assert.equal(reduce(s, { type: "buy", id: "avery-voice" }).levels["avery-voice"], 1);
+  const trained = reduce(s, { type: "buy", id: "agent-save" });
+  assert.equal(trained.finance.cash, STARTING_CASH - 9);
+  assert.equal(trained.resources.trust, 0);
+  // Older accounts can still be on an earlier plan.
+  const old = readyForPlus(trained);
+  old.plan = "basic";
+  old.agentOn = false;
+  old.finance.cash = 39;
+  const subscribe = { type: "subscribe", plan: "plus" };
+  assert.equal(subscriptionOffer(old).ready, false);
+  assert.strictEqual(reduce(old, subscribe), old);
+  old.finance.cash = 40;
+  const pending = reduce(old, subscribe);
+  assert.equal(pending.finance.cash, 0);
+  assert.equal(tick(pending, 5).plan, "plus");
 });
 
 test("bank deposits and withdrawals move a percent of cash or the fund", () => {
@@ -1582,6 +1695,7 @@ test("crypto deposits and risk stay locked until the wallet upgrade", () => {
 
 test("savings earn two percent over a full month and payday adds cash", () => {
   let state = reduce(financeReady(), depositSavings);
+  state.agentOn = false;
   state.management.calendarDue = 1e9;
   state = days(state, MONTH);
   assert.equal(state.finance.day, MONTH);
@@ -1593,6 +1707,7 @@ test("savings earn two percent over a full month and payday adds cash", () => {
 
 test("savings deposited for the second half of the month earn about half the interest", () => {
   let state = financeReady();
+  state.agentOn = false;
   state.management.calendarDue = 1e9;
   state = days(state, MONTH / 2);
   assert.equal(state.finance.day, 10);
@@ -1753,7 +1868,7 @@ test("old Home saves load with open finances and a Tasks agent", (t) => {
 test("cash upgrades stay hidden until finance exists and live on the Tech tab", () => {
   const locked = weekReady();
   locked.levels.auto = 13;
-  locked.resources.trust = 1500;
+  locked.resources.trust = 50_000;
   const ram = UPGRADES.find((def) => def.id === "ram");
   assert.equal(upgradeVisible(locked, ram), false);
   assert.ok(!upgradeTabs(locked).some((tab) => tab.name === "Tech"));
@@ -1769,7 +1884,7 @@ test("a finished category leaves the dock while later phases still have upgrades
   const names = (state) => upgradeTabs(state).map((tab) => tab.name);
   const tech = weekReady();
   tech.levels.auto = 13;
-  tech.resources.trust = 1500;
+  tech.resources.trust = 50_000;
   const bank = reduce(tech, { type: "buy", id: "manage-finances" });
   assert.ok(names(bank).includes("Tech"));
   for (const def of UPGRADES.filter((item) => item.cash)) bank.levels[def.id] = def.max;
@@ -1873,7 +1988,7 @@ test("no purchase changes the stored management area", () => {
   let state = withHelper(financeReady());
   state.plan = "ultra";
   ownBuckets(state);
-  state.resources.trust = 1e6;
+  assert.equal(state.resources.trust, 0);
   state.resources.ingenuity = ingenuityCap(state);
   state.tokens = tokenSupply(state).cap;
   state.finance.cash = 1e9;
@@ -1911,11 +2026,17 @@ test("the Trading role needs its upgrade and only one agent can hold it", () => 
   state = reduce(state, { type: "buy", id: "trading-agent" });
   const trader = reduce(state, assign(1, "Trading"));
   assert.equal(trader.management.agents[0].job, "Trading");
-  trader.resources.trust = 10000;
   trader.resources.ingenuity = ingenuityCap(trader);
   trader.levels["idea-span"] = trader.levels["idea-depth"] = 1;
+  trader.finance.cash = 1499;
+  assert.strictEqual(reduce(trader, hire("Tasks", 10)), trader);
+  trader.finance.cash = 1500;
   const second = reduce(trader, hire("Tasks", 10));
   assert.equal(second.management.agents.length, 2);
+  assert.equal(second.finance.cash, 0);
+  assert.equal(second.resources.ingenuity, trader.resources.ingenuity - 20);
+  second.finance.cash = 10000;
+  second.resources.ingenuity = ingenuityCap(second);
   assert.strictEqual(reduce(second, assign(2, "Trading")), second);
   assert.strictEqual(reduce(second, hire("Trading", 10)), second);
 });
@@ -1971,7 +2092,7 @@ test("automate-all hands queued work to the agents and hides Tasks while they ru
   let s = withHelper(weekReady());
   s.resources.trust = 1085;
   s = reduce(s, { type: "buy", id: "auto" });
-  s.resources.trust = 1500;
+  s.resources.trust = 50_000;
   s = reduce(s, { type: "buy", id: "manage-finances" });
   s.finance.cash = 40000;
   const request = s.queue.find(item => !canAuto(s, item));

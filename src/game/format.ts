@@ -4,6 +4,10 @@ export function money(cents: number): string {
   return dollars.format(cents / 100);
 }
 
+export function formatWorkPrice({ trust, cash }: { trust: number; cash: number }): string {
+  return cash ? money(cash) : `${trust.toLocaleString("en-US")} trust`;
+}
+
 /** Header ingenuity. Two decimals keep the digits from sliding as it ticks. */
 export function formatFixed(value: number): string {
   if (!Number.isFinite(value)) return "0.00";
@@ -58,7 +62,7 @@ export function formatOutcome(lines: { label: string; amount: number }[] | null 
   if (!lines?.length) return "";
   const said = lines
     .map((line) => {
-      const amount = formatNum(Math.abs(line.amount));
+      const amount = line.label === "Cash" ? money(Math.abs(line.amount)) : formatNum(Math.abs(line.amount));
       return line.amount < 0 ? `${line.label} lost ${amount}` : `${line.label} gained ${amount}`;
     })
     .join(". ");

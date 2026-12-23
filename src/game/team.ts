@@ -1,4 +1,5 @@
 import { totalSupply } from "./supply.ts";
+import { workPrice } from "./finance.ts";
 import type { GameState, WorkItem } from "./types.ts";
 import { peakCalendarTrust, WEEK_SECONDS, type Management } from "./management.ts";
 
@@ -13,7 +14,7 @@ export interface Specialist {
   saved: Partial<Record<Job, WorkItem>>;
   next: number;
   completed: number;
-  reward?: { at: number; trust: number };
+  reward?: { at: number; trust: number } | { at: number; cash: number };
   /** Spun off onto its own hardware. No longer part of the shared token split. */
   own?: boolean;
 }
@@ -75,9 +76,9 @@ export function calendarPhase(state: GameState, now = state.elapsed) {
   return { label, progress, seconds, workLeft, count };
 }
 
-export function agentPrice(m: Management) {
-  const count = m.agents.length;
-  return { trust: 1000 + 500 * count, ingenuity: Math.min(30, 15 + 5 * count) };
+export function agentPrice(s: GameState) {
+  const count = s.management.agents.length;
+  return { ...workPrice(s.levels, 1000 + 500 * count), ingenuity: Math.min(30, 15 + 5 * count) };
 }
 
 export function allocated(m: Management) {
@@ -180,9 +181,10 @@ export function updateTeam(s: GameState, action: TeamAction, capacity: number): 
     s.agentOn = true;
   }
   if (creating) {
-    const cost = agentPrice(m);
-    if (s.resources.trust < cost.trust || s.resources.ingenuity < cost.ingenuity) return false;
+    const cost = agentPrice(s);
+    if (s.resources.trust < cost.trust || (s.finance?.cash ?? 0) < cost.cash || s.resources.ingenuity < cost.ingenuity) return false;
     s.resources.trust -= cost.trust;
+    if (s.finance) s.finance.cash -= cost.cash;
     s.resources.ingenuity -= cost.ingenuity;
     m.agents.push(agent);
   }

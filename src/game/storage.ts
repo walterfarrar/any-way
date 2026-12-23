@@ -1,5 +1,5 @@
 import { MAX_AUTO_STEPS, MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
-import { restoreFinance } from "./finance.ts";
+import { restoreFinance, retireTrust } from "./finance.ts";
 import { AREAS } from "./management.ts";
 import { allocated, agentCap, MAX_SHARED, newAgent, SHARE_STEP, type Job, type Specialist } from "./team.ts";
 import { applyOffline, createGame, grantLegacyBucketGates, planSupply, runTokenCost, taskTokenCost, tokenPoolBonus, tokenSupply, totalSupply } from "./engine.ts";
@@ -147,7 +147,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     tokens -= helper.tokens;
     management.helper = helper;
   }
-  const restored = legacyBank || legacy.home || legacy.banked || raw.finance ? restoreFinance(raw.finance) : null;
+  const restored = legacyBank || legacy.home || legacy.banked || levels["manage-finances"] || raw.finance ? restoreFinance(raw.finance) : null;
   const finance = restored?.account ?? null;
   if (restored) {
     levels["manage-finances"] = 1;
@@ -188,6 +188,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     outcomeAuto: raw.outcomeAuto === true,
     v: 1,
   };
+  if (finance) retireTrust(state);
   // Old RAM purchases could leave the player and agents above their current caps.
   if (levels.ram) {
     state.tokens = Math.min(state.tokens, tokenSupply(state).cap);

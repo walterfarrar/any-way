@@ -1,6 +1,7 @@
 import { PHASE_ORDER, PLAN_ORDER, PLANS } from "./content.ts";
 import type { GameState, PlanId, UpgradeDef } from "./types.ts";
-import { agentTraining, UPGRADES, upgradeCost, upgradeLevel, upgradeVisible } from "./upgrades.ts";
+import { agentTraining, retiredUpgrade, UPGRADES, upgradeCost, upgradeLevel, upgradeOffer, upgradeVisible } from "./upgrades.ts";
+import { workPrice } from "./finance.ts";
 
 type Plan = (typeof PLANS)[number];
 const TAB_ORDER = ["Tasks", "Analyze", "Mind", "Agents", "Tech"] as const;
@@ -9,6 +10,7 @@ type Offer = { key: string; needs: string[]; def: UpgradeDef };
 
 export interface PlanOffer {
   plan: Plan;
+  cost: ReturnType<typeof workPrice>;
   key: string;
   unseen: boolean;
   ready: boolean;
@@ -39,6 +41,7 @@ function tabFor(def: UpgradeDef): TabName {
 
 /** An upgrade the player can still buy in this phase or a later one. */
 function stillToBuy(state: GameState, def: UpgradeDef) {
+  if (retiredUpgrade(state, def.id)) return false;
   const last = PHASE_ORDER.indexOf(def.until ?? def.phase);
   return upgradeLevel(def, state.levels) < def.max && PHASE_ORDER.indexOf(state.phase) <= last;
 }
@@ -84,7 +87,7 @@ export function subscriptionProgress(state: GameState) {
       return state.levels[target] ? [] : [{ tab, name: "Build a little helper" }];
     }
     const def = UPGRADES.find((item) => item.id === target)!;
-    return upgradeLevel(def, state.levels) >= def.max ? [] : [{ tab, name: def.name }];
+    return upgradeLevel(def, state.levels) >= def.max ? [] : [{ tab, name: upgradeOffer(def, state).name }];
   });
   return { plan, missing };
 }
@@ -95,11 +98,13 @@ export function subscriptionOffer(state: GameState): PlanOffer | null {
   if (!progress || (!state.pitching && progress.missing.length)) return null;
   const next = progress.plan;
   const key = `plan:${next.id}`;
+  const cost = workPrice(state.levels, next.cost);
   return {
     plan: next,
+    cost,
     key,
     unseen: !state.upgradesSeen.includes(key),
-    ready: !state.pitching && state.resources.trust >= next.cost,
+    ready: !state.pitching && state.resources.trust >= cost.trust && (state.finance?.cash ?? 0) >= cost.cash,
   };
 }
 

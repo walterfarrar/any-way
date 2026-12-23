@@ -15,6 +15,27 @@ export type MarketId = typeof MARKETS[number];
 export type FundId = "savings" | MarketId;
 export const FUND_NAMES: Record<FundId, string> = { savings: "Savings", stocks: "Stocks", crypto: "Crypto" };
 
+/** Once the bank is open, one unit of a work price is one cent. */
+export function workPrice(levels: GameState["levels"], amount: number) {
+  return levels["manage-finances"] ? { trust: 0, cash: amount } : { trust: amount, cash: 0 };
+}
+
+/** Round only the final cash payout, after bonuses and agent quality. */
+export function workReward(state: GameState, amount: number) {
+  return state.finance ? Math.round(amount) : amount;
+}
+
+/** Apply on purchase and on loading an older bank. Keep lifetime progress and bank balances. */
+export function retireTrust(state: GameState) {
+  state.resources.trust = 0;
+  state.checkInNote = "";
+  state.checkInTrust = 0;
+  state.lastOutcome = state.lastOutcome?.filter(line => line.label !== "Trust") ?? null;
+  for (const agent of [state.management.helper, ...state.management.agents]) {
+    if (agent?.reward && "trust" in agent.reward) delete agent.reward;
+  }
+}
+
 /** Chance of a rising day, and the typical size of a rise and of a fall. */
 export const ODDS: Record<MarketId, Record<Risk, { up: number; gain: number; loss: number }>> = {
   stocks: {

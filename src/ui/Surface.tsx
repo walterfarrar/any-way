@@ -37,7 +37,7 @@ import {
 } from "../game/engine.ts";
 import { consentWord, formatFixed, formatNum, formatTrust, formatTrustHeader, money } from "../game/format.ts";
 import { clearGame, reloadLatest, saveGame } from "../game/storage.ts";
-import { DAY_SECONDS } from "../game/finance.ts";
+import { DAY_SECONDS, workReward } from "../game/finance.ts";
 import { agentCap } from "../game/team.ts";
 import type { Action, GameState, WorkItem } from "../game/types.ts";
 
@@ -141,7 +141,7 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
       {open.map((effort) => {
         const chosen = item.working && item.effort === effort.id;
         const cost = runTokenCost(state, item.steps || 1, effort.id, autoRuns, item.title);
-        const trust = comingTrust(state, item.trust, item.steps || 1, effort.id, item.difficulty, item.kind);
+        const reward = workReward(state, comingTrust(state, item.trust, item.steps || 1, effort.id, item.difficulty, item.kind));
         return (
         <button
           key={effort.id}
@@ -152,7 +152,7 @@ function effortButtons(state: GameState, item: WorkItem, dispatch: Props["dispat
           onClick={() => dispatch({ type: "resolve", id: item.id, effort: effort.id })}
         >
           <strong>{open.length === 1 ? "Perform Task" : effort.name}</strong>
-          {canSeeTrustAhead(state) ? <span>+{formatNum(trust)} Trust</span> : null}
+          {canSeeTrustAhead(state) ? <span>+{state.finance ? money(reward) : formatNum(reward) + " Trust"}</span> : null}
           {canSeeTokenCost(state) ? <span>{cost} Tokens</span> : null}
           {state.levels["task-time"] && (!busy || chosen) ? (
             <span>~{Math.ceil(estimatedSeconds(state, item, effort.id))}s{chosen ? " left" : ""}</span>
@@ -308,8 +308,8 @@ function AveryTask({ state, dispatch }: Props) {
           {state.levels["model-yield"] ? (
             <div className="model-yield">
               {best && <>
-                <span>Trust/sec · <strong>{best.perSecond}</strong></span>
-                <span>Trust/token · <strong>{best.perToken}</strong></span>
+                <span>{state.finance ? "Cash" : "Trust"}/sec · <strong>{best.perSecond}</strong></span>
+                <span>{state.finance ? "Cash" : "Trust"}/token · <strong>{best.perToken}</strong></span>
               </>}
             </div>
           ) : null}
@@ -742,17 +742,17 @@ export function Surface({ state, dispatch, onPause }: Props & { onPause: () => v
         <p className="lede">{state.phase === "principal" || state.phase === "agent" ? "Avery" : meta.lede}</p>
         {state.phase === "principal" || state.phase === "agent" ? (
           <div className="avery-stats">
-            <p className="stat-trust">
+            {!account && <p className="stat-trust">
               <span>Trust</span>
               <span className="trust-slot">
                 <RisingAmount value={state.resources.trust} tone="trust">
                   {formatTrustHeader(state.resources.trust)}
                 </RisingAmount>
               </span>
-            </p>
+            </p>}
             {(state.levels["invent"] ?? 0) > 0 ? (
               <p className="stat-ingenuity" title={state.resources.ingenuity > cap
-                ? "You can spend your extra ingenuity. Only points up to the cap count toward trust."
+                ? "You can spend your extra ingenuity. Only points up to the cap count toward task rewards."
                 : undefined}>
                 <span>Ingenuity</span>
                 <IngenuityAmount cap={cap} />

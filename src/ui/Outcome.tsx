@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { canSeeTrustGain } from "../game/engine.ts";
-import { formatNum, formatOutcome, formatTrust } from "../game/format.ts";
+import { formatNum, formatOutcome, formatTrust, money } from "../game/format.ts";
 import type { Specialist } from "../game/team.ts";
 import type { GameState } from "../game/types.ts";
 
@@ -21,7 +21,7 @@ export function AgentOutcome({ state, agent }: { state: GameState; agent: Specia
   const visible = useOutcomeVisible(reward?.at ?? 0, true);
   if (!reward || !visible || !canSeeTrustGain(state)) return null;
   const name = agent.id ? `Agent ${agent.id}` : "Helper";
-  const text = `+${formatTrust(reward.trust)} Trust`;
+  const text = "cash" in reward ? `+${money(reward.cash)}` : `+${formatTrust(reward.trust)} Trust`;
   return <span key={reward.at} className="outcome is-floating agent-reward" role="status" aria-label={`${name} ${text}`}>
     {text}
   </span>;
@@ -30,10 +30,10 @@ export function AgentOutcome({ state, agent }: { state: GameState; agent: Specia
 export function TaskOutcome({ state, floating = false }: { state: GameState; floating?: boolean }) {
   const { outcomeAt, lastOutcome } = state;
   if (!useOutcomeVisible(outcomeAt, floating) || (state.phase === "agent" && state.outcomeAuto)) return null;
-  const lines = lastOutcome?.filter((line) => line.label !== "Trust" || canSeeTrustGain(state));
+  const lines = lastOutcome?.filter((line) => (line.label !== "Trust" && line.label !== "Cash") || canSeeTrustGain(state));
   if (!lines?.length) return null;
   const text = floating
-    ? lines.map(({ label, amount }) => `${amount > 0 ? "+" : ""}${formatNum(amount)} ${label}`).join(" · ")
+    ? lines.map(({ label, amount }) => label === "Cash" ? `+${money(amount)}` : `${amount > 0 ? "+" : ""}${formatNum(amount)} ${label}`).join(" · ")
     : formatOutcome(lines);
   return (
     <p key={outcomeAt} className={floating ? "outcome is-floating" : "outcome is-fading"} role="status">

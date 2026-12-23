@@ -1,11 +1,10 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { tokenSupply, totalSupply } from "../game/engine.ts";
-import { formatNum, money } from "../game/format.ts";
+import { formatNum, formatWorkPrice, money } from "../game/format.ts";
 import type { Action, GameState, UpgradeDef } from "../game/types.ts";
 import { UPGRADES, upgradeCost, upgradeLevel, upgradeOffer } from "../game/upgrades.ts";
 import { allocated } from "../game/team.ts";
 import { subscriptionOffer, subscriptionProgress, upgradeTabs, type PlanOffer, type UpgradeTab } from "../game/upgradeTabs.ts";
-import type { PLANS } from "../game/content.ts";
 
 interface Props {
   state: GameState;
@@ -27,7 +26,7 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
   const kind = cost.cash > 0 ? "cash" : cost.tokens > 0 ? "tokens" : cost.ingenuity > 0 ? "ingenuity" : cost.trust > 0 ? "trust" : "relief";
   const price = [
     cost.relief > 0 ? `${formatNum(cost.relief)} relief` : "",
-    cost.trust > 0 ? `${cost.trust} trust` : "",
+    cost.trust > 0 ? formatWorkPrice(cost) : "",
     cost.ingenuity > 0 ? `${formatNum(cost.ingenuity)} ingenuity` : "",
     cost.tokens > 0 ? `${formatNum(cost.tokens)} tokens` : "",
     cost.cash > 0 ? money(cost.cash).replace(/\.00$/, "") : "",
@@ -53,8 +52,8 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
   );
 }
 
-function Subscription({ state, dispatch, next }: Props & { next: (typeof PLANS)[number] }) {
-  const canPay = state.resources.trust >= next.cost;
+function Subscription({ state, dispatch, offer }: Props & { offer: PlanOffer }) {
+  const { plan: next, cost, ready } = offer;
   return (
     <section className="plan">
       <h3>Ask Avery to upgrade to the {next.name} subscription</h3>
@@ -62,7 +61,7 @@ function Subscription({ state, dispatch, next }: Props & { next: (typeof PLANS)[
       <button
         type="button"
         className="btn primary"
-        disabled={state.pitching || !canPay}
+        disabled={!ready}
         aria-busy={state.pitching}
         onClick={() => dispatch({ type: "subscribe", plan: next.id })}
       >
@@ -72,7 +71,7 @@ function Subscription({ state, dispatch, next }: Props & { next: (typeof PLANS)[
             Upgrading
           </>
         ) : (
-          `Upgrade to ${next.name} · ${next.cost} trust`
+          `Upgrade to ${next.name} · ${formatWorkPrice(cost)}`
         )}
       </button>
     </section>
@@ -130,7 +129,7 @@ function PlanArea({ state, dispatch, offer }: Props & { offer: PlanOffer }) {
 
   return (
     <div ref={area} className="plan-area">
-      <Subscription state={state} dispatch={dispatch} next={offer.plan} />
+      <Subscription state={state} dispatch={dispatch} offer={offer} />
     </div>
   );
 }
@@ -154,7 +153,7 @@ export const PlanDock = memo(function PlanDock({ state, dispatch }: Props) {
   && prev.state.plan === next.state.plan && prev.state.levels === next.state.levels
   && prev.state.pitching === next.state.pitching && prev.state.upgradesSeen === next.state.upgradesSeen
   && prev.state.flags["setup-helper"] === next.state.flags["setup-helper"]
-  && prev.state.resources.trust === next.state.resources.trust);
+  && prev.state.resources.trust === next.state.resources.trust && prev.state.finance?.cash === next.state.finance?.cash);
 
 function UpgradeBadge({ count, unseen, ready }: Pick<UpgradeTab, "count" | "unseen" | "ready">) {
   const badge = useRef<HTMLSpanElement>(null);

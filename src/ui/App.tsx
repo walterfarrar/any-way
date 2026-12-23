@@ -3,7 +3,7 @@ import { PHASE_ORDER, endingCopy } from "../game/content.ts";
 import { reduce, tick } from "../game/engine.ts";
 import { currentArea } from "../game/management.ts";
 import { calendarPhase } from "../game/team.ts";
-import { consentWord, formatNum, formatTrustHeader } from "../game/format.ts";
+import { consentWord, formatNum, formatTrustHeader, money } from "../game/format.ts";
 import { clearGame, loadChangedGame, loadGame, reloadLatest, saveGame } from "../game/storage.ts";
 import type { Action, GameState, Passage } from "../game/types.ts";
 import { RisingAmount, Surface } from "./Surface.tsx";
@@ -16,6 +16,7 @@ function secondStat(state: GameState): { label: string; value: string } {
     case "principal":
     case "agent":
     case "household":
+      if (state.finance) return { label: "Cash", value: money(state.finance.cash) };
       return { label: "Trust", value: formatTrustHeader(state.resources.trust) };
     case "office":
       return { label: "Dependence", value: String(Math.round(state.resources.dependence)) };
@@ -262,7 +263,7 @@ export default function App() {
               <p>
                 <span>{stat.label}</span>
                 {state.phase === "household" ? (
-                  <RisingAmount value={state.resources.trust} tone="trust">
+                  <RisingAmount value={state.finance?.cash ?? state.resources.trust} tone={state.finance ? "cash" : "trust"}>
                     {stat.value}
                   </RisingAmount>
                 ) : (

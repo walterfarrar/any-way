@@ -1,6 +1,7 @@
 import { areas, calendarPenalty, calendarReward, currentArea, FOCUS, WEEK_SECONDS, weekPlan } from "../game/management.ts";
 import { idleProgress, requestPatience, waitingRequest } from "../game/engine.ts";
 import { delegatedWeekTrust } from "../game/team.ts";
+import { money } from "../game/format.ts";
 import type { Action, GameState } from "../game/types.ts";
 import { Team } from "./Team.tsx";
 import { Bank } from "./Bank.tsx";
@@ -56,14 +57,17 @@ function Calendar({ state, dispatch }: Props) {
   const agent = m.agents.find(a => a.job === "Calendar" && a.share > 0);
   const wait = Math.max(0, Math.ceil(m.nextWeek - state.elapsed));
   const remaining = Math.max(0, m.calendarDue - state.elapsed);
+  const reward = m.delegated ? delegatedWeekTrust(state) : calendarReward(state);
+  const payout = state.finance ? money(reward) : reward + " trust";
   return <>
     <small>Week {m.weeks + 1} · {m.delegated ? "Scheduling specialist" : "Avery’s weekdays"}</small>
     <h3>{FOCUS[plan.priority]} comes first this week</h3>
     {m.delegated ? <>
-      <p>This week’s plan · +{delegatedWeekTrust(state)} trust</p>
+      <p>This week’s plan · +{payout}</p>
       {agent && <CalendarAgent state={state} agent={agent} />}
     </>
-      : <p>Pick one event each night. Include all three priorities and make room for {FOCUS[plan.priority].toLowerCase()} at least twice. Missing the deadline costs {calendarPenalty(state)} trust.</p>}
+      : <p>Pick one event each night. Include all three priorities and make room for {FOCUS[plan.priority].toLowerCase()} at least twice.
+        {!state.finance && ` Missing the deadline costs ${calendarPenalty(state)} trust.`}</p>}
     {!m.delegated && !wait && <div className="calendar-timer" role="timer" aria-label="Time left to save week">
       <span>{state.levels["calendar-clock"] ? `${Math.ceil(remaining)}s left` : "Avery is waiting for the week"}</span>
       <div className="calendar-timer-track" data-urgent={remaining <= 10} role="meter" aria-label="Calendar time remaining" aria-valuemin={0} aria-valuemax={WEEK_SECONDS} aria-valuenow={Math.ceil(remaining)}>
@@ -84,7 +88,7 @@ function Calendar({ state, dispatch }: Props) {
         {f} {plan.counts[i]}/{i === plan.priority ? 2 : 1}
       </span>)}</div>
       <button className="primary" disabled={!plan.ready || wait > 0} onClick={() => dispatch({ type: "publish" })}>
-        {wait ? "Next week in " + wait + "s" : `Save week · +${calendarReward(state)} trust`}
+        {wait ? "Next week in " + wait + "s" : `Save week · +${payout}`}
       </button>
     </>}
   </>;
