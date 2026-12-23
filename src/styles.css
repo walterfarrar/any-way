@@ -735,7 +735,7 @@ h1, h2, h3, h4, p { margin: 0; }
 }
 /* Only Avery's two full-width meters carry text. Keep the labels still over the moving fill. */
 .task-meter {
-  --meter-fill: #eaa782;
+  --meter-fill: #82c4be;
   --step-height: 5px;
   position: relative;
   display: flex;
@@ -772,12 +772,12 @@ h1, h2, h3, h4, p { margin: 0; }
   background: var(--meter-fill);
   opacity: 1;
 }
-/* The remaining time drives both the width and the color, with orange at halfway. */
+/* The remaining time drives both the width and the color, with honey at halfway. */
 .task-meter[data-state="waiting"] .mini span {
   --green-weight: max(0%, var(--progress) * 2 - 100%);
-  --red-weight: max(0%, 100% - var(--progress) * 2);
-  --warm: color-mix(in srgb, #ffac51, var(--meter-fill) var(--green-weight));
-  background-color: color-mix(in srgb, var(--warm), #f26565 var(--red-weight));
+  --gold-weight: max(0%, 100% - var(--progress) * 2);
+  --warm: color-mix(in srgb, #efca72, var(--meter-fill) var(--green-weight));
+  background-color: color-mix(in srgb, var(--warm), #d69631 var(--gold-weight));
 }
 /* Show the current step along the lower edge without splitting the text across fills. */
 .task-meter:has(.mini.step) { padding-bottom: var(--step-height); }
@@ -787,7 +787,7 @@ h1, h2, h3, h4, p { margin: 0; }
   height: var(--step-height);
   z-index: 1;
 }
-.task-meter .mini.step span { background: var(--accent); }
+.task-meter .mini.step span { background: #19635e; }
 .task-meter > span { position: relative; }
 .task-meter > span:first-of-type { margin-right: auto; }
 .token-amount { display: inline-block; }
