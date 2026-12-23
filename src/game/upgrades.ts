@@ -556,7 +556,7 @@ export const UPGRADES: UpgradeDef[] = [
     until: "agent",
     after: "gate-research",
     name: "Analyze task steps",
-    detail: "See the step count before starting a task.",
+    detail: "See the step count and which step is running.",
     voice: "I can count the steps before I start. It helps to know how tall the staircase is.",
     max: 1,
     relief: [0],

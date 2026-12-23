@@ -484,12 +484,32 @@ export function stepLabel(steps: number): string {
   return count === 1 ? "1 step" : `${count} steps`;
 }
 
+function stepCount(steps: number): number {
+  return Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(steps || 1)));
+}
+
+function stepIndex(steps: number, progress: number): number {
+  const count = stepCount(steps);
+  return Math.min(count - 1, Math.max(0, Math.floor(Math.min(1, Math.max(0, progress)) * count)));
+}
+
+/** One-based step now running. Each step covers an equal slice of the progress bar. */
+export function currentStep(steps: number, progress: number): number {
+  return stepIndex(steps, progress) + 1;
+}
+
+/** Total steps before work starts, then the current step while the task is running. */
+export function visibleStepLabel(steps: number, progress: number, working: boolean): string {
+  const count = stepCount(steps);
+  if (!working || count === 1) return stepLabel(count);
+  return `${currentStep(count, progress)}/${count}`;
+}
+
 /** One label per step. Each covers an equal slice of the progress bar. */
 export function stepStatus(kind: string, steps: number, progress: number, title = ""): string {
-  const count = Math.min(MAX_TASK_STEPS, Math.max(1, Math.round(steps || 1)));
+  const count = stepCount(steps);
   const labels = statusLabels(kind, count, title);
-  const index = Math.min(count - 1, Math.max(0, Math.floor(Math.min(1, Math.max(0, progress)) * count)));
-  return labels[index] ?? "Handling";
+  return labels[stepIndex(count, progress)] ?? "Handling";
 }
 
 const BUCKET_LABELS: Record<string, string[]> = {

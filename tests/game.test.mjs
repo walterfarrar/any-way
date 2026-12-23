@@ -6,6 +6,7 @@ import { BUCKET_GATES, UPGRADES, agentTraining, ingenuityCap, storageUnlock, upg
 import {
   EFFORTS, comingTrust, idleProgress, requestPatience, waitingRequest, allTasksAutomated, bestModels, estimatedSeconds, applyOffline, canAuto, canSeeTokenCost, canSeeTrustGain, createGame, effortUnlocked, familiarTrust, ingenuityRate, modelForTask,
   isTokenThrottled, reduce, runTokenCost, storedIngenuityTrust, taskTokenCost, tick, titleTokenAdjust, tokenRate, tokenSupply, totalSupply,
+  currentStep, visibleStepLabel,
 } from "../src/game/engine.ts";
 import { loadChangedGame, loadGame, saveGame } from "../src/game/storage.ts";
 import { areas, calendarReward, currentArea, tasksAutomated, weekPlan } from "../src/game/management.ts";
@@ -2644,6 +2645,15 @@ function playSeconds(state, seconds) {
   for (; seconds > 0; seconds -= 5) state = tick(state, Math.min(5, seconds));
   return state;
 }
+
+test("analyze steps shows the total before work and the current step while a task runs", () => {
+  assert.equal(visibleStepLabel(3, 0, false), "3 steps");
+  assert.equal(visibleStepLabel(3, 0, true), "1/3");
+  assert.equal(visibleStepLabel(3, 0.34, true), "2/3");
+  assert.equal(visibleStepLabel(3, 0.99, true), "3/3");
+  assert.equal(visibleStepLabel(1, 0.5, true), "1 step");
+  assert.equal(currentStep(4, 0.5), 3);
+});
 
 test("the first request counts down immediately from 15 seconds even after leaving the intro", () => {
   const intro = createGame();

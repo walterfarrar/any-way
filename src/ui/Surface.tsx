@@ -33,6 +33,7 @@ import {
   standardsReady,
   stepLabel,
   stepStatus,
+  visibleStepLabel,
   stillnessIsSteward,
 } from "../game/engine.ts";
 import { consentWord, formatFixed, formatNum, formatTrust, formatTrustHeader, money } from "../game/format.ts";
@@ -233,8 +234,9 @@ function TaskMeter({ state, item, throttled }: { state: GameState; item?: WorkIt
   const patience = item && requestPatience(state, item);
   const idle = !item && state.levels["analyze-idle"] ? idleProgress(state) : null;
   const urgent = patience && patience.remaining <= 10;
+  const progress = useFrameValue(frame => item ? workProgress(frame, item) : 0);
   const status = patience ? (urgent ? "Start soon" : "Avery is waiting")
-    : item ? stepStatus(item.kind, item.steps || 1, item.progress, item.title)
+    : item ? stepStatus(item.kind, item.steps || 1, progress, item.title)
     : idle ? "Next request" : "Waiting for Avery";
   const label = patience ? "Time left to start" : idle ? "Time until next request"
     : throttled ? "Task progress, throttled based on token usage" : "Task progress";
@@ -242,7 +244,7 @@ function TaskMeter({ state, item, throttled }: { state: GameState; item?: WorkIt
     <div className="task-meter" data-state={patience ? "waiting" : item ? "working" : "idle"}>
       <ProgressMeter item={item?.working ? item : undefined} label={label} read={patience ? patienceFill : idle ? idleFill : undefined} />
       <span role="status">{status}</span>
-      {item && canSeeSteps(state) && <span>{stepLabel(item.steps || 1)}</span>}
+      {item && canSeeSteps(state) && <span>{visibleStepLabel(item.steps || 1, progress, item.working)}</span>}
       {patience && !!state.levels["analyze-patience"] && <span role="timer">{Math.ceil(patience.remaining)}s</span>}
       {idle && <span role="timer">in {Math.ceil(idle.remaining)}s</span>}
     </div>
