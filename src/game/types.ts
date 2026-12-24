@@ -155,6 +155,8 @@ export interface UpgradeDef {
   cash?: number[];
   /** Hidden until this upgrade is owned. */
   after?: string;
+  /** Required level of the prerequisite. Defaults to one. */
+  afterLevel?: number;
 }
 
 export interface Beat {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  FUND_NAMES, MONTH, RISKS, SAVINGS_RATE, SIZES, balance, held, interestDue, marketOdds, marketStats, positionStats, quote, value,
+  FUND_NAMES, MONTH, RISKS, SAVINGS_RATE, SIZES, balance, held, interestDue, marketOdds, marketStats, monthlyIncomeRate, positionStats, quote, value,
   type Fund, type FundId, type MarketId, type Risk,
 } from "../game/finance.ts";
 import { money } from "../game/format.ts";
@@ -82,6 +82,7 @@ export function Bank({ state, dispatch }: Props) {
   const trader = !!market && state.management.agents.some(a => a.job === "Trading" && a.share > 0)
     && (fund === "stocks" || !!state.levels["trader-crypto"]);
   const odds = fund !== "savings" && state.levels["market-odds"] ? marketOdds(fund, bank[fund].risk, state.levels) : null;
+  const incomeRate = fund === "savings" ? 0 : monthlyIncomeRate(fund, state.levels);
   const deposit = quote(bank, { type: "deposit", fund, percent }, crypto);
   const withdraw = quote(bank, { type: "withdraw", fund, percent }, crypto);
   return <>
@@ -118,6 +119,10 @@ export function Bank({ state, dispatch }: Props) {
         </p>
         {odds && <p className="portfolio-note">
           Base odds {Math.round(odds.up * 100)}% up · Typical move +{Number((odds.gain * 100).toFixed(2))}% / −{Number((odds.loss * 100).toFixed(2))}%
+        </p>}
+        {incomeRate > 0 && <p className="portfolio-note">
+          {fund === "stocks" ? "Dividends" : "Staking"} {incomeRate * 100}%/mo · {money(Math.floor(market.accruedIncome))} accrued
+          {market.lastIncome > 0 && ` · Last paid ${money(market.lastIncome)}`}
         </p>}
         {trader && <p className="portfolio-note is-trader">
           Trader · {bank.desk.note || "Watching the market"}{bank.desk.saved > 0 ? ` · ${money(bank.desk.saved)} saved this month` : ""}

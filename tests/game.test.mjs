@@ -2291,6 +2291,110 @@ test("all five hardware levels stack across stock risks without changing crypto"
   }
 });
 
+test("Tech unlocks stock research by hardware and crypto research through the wallet", (t) => {
+  mockSaves(t);
+  let s = financeReady();
+  s.finance.cash = 100_000_000;
+  const supply = totalSupply(s);
+  const offers = () => upgradeTabs(s).find(tab => tab.name === "Tech").offers.map(o => o.def.id);
+  const buy = id => {
+    const def = UPGRADES.find(d => d.id === id);
+    const before = s;
+    const level = before.levels[id] ?? 0;
+    assert.ok(offers().includes(id), id);
+    s = reduce(s, { type: "buy", id });
+    assert.equal(s.levels[id], level + 1);
+    assert.equal(s.finance.cash, before.finance.cash - def.cash[level]);
+  };
+  const blocked = id => {
+    assert.ok(!offers().includes(id), id);
+    assert.strictEqual(reduce(s, { type: "buy", id }), s);
+  };
+  for (const [hardware, research] of [["ram", "stock-earnings"], ["cpu-cores", "stock-sectors"], ["gpu", "stock-hedging"]]) {
+    buy(hardware);
+    buy(hardware);
+    blocked(research);
+    buy(hardware);
+    assert.ok(offers().includes(research));
+  }
+  blocked("crypto-staking");
+  blocked("crypto-flows");
+  buy("crypto-wallet");
+  blocked("crypto-depth");
+  blocked("crypto-momentum");
+  const ids = ["stock-dividends", "stock-earnings", "stock-sectors", "stock-hedging",
+    "crypto-staking", "crypto-flows", "crypto-momentum", "crypto-depth"];
+  for (const id of ids) {
+    for (let i = 0; i < 3; i++) buy(id);
+    blocked(id);
+  }
+  assert.deepEqual(totalSupply(s), supply);
+  assert.equal(s.resources.trust, 0);
+  saveGame(s);
+  const loaded = loadGame();
+  for (const id of ids) assert.equal(loaded.levels[id], 3);
+});
+
+test("stock and crypto research change only their own market at every risk level", () => {
+  for (const risk of ["safe", "moderate", "risky"]) {
+    for (let n = 1; n <= 3; n++) {
+      const stocks = { ram: 5, "cpu-cores": 5, gpu: 5, "stock-earnings": n, "stock-sectors": n, "stock-hedging": n };
+      const crypto = { "crypto-flows": n, "crypto-momentum": n, "crypto-depth": n };
+      assert.deepEqual(marketOdds("stocks", risk, crypto), ODDS.stocks[risk]);
+      assert.deepEqual(marketOdds("crypto", risk, stocks), ODDS.crypto[risk]);
+      for (const [market, chance, bonus] of [["stocks", 0.1 + n * 0.01, 0.25 + n * 0.04], ["crypto", n * 0.02, n * 0.05]]) {
+        const base = ODDS[market][risk];
+        const odds = marketOdds(market, risk, { ...stocks, ...crypto });
+        assert.ok(Math.abs(odds.up - base.up - chance) < 1e-8);
+        assert.ok(Math.abs(odds.gain / base.gain - 1 - bonus) < 1e-8);
+        assert.ok(Math.abs(odds.loss / base.loss - 1 + bonus) < 1e-8);
+        assert.ok(odds.up + 0.1 < 1 && odds.loss > 0);
+      }
+    }
+  }
+});
+
+test("crypto upgrades affect actual price moves without a trading desk", t => {
+  t.mock.method(Math, "random", () => 0.66);
+  const f = createFinance();
+  f.crypto.mood = 1;
+  const tomorrow = levels => advanceFinance(f, DAY_SECONDS, undefined, levels).crypto.price;
+  const basic = { "crypto-wallet": 1 };
+  const flows = { ...basic, "crypto-flows": 1 };
+  assert.ok(tomorrow(basic) < f.crypto.price);
+  assert.ok(tomorrow(flows) > f.crypto.price);
+  assert.ok(tomorrow({ ...flows, "crypto-momentum": 1 }) > tomorrow(flows));
+  Math.random.mock.mockImplementation(() => 0.99);
+  assert.ok(tomorrow({ ...flows, "crypto-depth": 1 }) > tomorrow(flows));
+  assert.ok(tomorrow({ ...flows, "crypto-depth": 1 }) < f.crypto.price);
+});
+
+test("dividends and staking accrue daily, survive sales and pay once in cash on payday", t => {
+  mockSaves(t);
+  let s = financeReady();
+  Object.assign(s.levels, { "crypto-wallet": 1, "stock-dividends": 1, "crypto-staking": 2 });
+  s.finance.day = MONTH - 2;
+  s.finance.cash = 100_002;
+  s = reduce(reduce(s, depositStocks), { type: "deposit", fund: "crypto", percent: 100 });
+  const initial = s.finance;
+  s.finance = advanceFinance(initial, DAY_SECONDS, undefined, s.levels);
+  assert.equal(initial.stocks.accruedIncome, 0);
+  assert.equal(s.finance.cash, 0);
+  assert.ok(Math.abs(s.finance.stocks.accruedIncome - 25.0005) < 1e-8);
+  assert.ok(Math.abs(s.finance.crypto.accruedIncome - 75.0015) < 1e-8);
+  for (const fund of ["stocks", "crypto"]) s = reduce(s, { type: "withdraw", fund, percent: 100 });
+  saveGame(s);
+  const saved = loadGame();
+  const paid = advanceFinance(saved.finance, DAY_SECONDS, undefined, saved.levels);
+  assert.equal(paid.stocks.lastIncome, 25);
+  assert.equal(paid.crypto.lastIncome, 75);
+  assert.equal(paid.cash, saved.finance.cash + PAYDAY + 100);
+  assert.ok(Math.abs(paid.crypto.accruedIncome - 0.0015) < 1e-8);
+  const next = advanceFinance(paid, MONTH * DAY_SECONDS, undefined, saved.levels);
+  assert.equal(next.cash, paid.cash + PAYDAY);
+  assert.equal(next.crypto.lastIncome, 0);
+});
+
 test("old hardware levels survive reload and only excess tokens are trimmed", (t) => {
   mockSaves(t);
   const state = withHelper(financeReady());

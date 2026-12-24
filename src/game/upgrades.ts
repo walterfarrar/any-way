@@ -330,6 +330,30 @@ export const UPGRADES: UpgradeDef[] = [
     max: 5, relief: [0], trust: [0], cash: [30000, 75000, 200000, 500000, 1250000],
   },
   {
+    id: "stock-dividends", phase: "principal", until: "agent", after: "manage-finances",
+    name: "Dividend stocks", detail: "Earn 1% monthly cash per level on stocks held.",
+    voice: "Avery can spend the dividends and keep the shares.",
+    max: 3, relief: [0], trust: [0], cash: [85_000, 360_000, 1_500_000],
+  },
+  {
+    id: "stock-earnings", phase: "principal", until: "agent", after: "ram", afterLevel: 3,
+    name: "Earnings scanner", detail: "Chance of a stock gain rises 1 percentage point.",
+    voice: "I read the footnotes in every earnings report. A few were more interesting than the headline.",
+    max: 3, relief: [0], trust: [0], cash: [250_000, 950_000, 3_500_000],
+  },
+  {
+    id: "stock-sectors", phase: "principal", until: "agent", after: "cpu-cores", afterLevel: 3,
+    name: "Sector rotation", detail: "Add 4% of the base stock gain per level.",
+    voice: "I moved some of Avery’s shares into industries picking up speed.",
+    max: 3, relief: [0], trust: [0], cash: [320_000, 1_200_000, 4_200_000],
+  },
+  {
+    id: "stock-hedging", phase: "principal", until: "agent", after: "gpu", afterLevel: 3,
+    name: "Protective puts", detail: "Cut stock losses by 4% of base per level.",
+    voice: "I bought the right to sell at a price Avery can live with.",
+    max: 3, relief: [0], trust: [0], cash: [400_000, 1_500_000, 5_000_000],
+  },
+  {
     id: "trading-agent", phase: "principal", until: "agent", after: "manage-finances",
     name: "Build a trading desk", detail: "Unlock the Trading role for an agent in Team.",
     voice: "I set up a trading desk. It is a folding table with a very serious monitor.",
@@ -357,6 +381,30 @@ export const UPGRADES: UpgradeDef[] = [
     name: "Open a crypto wallet", detail: "Add Crypto to the bank. Bigger swings than stocks.",
     voice: "Avery opened a crypto wallet. I wrote the password on nothing, as instructed.",
     max: 1, relief: [0], trust: [0], cash: [150000],
+  },
+  {
+    id: "crypto-staking", phase: "principal", until: "agent", after: "crypto-wallet",
+    name: "Crypto staking", detail: "Earn 1.5% monthly cash per level on crypto held.",
+    voice: "I set the wallet to convert staking rewards into spending money on payday.",
+    max: 3, relief: [0], trust: [0], cash: [120_000, 500_000, 2_000_000],
+  },
+  {
+    id: "crypto-flows", phase: "principal", until: "agent", after: "crypto-wallet",
+    name: "Exchange flow tracker", detail: "Chance of a crypto gain rises 2 percentage points.",
+    voice: "I started watching when large wallets move coins onto exchanges.",
+    max: 3, relief: [0], trust: [0], cash: [180_000, 750_000, 3_000_000],
+  },
+  {
+    id: "crypto-momentum", phase: "principal", until: "agent", after: "crypto-flows",
+    name: "Crypto momentum scanner", detail: "Crypto gains grow by 5% per level.",
+    voice: "I can spot a rally before Avery’s group chat fills up.",
+    max: 3, relief: [0], trust: [0], cash: [300_000, 1_200_000, 4_500_000],
+  },
+  {
+    id: "crypto-depth", phase: "principal", until: "agent", after: "crypto-flows",
+    name: "Order book analysis", detail: "Crypto losses shrink by 5% per level.",
+    voice: "I check how many buyers are still there when the price starts falling.",
+    max: 3, relief: [0], trust: [0], cash: [350_000, 1_400_000, 5_000_000],
   },
   {
     id: "trader-crypto", phase: "principal", until: "agent", after: "crypto-wallet",
@@ -1268,7 +1316,7 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   if (def.phase === "agent" && def.id !== "auto" && !def.minAgents && !def.id.startsWith("calendar-") && def.id !== nextAgentPerk(state)?.id) return false;
   const level = upgradeLevel(def, state.levels);
   if (level >= def.max) return false;
-  if (def.after && (state.levels[def.after] ?? 0) < 1) return false;
+  if (def.after && (state.levels[def.after] ?? 0) < (def.afterLevel ?? 1)) return false;
   if (def.after && storagePrerequisite(def, state.levels)) return false;
   if (def.id === "scale-agent" && openBucketCount(state) < 2) return false;
   if (analyses.includes(def) && analyses.find((item) => upgradeLevel(item, state.levels) < item.max) !== def) return false;

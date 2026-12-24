@@ -50,15 +50,24 @@ export const ODDS: Record<MarketId, Record<Risk, { up: number; gain: number; los
   },
 };
 
-/** Hardware improves the stock picks at every risk level, even without a trader. */
+/** Market research works without a trader. Bonuses stack against the base moves. */
 export function marketOdds(market: MarketId, risk: Risk, levels?: GameState["levels"]) {
   const base = ODDS[market][risk];
-  if (market !== "stocks" || !levels) return base;
-  return {
-    up: base.up + 0.02 * (levels.ram ?? 0),
-    gain: base.gain * (1 + 0.05 * (levels["cpu-cores"] ?? 0)),
-    loss: base.loss * (1 - 0.05 * (levels.gpu ?? 0)),
+  if (!levels) return base;
+  if (market === "crypto") return {
+    up: base.up + 0.02 * (levels["crypto-flows"] ?? 0),
+    gain: base.gain * (1 + 0.05 * (levels["crypto-momentum"] ?? 0)),
+    loss: base.loss * (1 - 0.05 * (levels["crypto-depth"] ?? 0)),
   };
+  return {
+    up: base.up + 0.02 * (levels.ram ?? 0) + 0.01 * (levels["stock-earnings"] ?? 0),
+    gain: base.gain * (1 + 0.05 * (levels["cpu-cores"] ?? 0) + 0.04 * (levels["stock-sectors"] ?? 0)),
+    loss: base.loss * (1 - 0.05 * (levels.gpu ?? 0) - 0.04 * (levels["stock-hedging"] ?? 0)),
+  };
+}
+
+export function monthlyIncomeRate(market: MarketId, levels: GameState["levels"]) {
+  return market === "stocks" ? 0.01 * (levels["stock-dividends"] ?? 0) : 0.015 * (levels["crypto-staking"] ?? 0);
 }
 
 // Markets run in streaks. A bull or bear mood shifts the daily odds until it turns.
@@ -76,6 +85,9 @@ export interface Fund {
   units: number;
   /** Cash paid for the remaining units. Keep fractional cents after partial sales. */
   basis: number;
+  /** Dividends or staking rewards earned so far, including fractional cents. */
+  accruedIncome: number;
+  lastIncome: number;
   risk: Risk;
   mood: 1 | -1;
   history: number[];
@@ -109,7 +121,8 @@ export interface Desk {
 
 export function createFinance(): Finance {
   const fund = (market: MarketId): Fund =>
-    ({ price: START_PRICE[market], units: 0, basis: 0, risk: "safe", mood: 1, history: [START_PRICE[market]] });
+    ({ price: START_PRICE[market], units: 0, basis: 0, accruedIncome: 0, lastIncome: 0,
+      risk: "safe", mood: 1, history: [START_PRICE[market]] });
   const account: Finance = {
     selectedFund: "savings",
     cash: STARTING_CASH, savings: 0, accrued: 0, interest: 0, stocks: fund("stocks"), crypto: fund("crypto"),
@@ -223,6 +236,10 @@ function percent(change: number): string {
 
 function tradeDay(account: Finance, desk?: Desk, levels?: GameState["levels"]) {
   const before = { stocks: value(account.stocks), crypto: value(account.crypto) };
+  // Count each opening position once, even on days when the trader switches markets.
+  if (levels) for (const market of MARKETS) {
+    account[market].accruedIncome += before[market] * monthlyIncomeRate(market, levels) / MONTH;
+  }
   const change = { stocks: move(account.stocks, "stocks", levels), crypto: move(account.crypto, "crypto", levels) };
   if (!desk) return;
   for (const market of desk.markets) {
@@ -264,6 +281,12 @@ export function advanceFinance(prev: Finance, dt: number, desk?: Desk, levels?: 
       account.savings += payout;
       account.interest += payout;
       account.cash += PAYDAY;
+      for (const market of MARKETS) {
+        const fund = account[market];
+        fund.lastIncome = Math.floor(fund.accruedIncome);
+        fund.accruedIncome -= fund.lastIncome;
+        account.cash += fund.lastIncome;
+      }
       account.desk = { ...account.desk, calls: 0, skipped: 0, saved: 0 };
     }
   }
