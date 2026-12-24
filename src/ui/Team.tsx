@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { AgentMeters } from "./AgentMeters.tsx";
+import { agentProgress, replyCost } from "../game/inbox.ts";
+import { letterFor } from "../game/mail.ts";
 import { CalendarAgent } from "./CalendarAgent.tsx";
 import { ingenuityCap, storageUnlock } from "../game/upgrades.ts";
 import { canAuto, helperSavingsTarget, totalSupply } from "../game/engine.ts";
@@ -20,6 +22,13 @@ function TeamActivity({ state, agent, cap }: { state: GameState; agent: Speciali
   if (!agent.share) return <AgentMeters state={state} agent={agent} cap={0}
     activity="Raise share to resume" status="Off duty" />;
   if (agent.job === "Calendar") return <CalendarAgent state={state} agent={agent} />;
+  if (agent.job === "Inbox") {
+    const next = state.management.inbox?.pending[0];
+    return <AgentMeters state={state} agent={agent} cap={cap} read={agentProgress}
+      activity={next ? letterFor(next.key, next.previous).subject : "Waiting for email"}
+      status={!next ? "Idle" : agent.tokens < replyCost(state, agent) ? "Saving" : "Replying"}
+      tokenNote={(state.management.inbox?.automated ?? 0) + " sent"} />;
+  }
   if (agent.job === "Trading") {
     const account = state.finance;
     const markets = fundedMarkets(state);
@@ -78,7 +87,8 @@ export function Team({ state, dispatch }: Props) {
     const ideal = role === "Tasks" && agent?.share === 0 ? ideals.resumedTasks : ideals[role];
     const cap = agentCap(capacity, percent);
     const hint = role === "Tasks" ? "Handles requests as training allows."
-      : role === "Calendar" ? "Plans each week automatically." : "Trades Avery’s investments.";
+      : role === "Calendar" ? "Plans each week automatically."
+      : role === "Inbox" ? "Replies to emails for $5 each." : "Trades Avery’s investments.";
     return <>
       <div className="staff-head">
         <strong>{name}</strong>
@@ -87,7 +97,8 @@ export function Team({ state, dispatch }: Props) {
           if (agent) dispatch({ type: "assign-agent", id: agent.id, job: next });
           else setSelection(next);
         }}>
-          {JOBS.filter(option => option !== "Trading" || state.levels["trading-agent"]).map(option =>
+          {JOBS.filter(option => (option !== "Trading" || state.levels["trading-agent"]) &&
+            (option !== "Inbox" || state.levels["inbox-agent"])).map(option =>
             <option key={option} disabled={!roleAvailable(state, option, agent?.id)}>{option}</option>)}
         </select>}
         {agent?.own ? <span className="own-hardware">Own hardware</span> :
@@ -150,5 +161,7 @@ export function Team({ state, dispatch }: Props) {
     {state.levels["manage-calendar"] && !state.levels["calendar-agent"] && <p>Save three calendar weeks to unlock Calendar agents ({Math.min(3, m.manualWeeks)}/3).</p>}
     {state.levels["trading-agent"] && !m.agents.some(a => a.job === "Trading") &&
       <p>Assign an agent to Trading to work Avery’s investments.</p>}
+    {state.levels["inbox-agent"] && !m.agents.some(a => a.job === "Inbox") &&
+      <p>Assign an agent to Inbox to answer email.</p>}
   </>;
 }

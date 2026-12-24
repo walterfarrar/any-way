@@ -180,6 +180,7 @@ export default function App() {
           next.finance?.day !== current.finance?.day ||
           next.nextWorkId !== current.nextWorkId ||
           next.management.weeks !== current.management.weeks ||
+          next.management.inbox?.pending !== current.management.inbox?.pending ||
           (next.management.delegated && calendarPhase(next).label !== calendarPhase(current).label) ||
           next.stats.resolved !== current.stats.resolved ||
           next.queue.length !== current.queue.length ||

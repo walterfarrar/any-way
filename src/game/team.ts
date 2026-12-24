@@ -3,7 +3,7 @@ import { DAY_SECONDS, MARKETS, value, workPrice, type MarketId } from "./finance
 import type { GameState, WorkItem } from "./types.ts";
 import { peakCalendarTrust, WEEK_SECONDS, type Management } from "./management.ts";
 
-export const JOBS = ["Tasks", "Calendar", "Trading"] as const;
+export const JOBS = ["Tasks", "Calendar", "Trading", "Inbox"] as const;
 export type Job = typeof JOBS[number];
 export interface Specialist {
   id: number;
@@ -149,6 +149,7 @@ export function idealTokenShares(s: GameState, draft?: Job) {
     Calendar: s.levels["calendar-allocation"]
       ? Math.ceil(calendarGoal(s).tokens * 100 / totalSupply(s).cap / SHARE_STEP) * SHARE_STEP : undefined,
     Trading: s.levels["trading-allocation"] ? tradingShare(s) : undefined,
+    Inbox: s.levels["inbox-allocation"] ? SHARE_STEP : undefined,
   };
   // The limit warning must not reveal recommendations the player hasn't bought.
   const { helper, agents } = s.management;
@@ -211,6 +212,7 @@ export function roleAvailable(s: GameState, job: Job, id?: number) {
   if (job === "Tasks") return true;
   if (m.agents.some(a => a.id !== id && a.job === job)) return false;
   if (job === "Calendar") return !!s.levels["calendar-agent"];
+  if (job === "Inbox") return !!(s.finance && s.levels["tasks-spinoff"] && s.levels["inbox-agent"]);
   return !!s.levels["trading-agent"];
 }
 
@@ -270,6 +272,7 @@ export function updateTeam(s: GameState, action: TeamAction, capacity: number): 
   s.tokens -= transfer;
   agent.tokens += transfer;
   agent.share = share;
+  if (m.inbox && agent.job === "Inbox" && (!share || job !== "Inbox")) delete m.inbox.handling;
   if (job === "Calendar") s.flags["calendar-assigned"] = true;
   if (agent.job !== job) {
     // Keep partial requests with the original specialty, including tokens already paid.

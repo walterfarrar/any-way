@@ -1,14 +1,16 @@
 import { totalSupply } from "./supply.ts";
 import type { Specialist } from "./team.ts";
+import type { Inbox } from "./inbox.ts";
 import type { GameState } from "./types.ts";
 
-export const AREAS = ["Tasks", "Team", "Calendar", "Bank"] as const;
+export const AREAS = ["Tasks", "Inbox", "Team", "Calendar", "Bank"] as const;
 type Area = typeof AREAS[number];
 export const FOCUS = ["Work", "Health", "Family"] as const;
 export const WEEK_SECONDS = 30;
 
 export interface Management {
   area: Area;
+  inbox?: Inbox;
   helper: Specialist | null;
   agents: Specialist[];
   weeks: number;
@@ -50,6 +52,7 @@ export function areas(s: GameState): Area[] {
   return AREAS.filter(area => {
     switch (area) {
       case "Tasks": return !tasksAutomated(s);
+      case "Inbox": return tasksAutomated(s);
       case "Team": return true;
       case "Calendar": return !!s.levels["manage-calendar"];
       case "Bank": return !!s.finance;

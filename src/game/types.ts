@@ -1,4 +1,5 @@
 import type { TeamAction } from "./team.ts";
+import type { InboxAction } from "./inbox.ts";
 import type { Management, ManagementAction } from "./management.ts";
 import type { Finance, FinanceAction } from "./finance.ts";
 
@@ -253,6 +254,7 @@ export interface GameState {
 
 export type Action =
   | TeamAction
+  | InboxAction
   | ManagementAction
   | FinanceAction
   | { type: "start" }

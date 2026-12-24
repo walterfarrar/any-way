@@ -15,6 +15,7 @@ const BUY_IDS = [
   "token-flow",
   "token-reservoir",
   "token-surge",
+  "token-reserve",
   "gate-recommend",
   "gate-phone",
   "gate-message",

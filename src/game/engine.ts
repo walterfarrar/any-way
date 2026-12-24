@@ -29,6 +29,7 @@ import {
   spinOffTasks, startCalendarWeek, tradingMarkets, tradeCost, updateTeam, teamCost, teamTime, type Specialist,
 } from "./team.ts";
 import { calendarPenalty, calendarReward, createManagement, manageLife, WEEK_SECONDS, tasksAutomated } from "./management.ts";
+import { advanceInbox, handleMail, inboxAgent, startInbox } from "./inbox.ts";
 import { refillRate, totalSupply } from "./supply.ts";
 export { planSupply, tokenPoolBonus, totalSupply } from "./supply.ts";
 import { advanceFinance, createFinance, manage, retireTrust, workReward, type Desk } from "./finance.ts";
@@ -1926,6 +1927,8 @@ function buy(prev: GameState, id: string): GameState {
   if (id === "auto" && state.finance && state.levels.auto === MAX_AUTO_STEPS) state.levels["tasks-spinoff"] = 1;
   if (state.levels["tasks-spinoff"] && !prev.levels["tasks-spinoff"]) {
     spinOffTasks(state);
+    startInbox(state);
+    if (state.management.area === "Tasks") state.management.area = "Inbox";
     refill(state);
   }
   if (id === "auto" && state.flags["hold-household"]) {
@@ -2039,6 +2042,15 @@ function applyAction(prev: GameState, action: Action): GameState {
 
   const state = structuredClone(prev);
   switch (action.type) {
+    case "mail-assist": case "reply": {
+      const result = handleMail(state, action);
+      if (!result) return prev;
+      if (result !== true) {
+        payForWork(state, result.amount);
+        say(state, result.feedback);
+      }
+      return state;
+    }
     case "start-helper": case "create-agent": case "assign-agent": case "agent-share": {
       const line = updateTeam(state, action, totalSupply(state).cap);
       if (line === false) return prev;
@@ -2222,7 +2234,7 @@ export function tick(prev: GameState, dt: number, mode: PlayMode = "active"): Ga
     stats: { ...prev.stats },
     flags: { ...prev.flags },
     queue: prev.queue.map((item) => ({ ...item })),
-    management: prev.management.helper || prev.management.agents.length || (prev.phase === "agent" && prev.levels["manage-calendar"]) ? {
+    management: prev.management.helper || prev.management.agents.length || tasksAutomated(prev) || (prev.phase === "agent" && prev.levels["manage-calendar"]) ? {
       ...prev.management,
       helper: prev.management.helper && { ...prev.management.helper },
       agents: prev.management.agents.map(a => ({ ...a, work: a.work && { ...a.work } })),
@@ -2251,7 +2263,7 @@ function advance(state: GameState, step: number, mode: PlayMode) {
   state.elapsed += step;
   const m = state.management;
   // Leave the hidden Tasks tab for good, so pausing the agents later doesn't pull the view back.
-  if (m.area === "Tasks" && tasksAutomated(state)) m.area = "Team";
+  if (m.area === "Tasks" && tasksAutomated(state)) m.area = "Inbox";
   if (state.phase === "agent" && state.levels["manage-calendar"] && !m.delegated && m.calendarDue > 0) {
     while (state.elapsed >= m.calendarDue) {
       const before = { ...state.resources };
@@ -2274,6 +2286,14 @@ function advance(state: GameState, step: number, mode: PlayMode) {
       const waiting = waitingRequest(state);
       refill(state);
       if (state.management.helper || state.management.agents.length) progressTeam(state, step);
+      if (tasksAutomated(state)) {
+        const reward = advanceInbox(state, mode === "active");
+        if (reward) {
+          const cash = payForWork(state, reward);
+          const agent = inboxAgent(state);
+          if (agent) agent.reward = { at: Date.now(), cash };
+        }
+      }
       checkIn(state, step);
       const manualFree = progressHandling(state, step);
       const agentFree = state.phase === "agent" ? progressAutos(state, step) : step;

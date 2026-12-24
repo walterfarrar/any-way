@@ -1,12 +1,13 @@
 import { MAX_AUTO_STEPS, MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
 import { restoreFinance, retireTrust } from "./finance.ts";
 import { AREAS } from "./management.ts";
+import { startInbox } from "./inbox.ts";
 import { allocated, agentCap, discountCalendarWeek, MAX_SHARED, newAgent, SHARE_STEP, spinOffTasks, type Job, type Specialist } from "./team.ts";
 import { applyOffline, createGame, grantLegacyBucketGates, planSupply, runTokenCost, taskTokenCost, tokenPoolBonus, tokenSupply, totalSupply } from "./engine.ts";
 import type { GameState, WorkItem } from "./types.ts";
 
 function asTaskJob(job: string | undefined): Job {
-  return job === "Calendar" || job === "Trading" ? job : "Tasks";
+  return job === "Calendar" || job === "Trading" || job === "Inbox" ? job : "Tasks";
 }
 
 function migrateSpecialist(agent: Specialist): Specialist {
@@ -204,6 +205,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   if (finance) retireTrust(state);
   if (replaceForecast) discountCalendarWeek(state);
   if (state.phase === "agent" && levels["tasks-spinoff"]) spinOffTasks(state);
+  startInbox(state);
   // Old RAM purchases could leave the player and agents above their current caps.
   if (levels.ram) {
     state.tokens = Math.min(state.tokens, tokenSupply(state).cap);

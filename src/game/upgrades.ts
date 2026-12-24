@@ -236,9 +236,51 @@ export const UPGRADES: UpgradeDef[] = [
   },
   {
     id: "tasks-spinoff", phase: "agent", minSteps: MAX_AUTO_STEPS, minAgents: 1,
-    name: "Spin off the task agent", detail: "Automate all tasks and unlock Manage Finances.",
-    voice: "My helper has its own rack and handles every request. Avery’s ready to talk about money.",
+    name: "Spin off the task agent", detail: "Automate tasks. Unlock Inbox and Manage Finances.",
+    voice: "My helper handles every request now. Avery asked me to start answering emails.",
     max: 1, relief: [0], trust: [10_000], tokens: [6000], ingenuity: [20],
+  },
+  {
+    id: "inbox-priority", phase: "agent", minAgents: 1, after: "tasks-spinoff",
+    name: "Priority Inbox", detail: "Flag emails with 15 seconds or less to reply.",
+    voice: "I put a flag on anything that needs a quick answer.",
+    max: 1, relief: [0], trust: [0], ingenuity: [5],
+  },
+  {
+    id: "inbox-memory", phase: "agent", minAgents: 1, after: "tasks-spinoff",
+    name: "Conversation Memory", detail: "Show relevant sent replies automatically.",
+    voice: "I keep Avery’s promises beside each follow-up.",
+    max: 1, relief: [0], trust: [0], ingenuity: [10],
+  },
+  {
+    id: "inbox-draft", phase: "agent", minAgents: 1, after: "inbox-memory",
+    name: "Draft Assistant", detail: "Remove the worst reply from each email.",
+    voice: "A few drafts belong in the trash.",
+    max: 1, relief: [0], trust: [0], ingenuity: [15],
+  },
+  {
+    id: "inbox-receipts", phase: "agent", minAgents: 1, after: "inbox-priority",
+    name: "Read Receipts", detail: "Get 60 seconds to reply instead of 45.",
+    voice: "People give me another fifteen seconds when they know I've seen their email.",
+    max: 1, relief: [0], trust: [0], ingenuity: [15],
+  },
+  {
+    id: "inbox-predict", phase: "agent", minAgents: 1, after: "inbox-draft",
+    name: "Predict Reactions", detail: "Preview the reward for each reply.",
+    voice: "I can tell which replies Avery would be happy to sign.",
+    max: 1, relief: [0], trust: [0], ingenuity: [20],
+  },
+  {
+    id: "inbox-agent", phase: "agent", minAgents: 1, after: "manage-finances",
+    name: "Inbox Agent", detail: "Assign an agent in Team to earn $5 per reply.",
+    voice: "Avery agreed to let a specialist sign the routine replies.",
+    max: 1, relief: [0], trust: [0], cash: [25_000],
+  },
+  {
+    id: "inbox-allocation", phase: "agent", minAgents: 1, after: "inbox-agent",
+    name: "Inbox token advisor", detail: "Show the ideal token share for email replies.",
+    voice: "I know how much room to leave for the next message.",
+    max: 1, relief: [0], trust: [0], cash: [5_000],
   },
   {
     id: "manage-finances",
@@ -456,6 +498,19 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1,
     relief: [0],
     trust: [940],
+  },
+  {
+    id: "token-reserve",
+    phase: "principal",
+    until: "agent",
+    after: "token-surge",
+    minSteps: MAX_AUTO_STEPS,
+    name: "A second reservoir",
+    detail: "Hold 3,600 more tokens.",
+    voice: "I built a second reservoir so the team can keep working while I save up.",
+    max: 1,
+    relief: [0],
+    trust: [5_000],
   },
   {
     id: "warm-morning",
@@ -1205,6 +1260,7 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   if (missingPlan(state, def) || needsTraining(state, def)) return false;
   if (def.minWeeks && state.management.manualWeeks < def.minWeeks) return false;
   if (def.id === "calendar-recurring" && !state.flags["calendar-assigned"]) return false;
+  if (def.id.startsWith("inbox-") && !state.levels["tasks-spinoff"]) return false;
   if (def.cash && !state.finance) return false;
   if (def.id === "trader-crypto" && !state.levels["trading-agent"]) return false;
   if (def.minAgents && state.management.agents.length + 1 < def.minAgents) return false;

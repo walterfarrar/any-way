@@ -5,6 +5,8 @@ import { money } from "../game/format.ts";
 import type { Action, GameState } from "../game/types.ts";
 import { Team } from "./Team.tsx";
 import { Bank } from "./Bank.tsx";
+import { Inbox } from "./Inbox.tsx";
+import { mailWindow, remainingMail } from "../game/inbox.ts";
 import { CalendarAgent } from "./CalendarAgent.tsx";
 import { calendarFill, idleFill, patienceFill } from "./frames.ts";
 import { MeterFill } from "./MeterFill.tsx";
@@ -20,6 +22,7 @@ export function WorkNav({ state, dispatch }: Props) {
   if (!unlocked.length) return null;
   const m = state.management;
   const current = currentArea(state);
+  const first = m.inbox?.pending[0];
   const pending = waitingRequest(state);
   const patience = pending && requestPatience(state, pending);
   const idle = !patience && state.levels["analyze-idle"] ? idleProgress(state) : null;
@@ -31,6 +34,12 @@ export function WorkNav({ state, dispatch }: Props) {
     {unlocked.map(area => <button key={area} aria-pressed={area === current}
       onClick={() => dispatch({ type: "view", area })}>
       {area}
+      {area === "Inbox" && first && <>
+        <strong className="mail-count">{m.inbox?.pending.length}</strong>
+        <i className="tab-deadline" data-urgent={remainingMail(state, first) <= 10} aria-hidden="true">
+          <MeterFill read={frame => remainingMail(frame, first) / mailWindow(frame)} />
+        </i>
+      </>}
       {area === "Tasks" && patience && <>
         {current !== "Tasks" && <strong className="new-task" role="status">New Task</strong>}
         <i className="tab-deadline" data-urgent={patience.remaining <= 10} aria-hidden="true">
@@ -96,6 +105,9 @@ function Calendar({ state, dispatch }: Props) {
 
 export function ManagementPanel(props: Props) {
   const area = currentArea(props.state);
+  if (area === "Inbox") return <section className="planner card inbox-window" aria-label="Inbox">
+    <Inbox {...props} />
+  </section>;
   if (area === "Team") return <section className="task-window planner card team-window" aria-label="Team">
     <Team {...props} />
   </section>;

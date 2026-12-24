@@ -14,7 +14,8 @@ export function planSupply(plan: PlanId): { perSecond: number; cap: number } {
 
 export function tokenPoolBonus(levels: GameState["levels"]): { cap: number; rate: number } {
   return {
-    cap: (levels["spare-charge"] ? 400 : 0) + (levels["token-well"] ? 800 : 0) + (levels["token-reservoir"] ? 1200 : 0),
+    cap: (levels["spare-charge"] ? 400 : 0) + (levels["token-well"] ? 800 : 0)
+      + (levels["token-reservoir"] ? 1200 : 0) + (levels["token-reserve"] ? 3600 : 0),
     rate: (levels["spare-charge"] ? 1.35 : 1) * (levels["token-flow"] ? 1.2 : 1) * (levels["token-surge"] ? 1.25 : 1),
   };
 }

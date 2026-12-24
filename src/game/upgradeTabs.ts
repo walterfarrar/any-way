@@ -24,7 +24,10 @@ export interface UpgradeTab {
   ready: boolean;
 }
 
-const MIND_UPGRADES = new Set(["invent", "think-wait", "think-stay", "think-through", "spare-charge", "token-well", "token-flow", "token-reservoir", "token-surge"]);
+const MIND_UPGRADES = new Set([
+  "invent", "think-wait", "think-stay", "think-through",
+  "spare-charge", "token-well", "token-flow", "token-reservoir", "token-surge", "token-reserve",
+]);
 
 function category(def: UpgradeDef): TabName {
   if (def.cash) return "Tech";

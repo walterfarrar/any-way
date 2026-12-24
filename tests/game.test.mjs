@@ -10,6 +10,8 @@ import {
 } from "../src/game/engine.ts";
 import { loadChangedGame, loadGame, saveGame } from "../src/game/storage.ts";
 import { areas, calendarReward, currentArea, tasksAutomated, weekPlan } from "../src/game/management.ts";
+import { invitationKeys, letterFor, singleKeys } from "../src/game/mail.ts";
+import { mailWindow, remainingMail } from "../src/game/inbox.ts";
 import { agentTrustMultiplier, allocated, delegatedWeekTrust, idealAgentShare, idealTokenShares, TRADE_SHARE } from "../src/game/team.ts";
 import { subscriptionOffer, subscriptionProgress, upgradeTabs } from "../src/game/upgradeTabs.ts";
 
@@ -184,12 +186,12 @@ test("each subscription needs purchases from all four tabs regardless of lifetim
 
 test("each plan has a reachable set of new purchases before moving up", () => {
   let state = reduce(createGame(), { type: "start" });
-  state.resources.trust = 80_000;
+  state.resources.trust = 85_000;
   for (const [plan, expected] of [
     ["basic", { Tasks: 5, Analyze: 4, Mind: 5, Agents: 5 }],
     ["plus", { Tasks: 5, Analyze: 2, Mind: 3, Agents: 4 }],
     ["pro", { Tasks: 7, Analyze: 2, Mind: 4, Agents: 3 }],
-    ["ultra", { Tasks: 7, Analyze: 1, Mind: 6, Agents: 6, Tech: 5 }],
+    ["ultra", { Tasks: 7, Analyze: 1, Mind: 7, Agents: 13, Tech: 4 }],
   ]) {
     assert.equal(state.plan, plan);
     const purchases = {};
@@ -333,7 +335,7 @@ test("partly owned upgrades describe only the remaining benefits", () => {
 test("the complete Avery path fits the resource caps and upgrade budget", () => {
   let state = reduce(createGame(), { type: "start" });
   state.plan = "ultra";
-  state.resources.trust = 77_006;
+  state.resources.trust = 82_006;
   // Spend trust on the entire early upgrade path before retiring it at the bank.
   const upgrades = UPGRADES.filter((def) => !def.cash && !def.id.startsWith("calendar-") && (def.minAgents ?? 0) <= 1 && (def.phase === "principal" || def.phase === "agent"))
     .sort((a, b) => Number(a.id === "manage-finances") - Number(b.id === "manage-finances"));
@@ -341,7 +343,7 @@ test("the complete Avery path fits the resource caps and upgrade budget", () => 
   let ingenuity = 0;
   let tokens = 0;
   let purchases = 0;
-  while (purchases < 70) {
+  while (purchases < 80) {
     state.tokens = tokenSupply(state).cap;
     state.resources.ingenuity = ingenuityCap(state);
     const offer = upgrades.find((def) => {
@@ -365,14 +367,14 @@ test("the complete Avery path fits the resource caps and upgrade budget", () => 
   }
   for (const def of upgrades) assert.equal(upgradeLevel(def, state.levels), def.max, def.id);
   assert.deepEqual(limits, [2, 3, 5, 7, 9, 11, MAX_AUTO_STEPS]);
-  assert.equal(purchases, 69);
+  assert.equal(purchases, 75);
   assert.equal(state.resources.trust, 0);
-  assert.equal(ingenuity, 136);
+  assert.equal(ingenuity, 201);
   assert.equal(tokens, 24000);
   assert.equal(ingenuityCap(state), 30);
   assert.equal(ingenuityRate(state), 0.36);
   assert.equal(familiarTrust(state), 1.48);
-  assert.equal(tokenSupply(state).cap, 11400);
+  assert.equal(tokenSupply(state).cap, 15_000);
   assert.ok(Math.abs(tokenRate(state) - 300 * 1.35 * 1.2 * 1.25 * 1.5 * 1.2) < 1e-8);
 });
 
@@ -402,6 +404,34 @@ test("late token upgrades raise the pool around longer automation", () => {
   const surge = reduce(state, { type: "buy", id: "token-surge" });
   assert.equal(surge.resources.trust, 2060);
   assert.ok(Math.abs(totalSupply(surge).perSecond - totalSupply(state).perSecond * 1.25) < 1e-8);
+});
+
+test("a second reservoir leaves spinoff capacity with 60% shared and preserves balances", (t) => {
+  mockSaves(t);
+  const buy = { type: "buy", id: "token-reserve" };
+  const state = spinoffReady();
+  Object.assign(state.levels, { "token-well": 1, "token-flow": 1, "token-reservoir": 1 });
+  assert.strictEqual(reduce(state, buy), state);
+  state.levels["token-surge"] = 1;
+  const shared = reduce(state, resize(1, 45));
+  assert.equal(allocated(shared.management), 60);
+  assert.equal(totalSupply(shared).cap, 11_400);
+  assert.ok(upgradeTabs(shared).find(tab => tab.name === "Mind").offers.some(({ def }) => def.id === buy.id));
+  shared.resources.trust = 4_999;
+  assert.strictEqual(reduce(shared, buy), shared);
+  shared.resources.trust = 15_000;
+  const bought = reduce(shared, buy);
+  assert.equal(bought.resources.trust, 10_000);
+  assert.equal(bought.tokens, shared.tokens);
+  assert.deepEqual(bought.management, shared.management);
+  assert.equal(totalSupply(bought).perSecond, totalSupply(shared).perSecond);
+  assert.equal(tokenSupply(bought).cap, 6_000);
+  assert.strictEqual(reduce(bought, buy), bought);
+  bought.tokens = tokenSupply(bought).cap;
+  saveGame(bought);
+  const loaded = loadGame();
+  assert.equal(loaded.tokens, 6_000);
+  assert.equal(reduce(loaded, spinOff).levels[spinOff.id], 1);
 });
 
 test("Basic can afford both analysis effects and the first familiarity bundle", () => {
@@ -1572,12 +1602,142 @@ test("the dedicated helper keeps earning trust from zero without a calendar or e
   const spun = reduce(reduce(s, { type: "buy", id: "auto" }), spinOff);
   assert.equal(spun.resources.trust, 0);
   assert.equal(spun.management.agents.length, 0);
-  assert.deepEqual(areas(spun), ["Team"]);
+  assert.deepEqual(areas(spun), ["Inbox", "Team"]);
   assert.ok(upgradeVisible(spun, UPGRADES.find(d => d.id === openBank.id)));
   assert.strictEqual(reduce(spun, openBank), spun);
-  const working = playSeconds(spun, 300);
+  // Emails that arrive and expire while unattended don't drain the helper's earnings.
+  let working = spun;
+  for (let i = 0; i < 60; i++) working = tick(working, 5, "inactive");
   assert.ok(working.resources.trust > 0);
   assert.ok(working.stats.automated > spun.stats.automated);
+});
+
+test("Inbox opens at spinoff, delivers independently across tabs and expires only the oldest email", t => {
+  const ready = spinoffReady();
+  ready.management.area = "Tasks";
+  assert.strictEqual(reduce(ready, { type: "view", area: "Inbox" }), ready);
+  t.mock.method(Math, "random", () => 0);
+  const spun = reduce(ready, spinOff);
+  const first = spun.management.inbox.pending[0];
+  assert.equal(currentArea(spun), "Inbox");
+  assert.equal(remainingMail(spun, first), 45);
+  const team = reduce(spun, { type: "view", area: "Team" });
+  assert.equal(playSeconds(team, 6.9).management.inbox.pending.length, 1);
+  const seven = playSeconds(team, 43);
+  assert.equal(seven.management.inbox.pending.length, 7);
+  assert.equal(spun.management.inbox.pending.length, 1);
+  const expired = tick(seven, 2);
+  assert.equal(expired.management.inbox.pending[0].id, 2);
+  assert.equal(remainingMail(expired, expired.management.inbox.pending[0]), 7);
+  assert.equal(expired.management.inbox.last.amount, -50);
+  assert.strictEqual(reduce(expired, { type: "reply", id: first.id, choice: 0 }), expired);
+  const extended = reduce(seven, { type: "buy", id: "inbox-receipts" });
+  assert.strictEqual(extended, seven);
+  seven.resources.ingenuity = 30;
+  const flagged = reduce(seven, { type: "buy", id: "inbox-priority" });
+  const longer = reduce(flagged, { type: "buy", id: "inbox-receipts" });
+  assert.equal(mailWindow(longer), 60);
+  assert.equal(playSeconds(longer, 16).management.inbox.pending.length, 7);
+  assert.equal(remainingMail(longer, first), 17);
+  t.mock.method(Math, "random", () => 0.999);
+  const slow = reduce(ready, spinOff);
+  assert.equal(playSeconds(slow, 12.9).management.inbox.pending.length, 1);
+  assert.equal(playSeconds(slow, 13).management.inbox.pending.length, 2);
+});
+
+test("replies are final, pay once and change the best answer in the next thread", t => {
+  mockSaves(t);
+  const spun = reduce(spinoffReady(), spinOff);
+  const yes = { type: "reply", id: 1, choice: 0 };
+  const sent = reduce(spun, yes);
+  assert.equal(sent.resources.trust - spun.resources.trust, 650);
+  assert.equal(sent.stats.trustEarned - spun.stats.trustEarned, 650);
+  assert.strictEqual(reduce(sent, yes), sent);
+  assert.strictEqual(reduce(spun, { ...yes, choice: 3 }), spun);
+  assert.equal(reduce(spun, { ...yes, choice: 2 }).resources.trust - spun.resources.trust, 250);
+  const other = reduce(spun, { ...yes, choice: 1 });
+  assert.equal(other.resources.trust, spun.resources.trust);
+  const follow = playSeconds(sent, 13);
+  const free = playSeconds(other, 13);
+  const best = s => {
+    const mail = s.management.inbox.pending[0];
+    return letterFor(mail.key, mail.previous).replies.find(r => r.reward === 650).text;
+  };
+  assert.notEqual(best(follow), best(free));
+  const recall = { type: "mail-assist", id: 2, tool: "recall" };
+  const analysis = { ...recall, tool: "analyze" };
+  const read = reduce(follow, recall);
+  assert.equal(read.tokens, follow.tokens - 750);
+  assert.strictEqual(reduce(read, recall), read);
+  const analyzed = reduce(read, analysis);
+  assert.equal(analyzed.tokens, read.tokens - 1500);
+  assert.strictEqual(reduce(analyzed, analysis), analyzed);
+  saveGame(analyzed);
+  const loaded = loadGame();
+  assert.deepEqual(loaded.management.inbox, analyzed.management.inbox);
+  assert.deepEqual(applyOffline(loaded, loaded.savedAt + 600_000).management.inbox, analyzed.management.inbox);
+  follow.tokens = 749;
+  assert.strictEqual(reduce(follow, recall), follow);
+  follow.resources.ingenuity = 30;
+  const memory = reduce(follow, { type: "buy", id: "inbox-memory" });
+  assert.strictEqual(reduce(memory, recall), memory);
+  const draft = reduce(memory, { type: "buy", id: "inbox-draft" });
+  assert.equal(draft.levels["inbox-draft"], 1);
+  assert.strictEqual(reduce(draft, { type: "reply", id: 2, choice: 2 }), draft);
+  delete loaded.management.inbox;
+  saveGame(loaded);
+  assert.equal(loadGame().management.inbox.pending.length, 1);
+});
+
+test("every email and both branches of each commitment have three distinct replies and one best choice", () => {
+  const letters = [...singleKeys, ...invitationKeys].map(key => letterFor(key));
+  for (const key of invitationKeys) {
+    for (const booked of [false, true]) letters.push(letterFor(key, { booked }));
+  }
+  for (const letter of letters) {
+    assert.equal(new Set(letter.replies.map(r => r.text)).size, 3);
+    assert.equal(letter.replies.filter(r => r.reward === 650).length, 1);
+    assert.equal(letter.replies.filter(r => r.reward === 0).length, 1);
+  }
+});
+
+test("banked Inbox pays cash, stops penalties and supports one funded agent with manual takeover", t => {
+  mockSaves(t);
+  const preBank = reduce(spinoffReady(), spinOff);
+  const buyAgent = { type: "buy", id: "inbox-agent" };
+  assert.strictEqual(reduce(preBank, buyAgent), preBank);
+  const bank = reduce(preBank, openBank);
+  const answered = reduce(bank, { type: "reply", id: 1, choice: 0 });
+  assert.equal(answered.finance.cash, bank.finance.cash + 650);
+  assert.equal(answered.resources.trust, 0);
+  assert.equal(answered.stats.trustEarned, bank.stats.trustEarned);
+  const late = playSeconds(bank, 45);
+  assert.equal(late.management.inbox.last.label, "Expired");
+  assert.equal(late.management.inbox.last.amount, 0);
+  assert.strictEqual(reduce(bank, assign(1, "Inbox")), bank);
+  const available = reduce(bank, buyAgent);
+  const assigned = reduce(available, assign(1, "Inbox"));
+  assert.equal(assigned.management.agents[0].job, "Inbox");
+  assigned.resources.ingenuity = 30;
+  assert.strictEqual(reduce(assigned, hire("Inbox", 5)), assigned);
+  assert.equal(idealTokenShares(assigned).Inbox, undefined);
+  const advised = reduce(assigned, { type: "buy", id: "inbox-allocation" });
+  assert.equal(idealTokenShares(advised).Inbox, 5);
+  const working = tick(advised, 0.1);
+  assert.equal(working.management.inbox.handling.id, 1);
+  saveGame(working);
+  const restored = loadGame();
+  assert.equal(restored.management.agents[0].job, "Inbox");
+  const done = tick(restored, 4.01);
+  assert.equal(done.management.inbox.sent.length, 1);
+  assert.equal(done.management.agents[0].completed, 1);
+  assert.equal(done.management.inbox.last.amount, 500);
+  assert.ok(done.finance.cash >= restored.finance.cash + 500);
+  assert.equal(done.resources.trust, 0);
+  const off = reduce(working, resize(1, 0));
+  assert.equal(tick(off, 5).management.inbox.pending.length, 1);
+  const takeover = reduce(working, { type: "reply", id: 1, choice: 0 });
+  assert.equal(tick(takeover, 5).management.agents[0].completed, 0);
 });
 
 test("banked saves retire leftover trust once without changing the account or lifetime progress", (t) => {
@@ -2286,7 +2446,7 @@ test("spinoff takes over a running 14-step request and frees the helper's share 
   assert.ok(tasksAutomated(home));
   assert.ok(allTasksAutomated(home));
   assert.ok(!areas(home).includes("Tasks"));
-  assert.equal(currentArea({ ...home, management: { ...home.management, area: "Tasks" } }), "Team");
+  assert.equal(currentArea({ ...home, management: { ...home.management, area: "Tasks" } }), "Inbox");
   const handed = home.queue.find(item => item.id === request.id);
   assert.equal(handed.progress, partial.progress);
   assert.equal(handed.tokenSpent, partial.tokenSpent);
@@ -2296,7 +2456,7 @@ test("spinoff takes over a running 14-step request and frees the helper's share 
   assert.ok(later.queue.every(item => canAuto(later, item)));
   assert.ok(!later.queue.some(item => item.id === request.id));
   const stored = tick({ ...home, management: { ...home.management, area: "Tasks" } }, 0.1);
-  assert.equal(stored.management.area, "Team");
+  assert.equal(stored.management.area, "Inbox");
   assert.strictEqual(reduce(home, { type: "agent", on: false }), home);
   assert.strictEqual(reduce(home, { type: "agent-share", id: 0, share: 10 }), home);
 });
