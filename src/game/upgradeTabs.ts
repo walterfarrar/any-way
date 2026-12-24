@@ -29,7 +29,7 @@ const MIND_UPGRADES = new Set(["invent", "think-wait", "think-stay", "think-thro
 function category(def: UpgradeDef): TabName {
   if (def.cash) return "Tech";
   if (def.tokens) return "Analyze";
-  if (def.id === "scale-agent" || def.id === "calendar-agent" || def.id === "calendar-recurring") return "Agents";
+  if (def.id === "scale-agent" || def.id === "calendar-agent" || def.id === "calendar-recurring" || def.id === "calendar-allocation") return "Agents";
   if (def.ingenuity || MIND_UPGRADES.has(def.id)) return "Mind";
   return "Tasks";
 }

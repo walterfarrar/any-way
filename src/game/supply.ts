@@ -1,6 +1,12 @@
 import { PLANS } from "./content.ts";
 import type { GameState, PlanId } from "./types.ts";
 
+// Refill starts at half the plan rate. Momentum adds up to one plan rate.
+export function refillRate(perSecond: number, cap: number, tokens: number, hasMomentum: boolean) {
+  const momentum = hasMomentum && cap > 0 ? Math.max(0, Math.min(1, tokens / cap)) : 0;
+  return perSecond * (0.5 + momentum);
+}
+
 export function planSupply(plan: PlanId): { perSecond: number; cap: number } {
   const found = PLANS.find((item) => item.id === plan);
   return { perSecond: found?.tokenRate ?? 28, cap: found?.tokenCap ?? 1200 };

@@ -68,6 +68,11 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
   const replaceForecast = levels["calendar-forecast"] && !levels["calendar-recurring"];
   if (replaceForecast) levels["calendar-recurring"] = 1;
   delete levels["calendar-forecast"];
+  // Players who bought the original advisor keep every recommendation.
+  if (levels["team-allocation"]) {
+    levels["tasks-allocation"] = levels["calendar-allocation"] = levels["trading-allocation"] = 1;
+  }
+  delete levels["team-allocation"];
   if (levels["token-balance"]) levels["agent-priority"] = 1;
   delete levels["token-balance"];
   // Existing access to money includes the newly preceding life choices.

@@ -1,14 +1,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { workProgress } from "./frames.ts";
-import { MeterFill } from "./MeterFill.tsx";
+import { AgentMeters } from "./AgentMeters.tsx";
 import { CalendarAgent } from "./CalendarAgent.tsx";
-import { AgentOutcome } from "./Outcome.tsx";
 import { ingenuityCap, storageUnlock } from "../game/upgrades.ts";
 import { canAuto, helperSavingsTarget, totalSupply } from "../game/engine.ts";
-import { DAY_SECONDS, value as fundValue } from "../game/finance.ts";
+import { DAY_SECONDS } from "../game/finance.ts";
 import { formatWorkPrice } from "../game/format.ts";
 import {
-  agentCap, agentPrice, allocated, calendarGoal, JOBS, MAX_SHARED, roleAvailable, SHARE_STEP,
+  agentCap, agentPrice, allocated, fundedMarkets, idealTokenShares, JOBS, MAX_SHARED, roleAvailable, SHARE_STEP,
   type Job, type Specialist,
 } from "../game/team.ts";
 import type { Action, GameState } from "../game/types.ts";
@@ -16,6 +14,30 @@ import type { Action, GameState } from "../game/types.ts";
 interface Props {
   state: GameState;
   dispatch: (action: Action) => void;
+}
+
+function TeamActivity({ state, agent, cap }: { state: GameState; agent: Specialist; cap: number }) {
+  if (!agent.share) return <AgentMeters state={state} agent={agent} cap={0}
+    activity="Raise share to resume" status="Off duty" />;
+  if (agent.job === "Calendar") return <CalendarAgent state={state} agent={agent} />;
+  if (agent.job === "Trading") {
+    const account = state.finance;
+    const markets = fundedMarkets(state);
+    const skipped = account?.desk.skipped ?? 0;
+    const activity = markets.length ? account?.desk.note || "Watching the market" : "Nothing invested yet";
+    const coverage = markets.length === 2 ? "Stocks + Crypto" : markets[0] === "crypto" ? "Crypto" : "Stocks";
+    return <AgentMeters state={state} agent={agent} cap={cap} activity={activity} title={activity}
+      status={markets.length ? coverage : "Idle"} tokenNote={skipped ? `${skipped} skipped this month` : undefined}
+      read={frame => (frame.finance?.seconds ?? 0) / DAY_SECONDS} />;
+  }
+  const work = agent.id === 0 ? state.queue.find(item => canAuto(state, item)) : agent.work;
+  const target = agent.id === 0 && work ? helperSavingsTarget(state, work) : 0;
+  const saving = agent.tokens < target;
+  return <AgentMeters state={state} agent={agent} cap={cap} title={work?.title}
+    activity={work?.title ?? "Waiting for a request"}
+    item={state.agentOn && !saving && work ? work : undefined}
+    status={!state.agentOn ? "Paused" : saving ? "Saving" : work ? "Working" : "Idle"}
+    tokenNote={saving ? `Need ${target} tokens` : undefined} />;
 }
 
 export function Team({ state, dispatch }: Props) {
@@ -37,6 +59,7 @@ export function Team({ state, dispatch }: Props) {
   const addButton = useRef<HTMLButtonElement>(null);
   const capacity = totalSupply(state).cap;
   const members = m.helper ? [m.helper, ...m.agents] : m.agents;
+  const ideals = idealTokenShares(state, creating ? job : undefined);
 
   useLayoutEffect(() => {
     if (!adding || !draft.current) return;
@@ -52,10 +75,8 @@ export function Team({ state, dispatch }: Props) {
     // All sliders use the total pool as their scale, including the setup preview.
     const minimum = helper ? SHARE_STEP : 0;
     const maximum = agent ? agent.share + free - (adding ? share : 0) : free;
-    const work = helper ? state.queue.find(item => canAuto(state, item)) : agent?.work;
-    const target = helper && work ? helperSavingsTarget(state, work) : 0;
-    const saving = !!agent && agent.tokens < target;
-    const weeklyCost = role === "Calendar" && state.levels["calendar-recurring"] ? calendarGoal(state).tokens : 0;
+    const ideal = role === "Tasks" && agent?.share === 0 ? ideals.resumedTasks : ideals[role];
+    const cap = agentCap(capacity, percent);
     const hint = role === "Tasks" ? "Handles requests as training allows."
       : role === "Calendar" ? "Plans each week automatically." : "Trades Avery’s investments.";
     return <>
@@ -69,65 +90,40 @@ export function Team({ state, dispatch }: Props) {
           {JOBS.filter(option => option !== "Trading" || state.levels["trading-agent"]).map(option =>
             <option key={option} disabled={!roleAvailable(state, option, agent?.id)}>{option}</option>)}
         </select>}
-      </div>
-      {agent?.own ? <p>Runs on its own hardware · {Math.floor(agent.tokens)}/{agentCap(capacity, agent.share)} tokens</p>
-        : !agent && !free ? <p>Lower another agent’s share to make room.</p> :
+        {agent?.own ? <span className="own-hardware">Own hardware</span> :
         <label className="allotment">
-          <span><b>{percent}%</b> · {agent && Math.floor(agent.tokens) + "/"}{agentCap(capacity, percent)} tokens</span>
           <input type="range" min={0} max={100} step={SHARE_STEP} value={percent}
+            disabled={!agent && !free}
             aria-label={name + " token share"} aria-valuemin={minimum} aria-valuemax={maximum}
-            aria-valuetext={percent + "%"} onChange={e => {
+            aria-valuetext={percent + "%" + (ideal === undefined ? "" : ", ideal " + ideal + "%")} onChange={e => {
               const value = Math.max(minimum, Math.min(maximum, Number(e.target.value)));
               if (value === percent) return;
               if (agent) dispatch({ type: "agent-share", id: agent.id, share: value });
               else setRequested(value);
             }} />
+          <span><b>{percent}%</b>
+            {ideal !== undefined && <span className="ideal-share">Ideal {ideal}%</span>}
+          </span>
         </label>}
-      {weeklyCost > 0 && <p>Full week · {weeklyCost} tokens · {Math.ceil(weeklyCost * 100 / capacity / SHARE_STEP) * SHARE_STEP}% share</p>}
-      {!agent ? <p>{hint} {setup && "Share sets capacity and refill."}</p>
-        : !agent.share && role !== "Tasks" ? <p>Off duty · Raise this share to resume.</p>
-        : role === "Calendar" ? <CalendarAgent state={state} agent={agent} />
-        : role === "Trading" ? <>
-          <p className="team-current">{state.finance?.desk.note || "Watching the market"}</p>
-          <div className="mini"><MeterFill read={frame => (frame.finance?.seconds ?? 0) / DAY_SECONDS} /></div>
-          <p className="team-status">{
-            !state.finance || (!fundValue(state.finance.stocks) && !(state.levels["trader-crypto"] && fundValue(state.finance.crypto)))
-              ? "Nothing invested yet"
-              : state.finance.desk.skipped > 0
-                ? `Short on tokens · sat out ${state.finance.desk.skipped} market days this month`
-                : state.levels["trader-crypto"] ? "Covering Stocks and Crypto" : "Covering Stocks"
-          }</p>
-        </>
-        : <>
-          <p className="team-current" title={work?.title}>{work?.title ?? "Waiting for a request"}</p>
-          <div className="mini"><MeterFill read={frame => saving || !work || !agent.share || !state.agentOn ? 0 : workProgress(frame, work)} /></div>
-          <p className="team-status">{
-            !agent.share ? "Off duty · Raise this share to resume."
-            : !state.agentOn ? "Paused"
-            : saving ? `Saving tokens · ${Math.floor(agent.tokens)} / ${target}`
-            : work ? "Working"
-            : "Idle"
-          }</p>
-        </>}
+      </div>
+      {agent ? <TeamActivity state={state} agent={agent} cap={cap} />
+        : !free ? <p>Lower another agent’s share to make room.</p>
+        : <p>{cap} tokens · {hint} {setup && "Share sets capacity and refill."}</p>}
     </>;
   }
 
   const assigned = used + (creating ? share : 0);
   return <>
-    <div className="team-summary">
-      <div className="token-split-labels">
-        <span>My Tokens <b>{100 - assigned}%</b></span>
-        {adding && <span>Preview</span>}
-        <span>Team <b>{assigned}%</b></span>
-      </div>
-      <div className="token-split" role="img" aria-label={"My Tokens " + (100 - assigned) + "%, Team " + assigned + "%"}>
-        <i style={{ width: 100 - assigned + "%" }} />
-      </div>
+    <div className="token-split">
+      <i style={{ width: 100 - assigned + "%" }} />
+      <span>My Tokens <b>{100 - assigned}%</b></span>
+      {adding && <span>Preview</span>}
+      <span>Team <b>{assigned}%</b> / {MAX_SHARED}%</span>
     </div>
+    {ideals.total > MAX_SHARED && <p>Ideal shares exceed the team limit by {ideals.total - MAX_SHARED} percentage points.</p>}
     {!setup && !state.agentOn && <button onClick={() => dispatch({ type: "agent", on: true })}>Resume agents</button>}
     {members.map(agent => <div key={agent.id} className="team-member" role="group"
       aria-label={agent.id === 0 ? (agent.own ? "Task agent" : "Helper") : "Agent " + agent.id}>
-      <AgentOutcome state={state} agent={agent} />
       {controls(agent)}
     </div>)}
     {creating ? <div className="team-member" ref={draft} role="group" aria-label={setup ? "Set up helper" : "New agent"}>

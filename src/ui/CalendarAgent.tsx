@@ -1,6 +1,6 @@
 import { calendarPace } from "../game/engine.ts";
 import { currentArea } from "../game/management.ts";
-import { calendarPhase, type Specialist } from "../game/team.ts";
+import { calendarGoal, calendarPhase, type Specialist } from "../game/team.ts";
 import type { GameState } from "../game/types.ts";
 import { PoolMeter, ProgressMeter } from "./MeterFill.tsx";
 import { AgentOutcome } from "./Outcome.tsx";
@@ -16,14 +16,17 @@ export function CalendarAgent({ state, agent }: { state: GameState; agent: Speci
   const change = ready ? (agent.tokens >= cap ? "Pool full" : "Ready") :
     throttled ? "Throttled" : `${workLeft ? "−" : "+"}${rate || "<0.1"} tokens/s`;
   const read = (frame: GameState) => throttled ? 0 : calendarPhase(frame).progress;
-  if (area === "Tasks") {
+  if (area === "Tasks" || area === "Team") {
+    const week = area === "Team" ? `Week ${state.management.weeks + 1} · ${change}` : undefined;
+    const cost = area === "Team" && state.levels["calendar-recurring"] ? `${calendarGoal(state).tokens} per week` : undefined;
     const shortActivity = throttled ? "Waiting" : ready ? "Week set" : !workLeft ? "Refilling"
       : label === "Setting schedule" ? "Scheduling" : label;
     return <AgentMeters state={state} agent={agent} cap={cap} read={read} throttled={throttled}
+      activity={week} tokenNote={cost}
       status={`${shortActivity} · ${Math.ceil(seconds)}s`} title={`${name} · ${activity} · ${change}`} />;
   }
   return <div className={`agent-bar is-calendar${throttled ? " is-throttled" : ""}`} role="group" aria-label={name}>
-    {area !== "Team" && <AgentOutcome state={state} agent={agent} />}
+    <AgentOutcome state={state} agent={agent} />
     <div className="calendar-status">
       <span>Week {state.management.weeks + 1} · {Math.ceil(seconds)}s left</span>
       <strong>{activity}</strong>

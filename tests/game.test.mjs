@@ -10,7 +10,7 @@ import {
 } from "../src/game/engine.ts";
 import { loadChangedGame, loadGame, saveGame } from "../src/game/storage.ts";
 import { areas, calendarReward, currentArea, tasksAutomated, weekPlan } from "../src/game/management.ts";
-import { agentTrustMultiplier, allocated, delegatedWeekTrust, idealAgentShare, TRADE_SHARE } from "../src/game/team.ts";
+import { agentTrustMultiplier, allocated, delegatedWeekTrust, idealAgentShare, idealTokenShares, TRADE_SHARE } from "../src/game/team.ts";
 import { subscriptionOffer, subscriptionProgress, upgradeTabs } from "../src/game/upgradeTabs.ts";
 
 const startHelper = { type: "start-helper", job: "Tasks", share: 15 };
@@ -189,7 +189,7 @@ test("each plan has a reachable set of new purchases before moving up", () => {
     ["basic", { Tasks: 5, Analyze: 4, Mind: 5, Agents: 5 }],
     ["plus", { Tasks: 5, Analyze: 2, Mind: 3, Agents: 4 }],
     ["pro", { Tasks: 7, Analyze: 2, Mind: 4, Agents: 3 }],
-    ["ultra", { Tasks: 7, Analyze: 1, Mind: 6, Agents: 5, Tech: 5 }],
+    ["ultra", { Tasks: 7, Analyze: 1, Mind: 6, Agents: 6, Tech: 5 }],
   ]) {
     assert.equal(state.plan, plan);
     const purchases = {};
@@ -333,7 +333,7 @@ test("partly owned upgrades describe only the remaining benefits", () => {
 test("the complete Avery path fits the resource caps and upgrade budget", () => {
   let state = reduce(createGame(), { type: "start" });
   state.plan = "ultra";
-  state.resources.trust = 76_506;
+  state.resources.trust = 77_006;
   // Spend trust on the entire early upgrade path before retiring it at the bank.
   const upgrades = UPGRADES.filter((def) => !def.cash && !def.id.startsWith("calendar-") && (def.minAgents ?? 0) <= 1 && (def.phase === "principal" || def.phase === "agent"))
     .sort((a, b) => Number(a.id === "manage-finances") - Number(b.id === "manage-finances"));
@@ -365,7 +365,7 @@ test("the complete Avery path fits the resource caps and upgrade budget", () => 
   }
   for (const def of upgrades) assert.equal(upgradeLevel(def, state.levels), def.max, def.id);
   assert.deepEqual(limits, [2, 3, 5, 7, 9, 11, MAX_AUTO_STEPS]);
-  assert.equal(purchases, 68);
+  assert.equal(purchases, 69);
   assert.equal(state.resources.trust, 0);
   assert.equal(ingenuity, 136);
   assert.equal(tokens, 24000);
@@ -1107,6 +1107,111 @@ test("old free assignments migrate once, and banking survives calendar reassignm
   assert.deepEqual(loaded.management, back.management);
   assert.equal(loaded.tokens, back.tokens);
   assert.deepEqual(reduce(loaded, assign(1, "Calendar")).finance, old.finance);
+});
+
+test("Task token advisor opens with hiring and reveals only task targets without moving tokens", (t) => {
+  mockSaves(t);
+  const buy = { type: "buy", id: "tasks-allocation" };
+  const s = withHelper(hiring());
+  s.levels.auto = 7;
+  assert.strictEqual(reduce(s, buy), s);
+  s.levels.auto = 9;
+  const agents = upgradeTabs(s).find(tab => tab.name === "Agents");
+  assert.ok(agents.offers.some(({ def }) => def.id === buy.id));
+  const bought = reduce(s, buy);
+  assert.equal(bought.resources.trust, s.resources.trust - 500);
+  assert.equal(bought.tokens, s.tokens);
+  assert.deepEqual(bought.management, s.management);
+  assert.strictEqual(reduce(bought, buy), bought);
+  saveGame(bought);
+  const loaded = loadGame();
+  assert.equal(loaded.levels[buy.id], 1);
+  assert.equal(idealTokenShares(loaded).Tasks, 30);
+  assert.equal(idealTokenShares(loaded, "Calendar").Calendar, undefined);
+  assert.equal(idealTokenShares(loaded).Trading, undefined);
+  const bank = financeReady();
+  assert.equal(reduce(bank, buy).finance.cash, bank.finance.cash - 500);
+});
+
+test("Calendar and Trading advisors can each be bought first once their role opens", () => {
+  const calendar = { type: "buy", id: "calendar-allocation" };
+  const trading = { type: "buy", id: "trading-allocation" };
+  const offers = s => upgradeTabs(s).find(tab => tab.name === "Agents").offers.map(({ def }) => def.id);
+  const start = withHelper(hiring());
+  start.resources.trust = 5_000;
+  assert.strictEqual(reduce(start, calendar), start);
+  start.levels["calendar-agent"] = 1;
+  assert.ok(offers(start).includes(calendar.id));
+  start.resources.trust = 4_999;
+  assert.strictEqual(reduce(start, calendar), start);
+  start.resources.trust = 5_000;
+  const planned = reduce(start, calendar);
+  assert.equal(planned.resources.trust, 0);
+  assert.equal(idealTokenShares(planned, "Calendar").Calendar, 30);
+  assert.equal(idealTokenShares(planned, "Calendar").total, 30);
+  assert.equal(idealTokenShares(planned).resumedTasks, undefined);
+  assert.equal(idealTokenShares(planned).Tasks, undefined);
+  assert.equal(idealTokenShares(planned).Trading, undefined);
+  assert.strictEqual(reduce(planned, calendar), planned);
+
+  const bank = financeReady();
+  bank.finance.cash = 300_000;
+  assert.strictEqual(reduce(bank, trading), bank);
+  const desk = reduce(bank, { type: "buy", id: "trading-agent" });
+  assert.ok(offers(desk).includes(trading.id));
+  desk.finance.cash = 249_999;
+  assert.strictEqual(reduce(desk, trading), desk);
+  desk.finance.cash = 250_000;
+  const advised = reduce(desk, trading);
+  assert.equal(advised.finance.cash, 0);
+  assert.equal(idealTokenShares(advised).Trading, 0);
+  assert.equal(idealTokenShares(advised).Calendar, undefined);
+  assert.equal(idealTokenShares(advised).Tasks, undefined);
+  assert.strictEqual(reduce(advised, trading), advised);
+  const delegated = bankReady();
+  assert.equal(reduce(delegated, calendar).finance.cash, delegated.finance.cash - 5_000);
+});
+
+test("existing combined advisor purchases keep all three roles across reloads", (t) => {
+  mockSaves(t);
+  const s = withHelper(hiring());
+  s.levels["team-allocation"] = 1;
+  saveGame(s);
+  const migrated = loadGame();
+  assert.equal(migrated.levels["team-allocation"], undefined);
+  saveGame(migrated);
+  const loaded = loadGame();
+  assert.equal(loaded.resources.trust, s.resources.trust);
+  for (const id of ["tasks-allocation", "calendar-allocation", "trading-allocation"]) {
+    assert.equal(loaded.levels[id], 1);
+  }
+});
+
+test("Team forecasts task splits, off-duty agents and a full week on slider steps", () => {
+  const s = reduce(withHelper(hiring()), { type: "buy", id: "tasks-allocation" });
+  assert.equal(idealTokenShares(s).Tasks, 30);
+  const preview = idealTokenShares(s, "Tasks");
+  assert.equal(preview.Tasks, 15);
+  const hired = reduce(s, hire("Tasks", 10));
+  assert.deepEqual(idealTokenShares(hired), preview);
+  const idle = reduce(hired, resize(1, 0));
+  assert.equal(idealTokenShares(idle).resumedTasks, 15);
+  assert.equal(idealTokenShares(idle).total, 30);
+  hired.levels["calendar-agent"] = 1;
+  const assigned = reduce(hired, assign(1, "Calendar"));
+  assert.equal(idealTokenShares(assigned).total, 30);
+  assert.equal(idealTokenShares(assigned).Calendar, undefined);
+  assigned.resources.trust = 5_000;
+  const calendar = reduce(assigned, { type: "buy", id: "calendar-allocation" });
+  assert.equal(idealTokenShares(calendar).total, 60);
+  calendar.levels["calendar-recurring"] = 1;
+  assert.equal(idealTokenShares(calendar).Calendar, 15);
+  calendar.levels["token-flow"] = 1;
+  assert.equal(idealTokenShares(calendar).Calendar, 15);
+  calendar.levels["token-surge"] = 1;
+  assert.equal(idealTokenShares(calendar).Calendar, 10);
+  const bank = reduce(financeReady(), { type: "buy", id: "tasks-allocation" });
+  assert.equal(idealTokenShares(bank).total, idealAgentShare(bank));
 });
 
 test("team upgrades unlock at two, three and four agents and improve new requests", () => {
@@ -2133,6 +2238,9 @@ test("the trader covers crypto only with both the wallet and the exchange upgrad
   state.finance.cash = 50000 + 150000 + 250000;
   state = reduce(state, { type: "buy", id: "trading-agent" });
   state = reduce(state, assign(1, "Trading"));
+  assert.equal(idealTokenShares(state).Trading, undefined);
+  state = reduce(state, { type: "buy", id: "trading-allocation" });
+  assert.equal(idealTokenShares(state).Trading, 0);
   state = reduce(state, { type: "buy", id: "crypto-wallet" });
   state.finance.cash = 100000;
   state = reduce(state, { type: "deposit", fund: "stocks", percent: 25 });
@@ -2140,11 +2248,23 @@ test("the trader covers crypto only with both the wallet and the exchange upgrad
   state.management.agents[0].tokens = 1e6;
   const stocksOnly = tick(state, DAY_SECONDS);
   assert.equal(stocksOnly.finance.desk.calls, 1);
+  assert.equal(idealTokenShares(state).Trading, 10);
   state.finance.cash = 250000;
   state = reduce(state, { type: "buy", id: "trader-crypto" });
   state.management.agents[0].tokens = 1e6;
   const both = tick(state, DAY_SECONDS);
   assert.equal(both.finance.desk.calls, 2);
+  for (const momentum of [0, 1]) {
+    state.levels["agent-momentum"] = momentum;
+    const share = idealTokenShares(state).Trading;
+    assert.equal(share, momentum ? 10 : 20);
+    const funded = reduce(state, resize(1, share));
+    const full = totalSupply(funded).cap * share / 100;
+    funded.management.agents[0].tokens = full;
+    const result = days(funded, 15);
+    assert.equal(result.finance.desk.calls, 30);
+    assert.ok(result.management.agents[0].tokens >= full - 1e-6);
+  }
 });
 
 test("spinoff takes over a running 14-step request and frees the helper's share before banking", (t) => {

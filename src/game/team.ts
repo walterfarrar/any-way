@@ -1,5 +1,5 @@
-import { totalSupply } from "./supply.ts";
-import { workPrice } from "./finance.ts";
+import { refillRate, totalSupply } from "./supply.ts";
+import { DAY_SECONDS, MARKETS, value, workPrice, type MarketId } from "./finance.ts";
 import type { GameState, WorkItem } from "./types.ts";
 import { peakCalendarTrust, WEEK_SECONDS, type Management } from "./management.ts";
 
@@ -21,6 +21,18 @@ export interface Specialist {
 
 /** Share of the total refill that funds one market's daily analysis. */
 export const TRADE_SHARE = 5;
+
+export function tradingMarkets(s: GameState): readonly MarketId[] {
+  return s.levels["trader-crypto"] && s.levels["crypto-wallet"] ? MARKETS : ["stocks"];
+}
+
+export function fundedMarkets(s: GameState) {
+  return tradingMarkets(s).filter(market => s.finance && value(s.finance[market]) > 0);
+}
+
+export function tradeCost(s: GameState) {
+  return totalSupply(s).perSecond * DAY_SECONDS * TRADE_SHARE / 100;
+}
 
 export type TeamAction =
   | { type: "start-helper"; job: Job; share: number }
@@ -108,12 +120,46 @@ export function agentCap(total: number, share: number) {
 }
 
 /** Task demand grows with training and is divided across agents handling requests. */
-export function idealAgentShare(s: GameState): number {
+export function idealAgentShare(s: GameState, extraWorkers = 0): number {
   const trained = Math.max(1, Math.min(13, s.levels.auto ?? 1));
   const demand = 10 + 5 * Math.floor((trained - 1) / 2);
-  const workers = Number(s.management.helper?.job === "Tasks" && s.management.helper.share > 0)
+  const workers = extraWorkers + Number(s.management.helper?.job === "Tasks" && s.management.helper.share > 0)
     + s.management.agents.filter(agent => agent.job === "Tasks" && agent.share > 0).length;
   return Math.max(SHARE_STEP, Math.ceil(demand / Math.max(1, workers) / SHARE_STEP) * SHARE_STEP);
+}
+
+/** Smallest share that can replenish a full pool after each day's analysis. */
+function tradingShare(s: GameState) {
+  const daily = fundedMarkets(s).length * tradeCost(s);
+  if (!daily) return 0;
+  const supply = totalSupply(s);
+  for (let share = SHARE_STEP; share < MAX_SHARED; share += SHARE_STEP) {
+    const cap = agentCap(supply.cap, share);
+    const rate = refillRate(supply.perSecond * share / 100, cap, cap - daily, !!s.levels["agent-momentum"]);
+    if (cap >= daily && rate * DAY_SECONDS + 1e-6 >= daily) return share;
+  }
+  return MAX_SHARED;
+}
+
+/** Preview a hire without changing the roster or the payout for work in progress. */
+export function idealTokenShares(s: GameState, draft?: Job) {
+  const extra = Number(draft === "Tasks");
+  const targets = {
+    Tasks: s.levels["tasks-allocation"] ? idealAgentShare(s, extra) : undefined,
+    Calendar: s.levels["calendar-allocation"]
+      ? Math.ceil(calendarGoal(s).tokens * 100 / totalSupply(s).cap / SHARE_STEP) * SHARE_STEP : undefined,
+    Trading: s.levels["trading-allocation"] ? tradingShare(s) : undefined,
+  };
+  // The limit warning must not reveal recommendations the player hasn't bought.
+  const { helper, agents } = s.management;
+  let total = helper && !helper.own ? targets.Tasks ?? 0 : 0;
+  for (const agent of agents) if (agent.share) total += targets[agent.job] ?? 0;
+  if (draft) total += targets[draft] ?? 0;
+  return {
+    ...targets, total,
+    // An idle task specialist would split demand again when brought back on duty.
+    resumedTasks: targets.Tasks === undefined ? undefined : idealAgentShare(s, extra + 1),
+  };
 }
 
 /** Extra share only improves trust until the agent's current demand is met. */

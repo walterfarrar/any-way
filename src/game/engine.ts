@@ -26,12 +26,12 @@ import { subscriptionOffer } from "./upgradeTabs.ts";
 import {
   allocated, agentCap, agentTrustMultiplier, calendarGoal, calendarPhase, CALENDAR_REFILL_SECONDS,
   calendarRefillTarget, calendarWorkTokens, delegatedWeekTrust, discountCalendarWeek, idealAgentShare,
-  spinOffTasks, startCalendarWeek, updateTeam, teamCost, teamTime, TRADE_SHARE, type Specialist,
+  spinOffTasks, startCalendarWeek, tradingMarkets, tradeCost, updateTeam, teamCost, teamTime, type Specialist,
 } from "./team.ts";
 import { calendarPenalty, calendarReward, createManagement, manageLife, WEEK_SECONDS, tasksAutomated } from "./management.ts";
-import { totalSupply } from "./supply.ts";
+import { refillRate, totalSupply } from "./supply.ts";
 export { planSupply, tokenPoolBonus, totalSupply } from "./supply.ts";
-import { advanceFinance, createFinance, manage, retireTrust, workReward, DAY_SECONDS, MARKETS, type Desk } from "./finance.ts";
+import { advanceFinance, createFinance, manage, retireTrust, workReward, type Desk } from "./finance.ts";
 import { formatPrecise, formatWorkPrice } from "./format.ts";
 import {
   BUCKET_GATES,
@@ -331,12 +331,6 @@ export function tokenSupply(state: GameState) {
     cap: supply.cap - agentCap(supply.cap, share),
     perSecond: supply.perSecond * (100 - share) / 100,
   };
-}
-
-// Refill starts at half the plan rate. Momentum adds up to one plan rate.
-function refillRate(perSecond: number, cap: number, tokens: number, hasMomentum: boolean) {
-  const momentum = hasMomentum && cap > 0 ? clamp(tokens / cap, 0, 1) : 0;
-  return perSecond * (0.5 + momentum);
 }
 
 function playerIdle(state: GameState) {
@@ -1479,9 +1473,9 @@ function tradingDesk(state: GameState): Desk | undefined {
   if (state.phase !== "agent" || !state.levels["trading-agent"]) return;
   const agent = state.management.agents.find(a => a.job === "Trading" && a.share > 0);
   if (!agent) return;
-  const cost = totalSupply(state).perSecond * DAY_SECONDS * TRADE_SHARE / 100;
+  const cost = tradeCost(state);
   return {
-    markets: state.levels["trader-crypto"] && state.levels["crypto-wallet"] ? MARKETS : ["stocks"],
+    markets: tradingMarkets(state),
     skill: TRADER_SKILL[state.levels["trader-engine"] ?? 0] ?? TRADER_SKILL[0],
     route: !!state.levels["trader-route"],
     pay: () => {
