@@ -51,6 +51,7 @@
 }
 @media (max-width: 535px) {
   .work-switch.work-nav:has(button:nth-child(5)) button { flex-basis: 22%; }
+  .work-switch.work-nav:has(button:nth-child(6)) button { flex-basis: 30%; }
 }
 @media (max-width: 350px) {
   .avery-stats:has(.cash-link) { gap: 7px; }

@@ -337,7 +337,7 @@ test("the complete Avery path fits the resource caps and upgrade budget", () => 
   state.plan = "ultra";
   state.resources.trust = 82_006;
   // Spend trust on the entire early upgrade path before retiring it at the bank.
-  const upgrades = UPGRADES.filter((def) => !def.cash && !def.id.startsWith("calendar-") && (def.minAgents ?? 0) <= 1 && (def.phase === "principal" || def.phase === "agent"))
+  const upgrades = UPGRADES.filter((def) => !def.cash && !def.pr && !def.id.startsWith("calendar-") && (def.minAgents ?? 0) <= 1 && (def.phase === "principal" || def.phase === "agent"))
     .sort((a, b) => Number(a.id === "manage-finances") - Number(b.id === "manage-finances"));
   const limits = [];
   let ingenuity = 0;
@@ -1565,7 +1565,7 @@ test("the 13-step spinoff requires all three resources and unlocks the 50,000 tr
   assert.equal(upgradeVisible(ready, bank), false);
   assert.strictEqual(reduce(ready, openBank), ready);
   assert.ok(upgradeTabs(ready).find(t => t.name === "Agents").offers.some(o => o.def === spin));
-  assert.deepEqual(upgradeCost(spin, ready.levels), { trust: 10000, tokens: 6000, ingenuity: 20, relief: 0, cash: 0 });
+  assert.deepEqual(upgradeCost(spin, ready.levels), { trust: 10000, tokens: 6000, ingenuity: 20, relief: 0, cash: 0, pr: 0 });
   for (const [currency, amount] of [["trust", 9999], ["ingenuity", 19.99], ["tokens", 5999]]) {
     const short = structuredClone(ready);
     if (currency === "tokens") short.tokens = amount;

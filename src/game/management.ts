@@ -3,7 +3,7 @@ import type { Specialist } from "./team.ts";
 import type { Inbox } from "./inbox.ts";
 import type { GameState } from "./types.ts";
 
-export const AREAS = ["Tasks", "Inbox", "Team", "Calendar", "Bank"] as const;
+export const AREAS = ["Tasks", "Inbox", "Team", "Calendar", "Bank", "Businesses"] as const;
 type Area = typeof AREAS[number];
 export const FOCUS = ["Work", "Health", "Family"] as const;
 export const WEEK_SECONDS = 30;
@@ -56,6 +56,7 @@ export function areas(s: GameState): Area[] {
       case "Team": return true;
       case "Calendar": return !!s.levels["manage-calendar"];
       case "Bank": return !!s.finance;
+      case "Businesses": return !!s.businesses;
     }
   });
 }

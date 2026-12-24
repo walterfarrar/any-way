@@ -22,14 +22,16 @@ function UpgradeCard({ state, dispatch, def, needs }: Props & { def: UpgradeDef;
     state.resources.trust >= cost.trust &&
     state.resources.ingenuity >= cost.ingenuity &&
     state.tokens >= cost.tokens &&
-    (state.finance?.cash ?? 0) >= cost.cash;
-  const kind = cost.cash > 0 ? "cash" : cost.tokens > 0 ? "tokens" : cost.ingenuity > 0 ? "ingenuity" : cost.trust > 0 ? "trust" : "relief";
+    (state.finance?.cash ?? 0) >= cost.cash &&
+    (state.businesses?.pr ?? 0) >= cost.pr;
+  const kind = cost.pr > 0 ? "pr" : cost.cash > 0 ? "cash" : cost.tokens > 0 ? "tokens" : cost.ingenuity > 0 ? "ingenuity" : cost.trust > 0 ? "trust" : "relief";
   const price = [
     cost.relief > 0 ? `${formatNum(cost.relief)} relief` : "",
     cost.trust > 0 ? formatWorkPrice(cost) : "",
     cost.ingenuity > 0 ? `${formatNum(cost.ingenuity)} ingenuity` : "",
     cost.tokens > 0 ? `${formatNum(cost.tokens)} tokens` : "",
     cost.cash > 0 ? money(cost.cash).replace(/\.00$/, "") : "",
+    cost.pr > 0 ? `${formatNum(cost.pr)} PR` : "",
   ]
     .filter(Boolean);
   return (
@@ -82,6 +84,7 @@ function emptyMessage(name: UpgradeTab["name"]) {
   if (name === "Agents") return "No agent upgrades available right now.";
   if (name === "Analyze") return "Nothing new to analyze right now.";
   if (name === "Tech") return "No new tech to buy right now.";
+  if (name === "Public") return "No charity or lobbying to fund right now.";
   return name === "Mind" ? "No new ideas just yet." : "No more task upgrades right now.";
 }
 
@@ -153,7 +156,8 @@ export const PlanDock = memo(function PlanDock({ state, dispatch }: Props) {
   && prev.state.plan === next.state.plan && prev.state.levels === next.state.levels
   && prev.state.pitching === next.state.pitching && prev.state.upgradesSeen === next.state.upgradesSeen
   && prev.state.flags["setup-helper"] === next.state.flags["setup-helper"]
-  && prev.state.resources.trust === next.state.resources.trust && prev.state.finance?.cash === next.state.finance?.cash);
+  && prev.state.resources.trust === next.state.resources.trust && prev.state.finance?.cash === next.state.finance?.cash
+  && prev.state.businesses?.pr === next.state.businesses?.pr);
 
 function UpgradeBadge({ count, unseen, ready }: Pick<UpgradeTab, "count" | "unseen" | "ready">) {
   const badge = useRef<HTMLSpanElement>(null);
@@ -182,6 +186,8 @@ function sameOffers({ state: a, dispatch }: Props, { state: b, dispatch: send }:
     && a.resources.trust === b.resources.trust && a.resources.relief === b.resources.relief
     && a.resources.ingenuity === b.resources.ingenuity
     && a.finance?.cash === b.finance?.cash
+    && a.businesses?.pr === b.businesses?.pr
+    && !!a.businesses?.ventures.some(row => row.owned) === !!b.businesses?.ventures.some(row => row.owned)
     && (a.tokens === b.tokens || tokenThresholds.every(price => (a.tokens >= price) === (b.tokens >= price)))
     && Object.keys(a.flags).length === Object.keys(b.flags).length
     && Object.keys(a.flags).every(key => a.flags[key] === b.flags[key]);

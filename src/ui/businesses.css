@@ -1,0 +1,23 @@
+.currency.is-pr { --gain-ink: #2b5ea8; --gain-light: #7eafef; }
+.upgrade.is-pr {
+  --price: #2b5ea8;
+  --price-ink: #f4f8ff;
+}
+.pr-stat {
+  color: #2b5ea8;
+}
+.business-tabs { flex-wrap: wrap; }
+.business-market {
+  display: grid;
+  gap: 10px;
+}
+.business-listing {
+  display: grid;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.business-listing h3 { margin: 0; }
+.business-body { min-height: 10rem; }
+.management-stage:has(.business-body),
+.management-stage:has(.business-market) { flex-shrink: 1; min-height: 14rem; }

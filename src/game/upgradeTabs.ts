@@ -4,7 +4,7 @@ import { agentTraining, retiredUpgrade, UPGRADES, upgradeCost, upgradeLevel, upg
 import { workPrice } from "./finance.ts";
 
 type Plan = (typeof PLANS)[number];
-const TAB_ORDER = ["Tasks", "Analyze", "Mind", "Agents", "Tech"] as const;
+const TAB_ORDER = ["Tasks", "Analyze", "Mind", "Agents", "Tech", "Public"] as const;
 type TabName = (typeof TAB_ORDER)[number];
 type Offer = { key: string; needs: string[]; def: UpgradeDef };
 
@@ -30,6 +30,7 @@ const MIND_UPGRADES = new Set([
 ]);
 
 function category(def: UpgradeDef): TabName {
+  if (def.pr || def.id.startsWith("charity-")) return "Public";
   if (def.cash) return "Tech";
   if (def.tokens) return "Analyze";
   if (def.id === "scale-agent" || def.id === "calendar-agent" || def.id === "calendar-recurring" || def.id === "calendar-allocation") return "Agents";
@@ -51,7 +52,7 @@ function stillToBuy(state: GameState, def: UpgradeDef) {
 
 function price(state: GameState, def: UpgradeDef) {
   const cost = upgradeCost(def, state.levels);
-  return cost.trust + cost.tokens + cost.ingenuity + cost.relief + cost.cash;
+  return cost.trust + cost.tokens + cost.ingenuity + cost.relief + cost.cash + cost.pr;
 }
 
 function canBuy(state: GameState, offer: Offer) {
@@ -62,7 +63,8 @@ function canBuy(state: GameState, offer: Offer) {
     state.resources.trust >= cost.trust &&
     state.resources.ingenuity >= cost.ingenuity &&
     state.tokens >= cost.tokens &&
-    (state.finance?.cash ?? 0) >= cost.cash
+    (state.finance?.cash ?? 0) >= cost.cash &&
+    (state.businesses?.pr ?? 0) >= cost.pr
   );
 }
 
@@ -71,7 +73,7 @@ const milestones = {
   plus: { Tasks: "gate-research", Analyze: "token-cost", Mind: "hold-ingenuity", Agents: "scale-agent" },
   pro: { Tasks: "gate-phone", Analyze: "read-back", Mind: "think-wait", Agents: 3 },
   ultra: { Tasks: "gate-social", Analyze: "trust-ahead", Mind: "think-stay", Agents: 5 },
-} satisfies Record<Exclude<PlanId, "basic">, Record<Exclude<TabName, "Tech">, string | number>>;
+} satisfies Record<Exclude<PlanId, "basic">, Record<Exclude<TabName, "Tech" | "Public">, string | number>>;
 
 export function subscriptionProgress(state: GameState) {
   if (state.phase !== "principal" && state.phase !== "agent") return null;
@@ -79,7 +81,7 @@ export function subscriptionProgress(state: GameState) {
   if (!plan || plan.id === "basic") return null;
   const required = milestones[plan.id];
   const missing = TAB_ORDER.flatMap((tab) => {
-    if (tab === "Tech") return [];
+    if (tab === "Tech" || tab === "Public") return [];
     const target = required[tab];
     if (typeof target === "number") {
       return (state.levels.auto ?? 0) >= target ? [] : [{ tab, name: `Automate up to ${target} steps` }];

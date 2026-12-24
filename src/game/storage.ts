@@ -1,5 +1,6 @@
 import { MAX_AUTO_STEPS, MAX_TASK_STEPS, lookupSteps, modelForSteps } from "./content.ts";
 import { restoreFinance, retireTrust } from "./finance.ts";
+import { openBusinesses, restoreBusinesses } from "./business.ts";
 import { AREAS } from "./management.ts";
 import { startInbox } from "./inbox.ts";
 import { allocated, agentCap, discountCalendarWeek, MAX_SHARED, newAgent, SHARE_STEP, spinOffTasks, type Job, type Specialist } from "./team.ts";
@@ -172,6 +173,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     ...raw,
     resources,
     management, finance,
+    businesses: restoreBusinesses(raw.businesses),
     stats: { ...fresh.stats, ...raw.stats, trustEarned },
     upgradesSeen: Array.isArray(seen) ? seen.filter((key) => typeof key === "string") : [],
     remembered: Array.isArray(raw.remembered) ? raw.remembered.filter((title) => typeof title === "string") : [],
@@ -203,6 +205,7 @@ function hydrate(raw: (Partial<GameState> & { agentSeen?: string[] }) | null): G
     v: 1,
   };
   if (finance) retireTrust(state);
+  if (!state.businesses) openBusinesses(state);
   if (replaceForecast) discountCalendarWeek(state);
   if (state.phase === "agent" && levels["tasks-spinoff"]) spinOffTasks(state);
   startInbox(state);

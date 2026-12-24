@@ -33,6 +33,7 @@ import { advanceInbox, handleMail, inboxAgent, startInbox } from "./inbox.ts";
 import { refillRate, totalSupply } from "./supply.ts";
 export { planSupply, tokenPoolBonus, totalSupply } from "./supply.ts";
 import { advanceFinance, createFinance, manage, retireTrust, workReward, type Desk } from "./finance.ts";
+import { advanceBusinesses, grantCharity, manageBusiness, openBusinesses } from "./business.ts";
 import { formatPrecise, formatWorkPrice } from "./format.ts";
 import {
   BUCKET_GATES,
@@ -92,6 +93,7 @@ export function createGame(): GameState {
     savedAt: Date.now(),
     management: createManagement(),
     finance: null,
+    businesses: null,
     resources: {
       relief: 0,
       trust: 0,
@@ -1895,7 +1897,8 @@ function buy(prev: GameState, id: string): GameState {
     prev.resources.trust < cost.trust ||
     prev.resources.ingenuity < cost.ingenuity ||
     prev.tokens < cost.tokens ||
-    cost.cash > (prev.finance?.cash ?? 0)
+    cost.cash > (prev.finance?.cash ?? 0) ||
+    cost.pr > (prev.businesses?.pr ?? 0)
   ) {
     return prev;
   }
@@ -1905,7 +1908,9 @@ function buy(prev: GameState, id: string): GameState {
   state.resources.ingenuity -= cost.ingenuity;
   state.tokens = Math.max(0, state.tokens - cost.tokens);
   if (cost.cash && state.finance) state.finance.cash -= cost.cash;
+  if (cost.pr && state.businesses) state.businesses.pr -= cost.pr;
   grantUpgrade(def, state.levels);
+  grantCharity(state, id);
   if (id === "calendar-recurring") discountCalendarWeek(state);
 
   if (id.startsWith("gate-") || id === "auto") refill(state);
@@ -1925,6 +1930,7 @@ function buy(prev: GameState, id: string): GameState {
   }
   // Older accounts could open the bank before finishing training and no longer earn trust.
   if (id === "auto" && state.finance && state.levels.auto === MAX_AUTO_STEPS) state.levels["tasks-spinoff"] = 1;
+  if (openBusinesses(state)) say(state, "The trader has stocks and crypto covered. A paperclip company is for sale.");
   if (state.levels["tasks-spinoff"] && !prev.levels["tasks-spinoff"]) {
     spinOffTasks(state);
     startInbox(state);
@@ -2056,6 +2062,7 @@ function applyAction(prev: GameState, action: Action): GameState {
       if (line === false) return prev;
       if (action.type === "start-helper") refill(state);
       if (line) say(state, line);
+      if (openBusinesses(state)) say(state, "The trader has stocks and crypto covered. A paperclip company is for sale.");
       return state;
     }
     case "view": case "schedule": case "publish": {
@@ -2068,6 +2075,12 @@ function applyAction(prev: GameState, action: Action): GameState {
     case "select-fund": case "deposit": case "withdraw": case "risk": {
       if (!state.finance || !manage(state.finance, action, !!state.levels["crypto-wallet"])) return prev;
       if (action.type === "deposit") state.flags["bank-used"] = true;
+      return state;
+    }
+    case "select-business": case "buy-business": case "buy-supplies": case "sell-product": {
+      const line = manageBusiness(state, action);
+      if (line === false) return prev;
+      if (line) say(state, line);
       return state;
     }
     case "start": {
@@ -2239,6 +2252,7 @@ export function tick(prev: GameState, dt: number, mode: PlayMode = "active"): Ga
       helper: prev.management.helper && { ...prev.management.helper },
       agents: prev.management.agents.map(a => ({ ...a, work: a.work && { ...a.work } })),
     } : prev.management,
+    businesses: prev.businesses && structuredClone(prev.businesses),
   };
   if (prev.phase === "market") state.industries = prev.industries.map((industry) => ({ ...industry }));
   if (prev.phase === "crisis") state.crisis = structuredClone(prev.crisis);
@@ -2278,6 +2292,10 @@ function advance(state: GameState, step: number, mode: PlayMode) {
   }
   if (m.delegated) progressCalendar(state, step);
   if (state.finance) state.finance = advanceFinance(state.finance, step, tradingDesk(state), state.levels);
+  if (openBusinesses(state)) {
+    say(state, "The trader has stocks and crypto covered. A paperclip company is for sale.");
+  }
+  if (state.businesses) state.businesses = advanceBusinesses(state.businesses, step, state.levels);
   let refillFor = step;
   switch (state.phase) {
     case "principal":

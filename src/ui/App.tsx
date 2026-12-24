@@ -189,6 +189,7 @@ export default function App() {
         // Meters follow frames directly. Labels and controls can update less often.
         const area = currentArea(next);
         const drawing = (area === "Tasks" && next.tokens > current.tokens) ||
+          (area === "Businesses" && !!next.businesses) ||
           ((area === "Tasks" || area === "Team") &&
             (next.queue.some(item => item.working && item.progress < 1) ||
               (next.agentOn && next.management.agents.some(agent => agent.share && agent.work))));

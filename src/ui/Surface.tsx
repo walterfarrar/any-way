@@ -70,7 +70,7 @@ export function RisingAmount({
   children,
 }: {
   value: number;
-  tone: "trust" | "ingenuity" | "cash";
+  tone: "trust" | "ingenuity" | "cash" | "pr";
   children: ReactNode;
 }) {
   const rising = useRising(value);
@@ -727,6 +727,14 @@ export function Surface({ state, dispatch, onPause }: Props & { onPause: () => v
                 <span>Cash</span>
                 <RisingAmount value={account.cash} tone="cash">
                   {account.cash < 1_000_000 ? money(account.cash) : `$${formatNum(account.cash / 100)}`}
+                </RisingAmount>
+              </button>
+            )}
+            {state.businesses && (
+              <button className="cash-link pr-stat" type="button" title="Show businesses" onClick={() => dispatch({ type: "view", area: "Businesses" })}>
+                <span>PR</span>
+                <RisingAmount value={state.businesses.pr} tone="pr">
+                  {formatNum(state.businesses.pr)}
                 </RisingAmount>
               </button>
             )}

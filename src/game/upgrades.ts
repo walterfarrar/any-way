@@ -419,6 +419,54 @@ export const UPGRADES: UpgradeDef[] = [
     max: 1, relief: [0], trust: [0], cash: [600000],
   },
   {
+    id: "charity-pantry", phase: "principal", until: "agent", after: "trader-crypto",
+    name: "Fund the neighborhood pantry", detail: "Give $2 million. Gain 12 public relations.",
+    voice: "The pantry put Avery’s name on a small plaque. People noticed the gift before they noticed the companies.",
+    max: 1, relief: [0], trust: [0], cash: [200_000_000],
+  },
+  {
+    id: "charity-clinic", phase: "principal", until: "agent", after: "charity-pantry",
+    name: "Endow a clinic wing", detail: "Give $10 million. Gain 40 public relations.",
+    voice: "A clinic wing will carry the family name. The thank-you notes arrived in a crate.",
+    max: 1, relief: [0], trust: [0], cash: [1_000_000_000],
+  },
+  {
+    id: "charity-campus", phase: "principal", until: "agent", after: "charity-clinic",
+    name: "Sponsor a campus scholarship", detail: "Give $40 million. Gain 120 public relations.",
+    voice: "The scholarship is large enough to be news. For a week, the companies were the people who paid for school.",
+    max: 1, relief: [0], trust: [0], cash: [4_000_000_000],
+  },
+  {
+    id: "pr-suppliers", phase: "principal", until: "agent", after: "trader-crypto",
+    name: "Lobby for a materials exemption", detail: "Spend PR. A supply law cuts costs 15%.",
+    voice: "The exemption passed. Wire, steel, board, and lumber now clear customs as company necessities.",
+    max: 1, relief: [0], trust: [0], pr: [10],
+  },
+  {
+    id: "pr-warehouse", phase: "principal", until: "agent", after: "pr-suppliers",
+    name: "Lobby for warehouse zoning", detail: "Spend PR. A zoning law holds 50% more stock.",
+    voice: "The zoning board called it light industry. The warehouses grew without moving.",
+    max: 1, relief: [0], trust: [0], pr: [24],
+  },
+  {
+    id: "pr-demand", phase: "principal", until: "agent", after: "pr-warehouse",
+    name: "Lobby for public purchasing", detail: "Spend PR. Buyers return 20% faster.",
+    voice: "Public offices now prefer our catalog. The orders come back sooner, and they call it policy.",
+    max: 1, relief: [0], trust: [0], pr: [40],
+  },
+  {
+    id: "pr-shift", phase: "principal", until: "agent", after: "pr-demand",
+    name: "Lobby for overtime relief", detail: "Spend PR. Plants may run 25% faster.",
+    voice: "The overtime rule loosened. The night shift is legal now, which is a different word from kind.",
+    max: 1, relief: [0], trust: [0], pr: [60],
+  },
+  {
+    id: "pr-buyers", phase: "principal", until: "agent", after: "pr-shift",
+    name: "Lobby for a price floor", detail: "Spend PR. A price law lifts sales 10%.",
+    voice: "The floor held. Buyers paid more because the law said the goods were worth it.",
+    max: 1, relief: [0], trust: [0], pr: [90],
+  },
+  {
     id: "simple-ready",
     phase: "principal",
     until: "agent",
@@ -1239,6 +1287,7 @@ export function upgradeCost(def: UpgradeDef, levels: GameState["levels"]) {
     ingenuity: price(def.ingenuity),
     tokens: price(def.tokens),
     cash: price(def.cash) + cash,
+    pr: price(def.pr),
   };
 }
 
@@ -1310,6 +1359,9 @@ export function upgradeUnlocked(state: GameState, def: UpgradeDef): boolean {
   if (def.id === "calendar-recurring" && !state.flags["calendar-assigned"]) return false;
   if (def.id.startsWith("inbox-") && !state.levels["tasks-spinoff"]) return false;
   if (def.cash && !state.finance) return false;
+  if (def.pr && !state.businesses) return false;
+  if (def.id.startsWith("charity-") && !state.businesses?.ventures.some((row) => row.owned)) return false;
+  if (def.id.startsWith("pr-") && (!state.businesses || (state.businesses.pr < 1 && !state.levels["charity-pantry"]))) return false;
   if (def.id === "trader-crypto" && !state.levels["trading-agent"]) return false;
   if (def.minAgents && state.management.agents.length + 1 < def.minAgents) return false;
   if (def.minAgents === 1 && !state.management.helper) return false;

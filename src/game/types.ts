@@ -2,6 +2,7 @@ import type { TeamAction } from "./team.ts";
 import type { InboxAction } from "./inbox.ts";
 import type { Management, ManagementAction } from "./management.ts";
 import type { Finance, FinanceAction } from "./finance.ts";
+import type { Businesses, BusinessAction } from "./business.ts";
 
 export type PhaseId =
   | "principal"
@@ -153,6 +154,8 @@ export interface UpgradeDef {
   tokens?: number[];
   /** Spent from Avery's cash, in cents. Omitted means free. */
   cash?: number[];
+  /** Spent from public relations. Omitted means free. */
+  pr?: number[];
   /** Hidden until this upgrade is owned. */
   after?: string;
   /** Required level of the prerequisite. Defaults to one. */
@@ -201,6 +204,7 @@ export interface GameState {
   resources: Resources;
   management: Management;
   finance: Finance | null;
+  businesses: Businesses | null;
   levels: Record<string, number>;
   flags: Record<string, boolean>;
   log: LogLine[];
@@ -259,6 +263,7 @@ export type Action =
   | InboxAction
   | ManagementAction
   | FinanceAction
+  | BusinessAction
   | { type: "start" }
   | { type: "resolve"; id: number; careful?: boolean; effort?: EffortLevel }
   | { type: "ask-pair"; pairId: number }

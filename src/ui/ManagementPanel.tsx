@@ -5,6 +5,7 @@ import { money } from "../game/format.ts";
 import type { Action, GameState } from "../game/types.ts";
 import { Team } from "./Team.tsx";
 import { Bank } from "./Bank.tsx";
+import { Businesses } from "./Businesses.tsx";
 import { Inbox } from "./Inbox.tsx";
 import { mailWindow, remainingMail } from "../game/inbox.ts";
 import { CalendarAgent } from "./CalendarAgent.tsx";
@@ -29,7 +30,8 @@ export function WorkNav({ state, dispatch }: Props) {
   const calendarLeft = m.calendarDue - state.elapsed;
   const calendarActive = !!state.levels["manage-calendar"] && !m.delegated && state.elapsed >= m.nextWeek && calendarLeft > 0;
   const next = state.flags["setup-helper"] || (!m.agents.length && state.levels.auto >= 9) ? "Team" : !m.weeks && !m.delegated ? "Calendar"
-    : state.finance && !state.flags["bank-used"] ? "Bank" : null;
+    : state.finance && !state.flags["bank-used"] ? "Bank"
+    : state.businesses && !state.businesses.ventures.some(row => row.owned) ? "Businesses" : null;
   return <nav className="work-switch work-nav" aria-label="Avery’s responsibilities">
     {unlocked.map(area => <button key={area} aria-pressed={area === current}
       onClick={() => dispatch({ type: "view", area })}>
@@ -111,6 +113,6 @@ export function ManagementPanel(props: Props) {
   if (area === "Team") return <section className="task-window planner card team-window" aria-label="Team">
     <Team {...props} />
   </section>;
-  const Panel = area === "Calendar" ? Calendar : Bank;
+  const Panel = area === "Calendar" ? Calendar : area === "Businesses" ? Businesses : Bank;
   return <section className="planner card" aria-label={area}><Panel {...props} /></section>;
 }
